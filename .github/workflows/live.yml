@@ -1,0 +1,38 @@
+name: Vetra Live
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/live.yml'
+      - 'live/**'
+permissions:
+  contents: read
+concurrency:
+  group: vetra-live-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check image sources
+        run: |
+          set -eu
+          curl -fsSL --retry 2 https://wildos.io/download/checksums | head -c 1024
+          curl -sSIL https://wildos.io/download/iso | grep -Ei 'HTTP/|content-length|content-type'
+          curl -fsSL https://api.github.com/repos/wildorigins/wildos/releases/latest | jq -r '.tag_name, .assets[].browser_download_url'
+      - name: Build and verify live media
+        if: hashFiles('live/build.sh') != ''
+        run: sudo bash live/build.sh
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('live/build.sh') != ''
+        with:
+          name: Vetra-Live-amd64
+          path: out/
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
