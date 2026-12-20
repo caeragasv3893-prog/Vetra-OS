@@ -6,3 +6,6 @@ libgl1-mesa-dri libxcb-cursor0 fonts-noto-core fonts-noto-color-emoji fonts-deja
 pipewire-audio wireplumber pulseaudio-utils alsa-utils upower
 python3 python3-pyqt6 python3-xlib python3-pyqt6.qtsvg python3-pyqt6.qtwebengine python3-pyqt6.qtmultimedia python3-pyqt6.qtpdf python3-pyte python3-pil
 wmctrl xdotool procps less nano bash-completion xz-utils unzip
+python3-openpyxl python3-docx python3-xlsxwriter python3-lxml python3-typing-extensions
+ffmpeg openssh-client freerdp3-x11 restic usbutils pciutils bluez cups-client ufw
+python3-dbus

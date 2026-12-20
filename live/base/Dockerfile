@@ -1,10 +1,14 @@
+FROM python:3.13-slim-trixie AS slides
+RUN pip install --no-cache-dir --no-deps --only-binary=:all: --target=/slides python-pptx==1.0.2
 FROM debian:trixie-slim
 ENV DEBIAN_FRONTEND=noninteractive
+COPY --from=slides /slides/ /usr/local/lib/python3.13/dist-packages/
 COPY packages /packages
 RUN set -eux; \
     apt-get -o Acquire::Retries=4 update; \
     xargs apt-get -o Acquire::Retries=4 -y --no-install-recommends install < /packages; \
     rm /packages; rm -rf /var/lib/apt/lists/*; \
+    python3 -c 'import pptx, openpyxl, docx'; \
     test -x /usr/bin/startx; \
     echo 'pt_PT.UTF-8 UTF-8' > /etc/locale.gen; locale-gen; \
     echo 'LANG=pt_PT.UTF-8' > /etc/default/locale; \
