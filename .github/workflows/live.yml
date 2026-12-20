@@ -3,31 +3,49 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - '.github/workflows/live.yml'
-      - 'live/**'
+    paths: ['live/**', '.github/workflows/live.yml']
 permissions:
   contents: read
-concurrency:
-  group: vetra-live-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   image:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Check image sources
+      - name: Reuse the Debian base for desktop iterations
+        id: base
+        uses: actions/cache@v4
+        with:
+          path: base.tar.zst
+          key: trixie-amd64-${{ hashFiles('live/base/**') }}-${{ vars.VETRA_BASE_REVISION || '1' }}
+      - name: Assemble Debian and Plasma
+        if: steps.base.outputs.cache-hit != 'true'
         run: |
-          set -eu
-          curl -fsSL --retry 2 https://wildos.io/download/checksums | head -c 1024
-          curl -sSIL https://wildos.io/download/iso | grep -Ei 'HTTP/|content-length|content-type'
-          curl -fsSL https://api.github.com/repos/wildorigins/wildos/releases/latest | jq -r '.tag_name, .assets[].browser_download_url'
-      - name: Build and verify live media
+          set -o pipefail
+          docker build --pull --progress plain -t vetra-base live/base
+          id=$(docker create vetra-base)
+          docker export "$id" | zstd -T0 -2 -o base.tar.zst
+          docker rm "$id"
+      - name: Install VM tools
+        if: hashFiles('live/build.sh') != ''
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y --no-install-recommends grub-pc-bin grub-efi-amd64-bin xorriso mtools squashfs-tools qemu-system-x86 imagemagick
+      - name: Build Vetra
         if: hashFiles('live/build.sh') != ''
         run: sudo bash live/build.sh
+      - name: Boot Vetra
+        if: hashFiles('live/test-vm.sh') != ''
+        run: bash live/test-vm.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Boot-test
+          path: evidence/
+          if-no-files-found: ignore
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         if: hashFiles('live/build.sh') != ''
         with:

@@ -1,0 +1,10 @@
+linux-image-amd64 live-boot live-boot-initramfs-tools initramfs-tools zstd
+systemd-sysv systemd-timesyncd dbus-user-session dbus-x11 sudo locales keyboard-configuration
+network-manager plasma-nm iproute2 ca-certificates curl xdg-user-dirs xdg-utils
+xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-all xinit xauth x11-xserver-utils
+libgl1-mesa-dri mesa-utils sddm plasma-desktop plasma-workspace kwin-x11 kscreen ksystemstats
+kde-cli-tools kde-config-gtk-style polkit-kde-agent-1 breeze breeze-icon-theme fonts-noto-core fonts-noto-color-emoji
+plasma-pa pipewire-audio wireplumber pulseaudio-utils alsa-utils
+firefox-esr firefox-esr-l10n-pt-pt dolphin konsole kate kcalc gwenview ark okular systemsettings
+plasma-discover packagekit appstream powerdevil upower
+python3 python3-pyqt6 python3-xlib python3-pyqt6.qtsvg python3-dbus wmctrl xdotool

@@ -1,0 +1,6 @@
+out/
+evidence/
+base.tar.zst
+__pycache__/
+*.iso
+*.vdi
