@@ -32,6 +32,9 @@ for name,key in [('desktop',''), ('start','ctrl-esc'), ('files','ret')]:
     s.sendall(f"screendump {name}.ppm\n".encode())
     time.sleep(1)
 PY
+kill "$pid" 2>/dev/null || true
+wait "$pid" || true
+trap - EXIT
 for pic in desktop start files; do
     convert "$pic.ppm" -resize '1280x900>' "evidence/$pic.jpg"
     echo "VETRA_VIEW_$pic"

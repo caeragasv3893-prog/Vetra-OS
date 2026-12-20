@@ -21,6 +21,8 @@ app.setStyleSheet("""
 QWidget { font: 10pt "Noto Sans"; color: #242831; background: #f7f8fa; }
 QTabWidget::pane { border:0; }
 QTabBar::tab { background:#e9ebef; padding: 8px 18px; min-width:130px; }
+QTabBar::close-button { image:url(/usr/local/share/vetra/close.svg); width:14px; height:14px; }
+QTabBar::close-button:hover { background:#e2e8f4; border-radius:4px; }
 QTabBar::tab:selected { background:white; border-top-left-radius:9px; border-top-right-radius:9px; }
 QPushButton { text-align:left; border:none; padding:8px; border-radius:7px; }
 QPushButton:hover { background:#e5e9f2; }
@@ -107,7 +109,7 @@ class Page(QWidget):
         grid.setResizeMode(QListView.ResizeMode.Adjust)
         grid.setMovement(QListView.Movement.Static)
         grid.setIconSize(QSize(62,62))
-        grid.setGridSize(QSize(122,104))
+        grid.setGridSize(QSize(135,108))
         grid.setWordWrap(True)
         details=QTreeView()
         details.setRootIsDecorated(False)
@@ -153,7 +155,7 @@ class Page(QWidget):
             self.cursor+=1
         self.prev.setEnabled(self.cursor>0)
         self.next.setEnabled(self.cursor+1<len(self.history))
-        self.address.setText(str(self.path))
+        self.address.setText("~"+str(self.path)[len(str(HOME)):] if self.path.is_relative_to(HOME) else str(self.path))
         self.filter.directory=str(self.path)
         self.search.clear()
         index=self.filter.mapFromSource(self.fs.setRootPath(str(self.path)))
@@ -185,8 +187,8 @@ tabs=QTabWidget()
 tabs.setTabsClosable(True)
 tabs.setMovable(True)
 win.setCentralWidget(tabs)
-def new_tab():
-    p=Page(HOME)
+def new_tab(path=HOME):
+    p=Page(path)
     tabs.setCurrentIndex(tabs.addTab(p,folder,p.title()))
 def close_tab(i):
     if tabs.count()==1:
@@ -197,7 +199,8 @@ def close_tab(i):
         page.deleteLater()
 tabs.tabCloseRequested.connect(close_tab)
 tabs.setCornerWidget(tool("list-add","Novo separador","Ctrl+T",new_tab))
-new_tab()
+initial=Path(sys.argv[1]) if len(sys.argv)>1 else HOME
+new_tab(initial if initial.is_dir() else HOME)
 for key,fn in [("Ctrl+T",new_tab),("Ctrl+W",lambda:close_tab(tabs.currentIndex())),
                ("Ctrl+L",lambda:tabs.currentWidget().address.setFocus()),
                ("Ctrl+F",lambda:tabs.currentWidget().search.setFocus()),
@@ -209,5 +212,8 @@ win.resize(min(1024,s.width()-50),min(660,s.height()-48))
 win.show()
 if Path("/sys/class/dmi/id/product_name").is_file() and Path("/sys/class/dmi/id/product_name").read_text().strip()=="VetraCI":
     from PyQt6.QtCore import QTimer
+    assert not (HOME/"Documents").exists()
+    assert (HOME/"Documentos").is_dir()
+    assert (HOME/"Transferências").is_dir()
     QTimer.singleShot(900,lambda:subprocess.run(["sudo","tee","/dev/ttyS0"],input=b"VETRA_FILES_READY\n"))
 sys.exit(app.exec())

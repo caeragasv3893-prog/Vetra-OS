@@ -145,11 +145,11 @@ class Launcher(Sheet):
             p = HOME/title
             p.mkdir(exist_ok=True)
             b = QPushButton(icon(image),title)
-            b.clicked.connect(lambda _, path=p:self.launch(["dolphin",str(path)]))
+            b.clicked.connect(lambda _, path=p:self.launch(["vetra-files",str(path)]))
             places.addWidget(b)
         self.body.addLayout(places)
         bottom = QHBoxLayout()
-        bottom.addWidget(button("user-identity","Pasta pessoal",lambda:self.launch(["dolphin"])))
+        bottom.addWidget(button("user-identity","Pasta pessoal",lambda:self.launch(["vetra-files"])))
         bottom.addWidget(label("Vetra  ·  Sessão Live","hint"))
         bottom.addStretch()
         bottom.addWidget(button("preferences-system","Definições",lambda:self.launch(["systemsettings"]),20))

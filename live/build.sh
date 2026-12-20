@@ -18,6 +18,7 @@ ln -sf /proc/self/mounts "$root/etc/mtab"
 rm -f "$root/etc/os-release"
 cp -a live/root/. "$root/"
 find "$root/usr/local/bin" -type f -exec chmod 755 {} +
+mkdir -p "$root/home/vetra"/{"Ambiente de Trabalho",Transferências,Modelos,Público,Documentos,Música,Imagens,Vídeos}
 chown -R 1000:1000 "$root/home/vetra"
 chroot "$root" /usr/bin/python3 -m compileall -q /usr/local/share/vetra
 chroot "$root" /usr/bin/dpkg-query -W > out/packages.txt
