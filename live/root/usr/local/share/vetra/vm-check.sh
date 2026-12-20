@@ -66,6 +66,7 @@ for pair in calc:Calculadora settings:Definições monitor:Monitor photos:Imagen
     else
         vetra "$name" &
     fi
+    app_pid=$!
     wait_for focused "$title"
     sleep .65
     if [[ $name == calc ]]; then
@@ -73,7 +74,15 @@ for pair in calc:Calculadora settings:Definições monitor:Monitor photos:Imagen
         wait_for focused "23"
     fi
     xdotool key alt+F4
-    sleep .4
+    for n in {1..50}; do
+        if ! kill -0 "$app_pid" 2>/dev/null; then break; fi
+        sleep .1
+    done
+    if kill -0 "$app_pid" 2>/dev/null; then
+        echo "VETRA_VM_FAILED $name still running"
+        exit 1
+    fi
+    wait "$app_pid"
     echo "VETRA_APP_OK $name"
 done
 echo VETRA_SUITE_OK

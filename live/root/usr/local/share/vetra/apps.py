@@ -219,7 +219,7 @@ def web():
     url.returnPressed.connect(navigate)
     view.urlChanged.connect(lambda u:url.setText(u.toString() if u.scheme()!="data" else ""))
     view.titleChanged.connect(lambda title:win.caption.title.setText(title[:52] or "Navegador"))
-    view.newWindowRequested.connect(lambda req:view.load(req.requestedUrl()) if req.requestedUrl().scheme() in ("http","https") else None)
+    view.page().newWindowRequested.connect(lambda req:req.openIn(view.page()) if req.requestedUrl().scheme() in ("http","https") else None)
     column.addWidget(view,1)
     view.setHtml("<style>body{background:#edf3ff;color:#203154;font:16px sans-serif;text-align:center;padding:18vh}b{color:#3562d3;font-size:34px}</style><b>Vetra</b><p>Pesquisa ou abre um endereço na barra acima.</p>")
     shortcut("Ctrl+L",lambda:(url.setFocus(),url.selectAll()))
@@ -231,16 +231,48 @@ def viewer():
     status=label("Escolhe um ficheiro para começar.")
     if name=="pdf":
         from PyQt6.QtPdf import QPdfDocument
-        from PyQt6.QtPdfWidgets import QPdfView
-        view=QPdfView(page)
-        doc=QPdfDocument(view)
-        view.setDocument(doc)
-        view.setPageMode(QPdfView.PageMode.MultiPage)
-        view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
+        view=QScrollArea()
+        view.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        paper=QLabel()
+        view.setWidget(paper)
+        doc=QPdfDocument(win)
+        position=0
+        scale=1.0
+        def display_page(delta=0,ratio=1.0):
+            nonlocal position,scale
+            count=doc.pageCount()
+            if not count: return
+            position=max(0,min(count-1,position+delta))
+            scale=max(.4,min(3.0,scale*ratio))
+            size=doc.pagePointSize(position).toSize().scaled(
+                QSize(min(3400,max(100,int((view.viewport().width()-28)*scale))),4400),
+                Qt.AspectRatioMode.KeepAspectRatio)
+            bitmap=doc.render(position,size)
+            paper.setPixmap(QPixmap.fromImage(bitmap))
+            paper.adjustSize()
+            view.verticalScrollBar().setValue(0)
+            status.setText(f"Página {position+1} de {count}  ·  {int(scale*100)}%")
+        bar.addWidget(button("Anterior",lambda:display_page(-1),"back"))
+        bar.addWidget(button("Seguinte",lambda:display_page(1),"next"))
+        bar.addWidget(button("−",lambda:display_page(0,.8)))
+        bar.addWidget(button("+",lambda:display_page(0,1.25)))
+        shortcut("PgDown",lambda:display_page(1))
+        shortcut("PgUp",lambda:display_page(-1))
         def load(path):
+            nonlocal position,scale
+            position,scale=0,1.0
+            doc.close()
+            paper.clear()
             doc.load(str(path))
-            if doc.pageCount()<1: warn("Não foi possível abrir o PDF.")
-            else: win.setWindowTitle("Documentos · "+Path(path).name)
+            if doc.pageCount()<1:
+                warn("Não foi possível abrir o PDF.")
+            else:
+                display_page()
+                if not paper.pixmap().isNull(): win.setWindowTitle("Documentos · "+Path(path).name)
+        def finish_pdf():
+            doc.close()
+            return True
+        win.on_close=finish_pdf
     elif name=="media":
         from PyQt6.QtMultimedia import QMediaPlayer,QAudioOutput
         from PyQt6.QtMultimediaWidgets import QVideoWidget
