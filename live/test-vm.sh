@@ -7,12 +7,13 @@ if [[ -c /dev/kvm && -n "${GITHUB_ACTIONS:-}" ]]; then
     sudo chmod g+rw /dev/kvm
     accel=(-accel kvm -cpu host)
 fi
+cp out/Vetra-Data.vdi test-data.vdi
 qemu-system-x86_64 "${accel[@]}" -smbios type=1,product=VetraCI -m 4096 -smp 2 -vga std -display none -nic none \
     -serial file:evidence/serial.log -monitor unix:monitor.sock,server,nowait \
-    -boot d -cdrom out/*.iso -no-reboot &
+    -drive file=test-data.vdi,format=vdi,if=virtio -boot d -cdrom out/*.iso -no-reboot &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
-for n in $(seq 1 25); do
+for n in $(seq 1 40); do
     sleep 5
     kill -0 "$pid"
     if grep -qE 'VETRA_DESKTOP_READY|VETRA_VM_FAILED|Traceback' evidence/serial.log; then
@@ -49,3 +50,6 @@ tail -100 evidence/serial.log
 grep -q VETRA_SUITE_OK evidence/serial.log
 grep -q VETRA_FILES_READY evidence/serial.log
 grep -q VETRA_DESKTOP_READY evidence/serial.log
+qemu-img convert -f vdi -O raw test-data.vdi test-data.raw
+debugfs -R 'cat /home/Documentos/ci-check.txt' test-data.raw 2>/dev/null | grep -q '^VETRA_PERSIST_OK$'
+echo VETRA_PERSIST_OK

@@ -31,6 +31,14 @@ cp "$root"/boot/vmlinuz-* "$iso/live/vmlinuz"
 cp "$root"/boot/initrd.img-* "$iso/live/initrd.img"
 cp live/grub.cfg "$iso/boot/grub/grub.cfg"
 mksquashfs "$root" "$iso/live/filesystem.squashfs" -noappend -comp zstd -Xcompression-level 8 -b 1M -no-progress -e boot
+# An independent blank, sparse disk. Test only copies, never the released image.
+mkdir -p "$work/volume"
+cp -a "$root/home/vetra" "$work/volume/home"
+echo VETRA_HOME_1 > "$work/volume/.vetra-v1"
+truncate -s 4G "$work/data.raw"
+mkfs.ext4 -q -m 0 -L VETRA_DATA -d "$work/volume" "$work/data.raw"
+qemu-img convert -f raw -O vdi "$work/data.raw" out/Vetra-Data.vdi
+(cd out && sha256sum Vetra-Data.vdi > Vetra-Data.vdi.sha256)
 name="Vetra-OS-$(cat live/VERSION)-Live-amd64.iso"
 grub-mkrescue -o "out/$name" "$iso" -volid VETRA_LIVE
 xorriso -indev "out/$name" -report_el_torito plain 2>&1 | tee "$work/catalog"

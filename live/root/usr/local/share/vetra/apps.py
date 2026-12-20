@@ -422,8 +422,9 @@ def settings():
     box.addWidget(button("Desativar rede",lambda:network("off")))
     box.addWidget(button("Atualizar",network,"updates"))
     box.addStretch()
+    storage_status="Disco pessoal ligado. A pasta pessoal é persistente." if Path("/run/vetra-persistent").exists() else "Sessão Live sem disco. Os dados perdem-se ao desligar."
     box=section("Vetra OS  0.7.0")
-    box.addWidget(label(f"Linux {os.uname().release}   ·   {os.uname().machine}\nVetra WM   ·   X11\n\nSessão Live. As alterações desaparecem quando desligas a VM."))
+    box.addWidget(label(f"Linux {os.uname().release}   ·   {os.uname().machine}\nVetra WM   ·   X11\n\n{storage_status}"))
     box.addWidget(button("Monitor do sistema",lambda:sp.Popen(["vetra","monitor"]),"monitor"))
     box.addWidget(button("Atualizações",lambda:sp.Popen(["vetra","updates"]),"updates"))
     box.addStretch()

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Called only by the headless test guest. No disk and no network.
+# Called only by the headless test guest. Disposable test disk and no network.
 set -eu
 trap 'echo VETRA_VM_FAILED at $LINENO' ERR
 wait_for() {
@@ -118,4 +118,7 @@ for pair in calc:Calculadora settings:Definições monitor:Monitor photos:Imagen
     wait "$app_pid"
     echo "VETRA_APP_OK $name"
 done
+test -f /run/vetra-persistent
+echo VETRA_PERSIST_OK > "$HOME/Documentos/ci-check.txt"
+sync
 echo VETRA_SUITE_OK

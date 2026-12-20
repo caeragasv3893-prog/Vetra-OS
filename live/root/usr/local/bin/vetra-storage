@@ -1,0 +1,21 @@
+#!/bin/bash
+# Attach only the dedicated, preformatted Vetra VM data image. Never format a device.
+set -eu
+mountpoint -q /home/vetra && exit 0
+device=/dev/disk/by-label/VETRA_DATA
+for i in {1..10}; do
+    [[ -b $device ]] && break
+    sleep .2
+done
+[[ -b $device ]] || exit 0
+vol=/run/vetra-volume
+mkdir -p "$vol"
+mount -t ext4 -o ro,noload,nosuid,nodev "$device" "$vol" || exit 0
+trap 'umount "$vol" || true' EXIT
+[[ -f "$vol/.vetra-v1" && ! -L "$vol/.vetra-v1" && -d "$vol/home" && ! -L "$vol/home" ]] || exit 0
+[[ "$(head -c 64 "$vol/.vetra-v1")" == VETRA_HOME_1 ]] || exit 0
+umount "$vol"
+trap - EXIT
+mount -t ext4 -o rw,nosuid,nodev "$device" "$vol"
+mount --bind "$vol/home" /home/vetra
+touch /run/vetra-persistent

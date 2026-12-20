@@ -84,6 +84,7 @@ class Sheet(QWidget):
     def __init__(self):
         super().__init__(None, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+        self.setObjectName("floating")
         frame = QFrame()
         frame.setObjectName("sheet")
         outer = QVBoxLayout(self)
@@ -150,7 +151,7 @@ class Launcher(Sheet):
         self.body.addLayout(recent)
         bottom = QHBoxLayout()
         bottom.addWidget(button("user-identity","Pasta pessoal",lambda:self.launch(["vetra-files"])))
-        bottom.addWidget(label("Vetra  ·  Sessão Live","hint"))
+        bottom.addWidget(label("Vetra  ·  "+("Disco pessoal" if Path("/run/vetra-persistent").exists() else "Sessão Live"),"hint"))
         bottom.addStretch()
         bottom.addWidget(button("preferences-system","Definições",lambda:self.launch(["vetra","settings"]),20))
         bottom.addWidget(button("system-reboot","Reiniciar",lambda:self.power("reboot"),20))
@@ -404,6 +405,7 @@ class Panel(QWidget):
 
     def tick(self):
         self.hotkey()
+        shadows=[]
         self.clock.setText(datetime.now().strftime("%H:%M\n%d/%m/%Y"))
         self.groups={}
         prop=ROOT.get_full_property(atom("_NET_ACTIVE_WINDOW"),Xatom.WINDOW)
@@ -413,6 +415,9 @@ class Panel(QWidget):
             for wid in prop.value:
                 window=D.create_resource_object("window",wid)
                 try:
+                    if window.get_attributes().map_state==X.IsViewable:
+                        g=window.get_geometry()
+                        shadows.append((g.x,g.y,g.width,g.height))
                     kind=window.get_full_property(atom("_NET_WM_WINDOW_TYPE"),Xatom.ATOM)
                     if kind is not None and atom("_NET_WM_WINDOW_TYPE_NORMAL") not in kind.value:
                         continue
@@ -426,6 +431,9 @@ class Panel(QWidget):
                 name=cls.removeprefix("vetra-")
                 i=next((k for k in PINNED if APPS[k][1]==name),name)
                 self.groups.setdefault(i,[]).append(wid)
+        if shadows!=desk.shadows:
+            desk.shadows=shadows
+            desk.update()
         for i,b in list(self.extra.items()):
             if i not in self.groups:
                 self.row.removeWidget(b)

@@ -23,6 +23,7 @@ class Desktop(QWidget):
     def __init__(self,names):
         super().__init__(None,Qt.WindowType.FramelessWindowHint|Qt.WindowType.BypassWindowManagerHint)
         self.names=names
+        self.shadows=[]
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -131,6 +132,11 @@ class Desktop(QWidget):
             p.setPen(QColor("#b2dbff"))
             p.drawRect(QRect(self.anchor,self.anchor+self.drag).normalized())
         self.widgets(p)
+        p.setPen(Qt.PenStyle.NoPen)
+        for x,y,width,height in self.shadows:
+            for n in range(26,0,-2):
+                p.setBrush(QColor(8,18,37,max(1,13-n//2)))
+                p.drawRoundedRect(x-n,y+7-n,width+n*2,height+n*2,14+n,14+n)
         p.end()
 
     def widgets(self,p):
