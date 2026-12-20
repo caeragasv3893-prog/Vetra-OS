@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p evidence
+accel=(-accel tcg,thread=multi -cpu max)
+if [[ -c /dev/kvm && -n "${GITHUB_ACTIONS:-}" ]]; then
+    sudo chgrp "$(id -gn)" /dev/kvm
+    sudo chmod g+rw /dev/kvm
+    accel=(-accel kvm -cpu host)
+fi
+qemu-system-x86_64 "${accel[@]}" -m 4096 -smp 2 -vga std -display none -nic none \
+    -serial file:evidence/serial.log -monitor unix:monitor.sock,server,nowait \
+    -boot d -cdrom out/*.iso -no-reboot &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+for n in $(seq 1 60); do
+    sleep 5
+    kill -0 "$pid"
+    if grep -qE 'VETRA_DESKTOP_READY|Traceback' evidence/serial.log; then
+        sleep 4
+        break
+    fi
+done
+python3 - <<'PY'
+import socket,time
+s=socket.socket(socket.AF_UNIX)
+s.connect("monitor.sock")
+s.recv(2048)
+for name,key in [('desktop',''), ('start','ctrl-esc')]:
+    if key:
+        s.sendall(f"sendkey {key}\n".encode())
+        time.sleep(3)
+    s.sendall(f"screendump {name}.ppm\n".encode())
+    time.sleep(1)
+PY
+for pic in desktop start; do
+    convert "$pic.ppm" -resize '1280x900>' "evidence/$pic.jpg"
+    echo "VETRA_VIEW_$pic"
+    base64 -w 512 "evidence/$pic.jpg"
+    echo "VETRA_END_$pic"
+done
+tail -30 evidence/serial.log
+grep -q VETRA_DESKTOP_READY evidence/serial.log

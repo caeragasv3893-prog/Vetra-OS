@@ -1,0 +1,33 @@
+#!/bin/bash
+# Build inside a disposable Linux runner, from the exported Debian root.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+root=$work/root
+iso=$work/disc
+mkdir -p "$root" "$iso"/{boot/grub,live} out
+tar --zstd -xf base.tar.zst -C "$root" --numeric-owner
+test -x "$root/usr/bin/startplasma-x11"
+rm -f "$root"/{.dockerenv,etc/resolv.conf}
+ln -s /run/NetworkManager/resolv.conf "$root/etc/resolv.conf"
+echo vetra > "$root/etc/hostname"
+printf '127.0.0.1 localhost\n127.0.1.1 vetra\n::1 localhost\n' > "$root/etc/hosts"
+ln -sf /proc/self/mounts "$root/etc/mtab"
+rm -f "$root/etc/os-release"
+cp -a live/root/. "$root/"
+find "$root/usr/local/bin" -type f -exec chmod 755 {} +
+chown -R 1000:1000 "$root/home/vetra"
+chroot "$root" /usr/bin/python3 -m compileall -q /usr/local/share/vetra
+chroot "$root" /usr/bin/dpkg-query -W > out/packages.txt
+echo "Vetra OS $(cat live/VERSION)" > "$root/etc/issue"
+cp "$root"/boot/vmlinuz-* "$iso/live/vmlinuz"
+cp "$root"/boot/initrd.img-* "$iso/live/initrd.img"
+cp live/grub.cfg "$iso/boot/grub/grub.cfg"
+mksquashfs "$root" "$iso/live/filesystem.squashfs" -noappend -comp zstd -Xcompression-level 8 -b 1M -no-progress -e boot
+name="Vetra-OS-$(cat live/VERSION)-Live-amd64.iso"
+grub-mkrescue -o "out/$name" "$iso" -volid VETRA_LIVE
+xorriso -indev "out/$name" -report_el_torito plain 2>&1 | tee "$work/catalog"
+grep -q BIOS "$work/catalog"
+grep -q UEFI "$work/catalog"
+(cd out && sha256sum "$name" | tee "$name.sha256")

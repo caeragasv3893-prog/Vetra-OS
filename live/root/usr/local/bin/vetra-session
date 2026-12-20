@@ -1,0 +1,11 @@
+#!/bin/bash
+set -u
+exec > "$XDG_RUNTIME_DIR/vetra.log" 2>&1
+export QT_AUTO_SCREEN_SCALE_FACTOR=0
+# Wait for the first Plasma layout, then let Vetra own the bottom edge.
+for i in {1..45}; do
+    wmctrl -m | grep -qi kwin && pgrep -x plasmashell >/dev/null && break
+    sleep 1
+done
+cd /usr/local/share/vetra
+python3 -u shell.py || { cat "$XDG_RUNTIME_DIR/vetra.log" | sudo tee /dev/ttyS0 >/dev/null; exit 1; }

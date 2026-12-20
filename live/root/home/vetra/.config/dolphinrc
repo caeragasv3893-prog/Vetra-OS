@@ -1,0 +1,7 @@
+[General]
+ShowFullPath=false
+ShowStatusBar=FullWidth
+[MainWindow]
+MenuBar=Disabled
+[IconsMode]
+IconSize=64
