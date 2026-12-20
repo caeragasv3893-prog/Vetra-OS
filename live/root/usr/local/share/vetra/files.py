@@ -193,12 +193,20 @@ class Page(QWidget):
 win=Window("Ficheiros","files",1024,660)
 win.setWindowTitle("Ficheiros")
 tabs=QTabWidget()
-tabs.setTabsClosable(True)
+tabs.setTabsClosable(False)
 tabs.setMovable(True)
 win.content(tabs)
 def new_tab(path=HOME):
     p=Page(path)
-    tabs.setCurrentIndex(tabs.addTab(p,folder,p.title()))
+    index=tabs.addTab(p,folder,p.title())
+    tabs.setCurrentIndex(index)
+    from PyQt6.QtWidgets import QTabBar
+    close=QPushButton(glyph("close"),"")
+    close.setFixedSize(23,23)
+    close.setIconSize(QSize(14,14))
+    close.setStyleSheet("padding:0")
+    close.clicked.connect(lambda:close_tab(tabs.indexOf(p)))
+    tabs.tabBar().setTabButton(index,QTabBar.ButtonPosition.RightSide,close)
 def close_tab(i):
     if tabs.count()==1:
         win.close()

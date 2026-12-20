@@ -190,6 +190,7 @@ def calc():
             except DecimalException:
                 press("C")
                 previous.setText("Operação inválida")
+    display.textChanged.connect(lambda value:win.setWindowTitle("Calculadora · "+value))
     for n,key in enumerate("C±%÷789×456−123+⌫0,="):
         b=button(key,lambda k=key:press(k),primary=key=="=")
         b.setMinimumHeight(44)
@@ -197,13 +198,13 @@ def calc():
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         grid.addWidget(b,n//4,n%4)
     for k in "0123456789": shortcut(k,lambda key=k:press(key))
-    for k,v in [("Return","="),("Enter","="),("Backspace","⌫"),("Escape","C"),(". ",","),(",",","),("/","÷"),("*","×"),("+","+"),("-","−")]:
+    for k,v in [("Return","="),("Enter","="),("Backspace","⌫"),("Escape","C"),(".",","),(",",","),("/","÷"),("*","×"),("+","+"),("-","−")]:
         shortcut(k.strip(),lambda key=v:press(key))
 
 def web():
     from urllib.parse import quote_plus
     bar=row()
-    view=QWebEngineView()
+    view=QWebEngineView(page)
     url=QLineEdit()
     url.setPlaceholderText("Pesquisar ou introduzir um endereço")
     def navigate():
@@ -231,17 +232,19 @@ def viewer():
     if name=="pdf":
         from PyQt6.QtPdf import QPdfDocument
         from PyQt6.QtPdfWidgets import QPdfView
-        view=QPdfView()
+        view=QPdfView(page)
         doc=QPdfDocument(view)
         view.setDocument(doc)
         view.setPageMode(QPdfView.PageMode.MultiPage)
         view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
         def load(path):
-            if doc.load(str(path)).value!=0: warn("Não foi possível abrir o PDF.")
+            doc.load(str(path))
+            if doc.pageCount()<1: warn("Não foi possível abrir o PDF.")
+            else: win.setWindowTitle("Documentos · "+Path(path).name)
     elif name=="media":
         from PyQt6.QtMultimedia import QMediaPlayer,QAudioOutput
         from PyQt6.QtMultimediaWidgets import QVideoWidget
-        view=QVideoWidget()
+        view=QVideoWidget(page)
         player=QMediaPlayer(view)
         audio=QAudioOutput(view)
         player.setAudioOutput(audio)

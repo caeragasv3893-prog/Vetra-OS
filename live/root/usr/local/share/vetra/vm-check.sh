@@ -49,15 +49,28 @@ xdotool key alt+F4
 wait_for focused Notas
 xdotool key alt+F4
 echo VETRA_WM_OK
+python3 - <<'PY'
+from PyQt6.QtGui import QGuiApplication, QPdfWriter, QPainter
+app=QGuiApplication([])
+writer=QPdfWriter("/tmp/Vetra.pdf")
+p=QPainter(writer)
+p.drawText(100,300,"Vetra OS")
+p.end()
+PY
 for pair in calc:Calculadora settings:Definições monitor:Monitor photos:Imagens terminal:Terminal pdf:Documentos media:Multimédia display:Ecrã web:Navegador; do
     name=${pair%:*}
     title=${pair#*:}
-    vetra "$name" &
+    if [[ $name == pdf ]]; then
+        vetra pdf /tmp/Vetra.pdf &
+        title="Vetra.pdf"
+    else
+        vetra "$name" &
+    fi
     wait_for focused "$title"
     sleep .65
     if [[ $name == calc ]]; then
-        xdotool key 2 plus 3 Return
-        sleep .4
+        xdotool key 2 3 Return
+        wait_for focused "23"
     fi
     xdotool key alt+F4
     sleep .4
