@@ -16,7 +16,7 @@ app.setStyle("Fusion")
 from art import icon as glyph
 from window import Window, STYLE
 HOME=Path.home()
-folder=QIcon("/usr/local/share/vetra/folder.svg")
+folder=glyph("files")
 app.setWindowIcon(folder)
 app.setStyleSheet(STYLE+"""
 QWidget { font: 10pt "Noto Sans"; color: #242831; background: #f7f8fa; }
@@ -43,11 +43,19 @@ def tool(icon,text,tip,handler):
 
 class Icons(QFileIconProvider):
     def icon(self,info):
-        if hasattr(info,"isDir") and info.isDir():
+        if info==QFileIconProvider.IconType.Folder or (hasattr(info,"isDir") and info.isDir()):
             return folder
-        return glyph("pdf",True)
+        ext=info.suffix().lower() if hasattr(info,"suffix") else ""
+        kind="pdf" if ext=="pdf" else "photos" if ext in ("jpg","png","jpeg") else "media" if ext in ("mp4","mp3","wav") else "notes"
+        return glyph(kind,True)
 
 class FolderSearch(QSortFilterProxyModel):
+    def data(self,index,role=Qt.ItemDataRole.DisplayRole):
+        if role==Qt.ItemDataRole.DecorationRole and index.column()==0 and index.isValid():
+            source=self.mapToSource(index)
+            if self.sourceModel().isDir(source): return folder
+        return super().data(index,role)
+
     def filterAcceptsRow(self,row,parent):
         # Only filter direct children. Ancestors are needed to map the root.
         if self.sourceModel().filePath(parent)!=getattr(self,"directory",None):

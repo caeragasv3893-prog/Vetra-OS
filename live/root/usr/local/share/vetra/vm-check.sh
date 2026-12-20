@@ -1,18 +1,66 @@
 #!/bin/bash
+# Called only by the headless test guest. No disk and no network.
 set -eu
-for n in {1..120}; do
-    if test -f "$XDG_RUNTIME_DIR/vetra-ready"; then break; fi
-    sleep .25
-done
-test -f "$XDG_RUNTIME_DIR/vetra-ready"
+trap 'echo VETRA_VM_FAILED at $LINENO' ERR
+wait_for() {
+    local n
+    for n in {1..100}; do
+        if "$@" >/dev/null 2>&1; then return 0; fi
+        sleep .15
+    done
+    echo "Missing: $*"
+    wmctrl -lxG
+    return 1
+}
+has() { wmctrl -l | grep -q "$1"; }
+focused() { xdotool getactivewindow getwindowname | grep -q "$1"; }
+wait_for test -f "$XDG_RUNTIME_DIR/vetra-ready"
 wmctrl -m | grep 'Name: Vetra'
 test ! -d "$HOME/Documents"
 test -d "$HOME/Documentos"
 echo VETRA_DESKTOP_READY
-for n in {1..150}; do
-    if wmctrl -l | grep -q Ficheiros; then
-        echo VETRA_FILES_READY
-        break
-    fi
-    sleep .25
+for n in {1..200}; do
+    if has Ficheiros; then break; fi
+    sleep .15
 done
+has Ficheiros
+echo VETRA_FILES_READY
+sleep 7
+wmctrl -lxG
+vetra notes &
+wait_for focused Notas
+xdotool key alt+Tab
+wait_for focused Ficheiros
+xdotool key super+Left
+sleep .35
+read -r sw sh < <(xdotool getdisplaygeometry)
+wid=$(xdotool getactivewindow)
+xdotool getwindowgeometry --shell "$wid" | grep -x "WIDTH=$((sw/2))"
+xdotool key super+Up
+sleep .35
+xdotool getwindowgeometry --shell "$wid" | grep -x "WIDTH=$sw"
+xdotool key super+Down
+sleep .35
+xdotool windowminimize "$wid"
+wait_for focused Notas
+wmctrl -ia "$wid"
+wait_for focused Ficheiros
+xdotool key alt+F4
+wait_for focused Notas
+xdotool key alt+F4
+echo VETRA_WM_OK
+for pair in calc:Calculadora settings:Definições monitor:Monitor photos:Imagens terminal:Terminal pdf:Documentos media:Multimédia display:Ecrã web:Navegador; do
+    name=${pair%:*}
+    title=${pair#*:}
+    vetra "$name" &
+    wait_for focused "$title"
+    sleep .65
+    if [[ $name == calc ]]; then
+        xdotool key 2 plus 3 Return
+        sleep .4
+    fi
+    xdotool key alt+F4
+    sleep .4
+    echo "VETRA_APP_OK $name"
+done
+echo VETRA_SUITE_OK

@@ -50,8 +50,9 @@ aliases={"edit-find":"search","user-identity":"user","preferences-system":"setti
 "view-list-details":"list","folder-new":"folder","document-open":"folder"}
 @lru_cache(None)
 def icon(name,tile=False):
-    if name.startswith("/"): return QIcon(name)
-    if name=="files": return QIcon(str(Path(__file__).with_name("folder.svg")))
+    if name.startswith("/") or name=="files":
+        file=Path(name) if name.startswith("/") else Path(__file__).with_name("folder.svg")
+        return render(QSvgRenderer(str(file)))
     name=aliases.get(name,name)
     body=""
     stroke="#253040"
@@ -63,6 +64,9 @@ def icon(name,tile=False):
     transform="translate(6 6) scale(1.16)" if tile else "translate(2 2) scale(1.5)"
     svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">{body}<path d="{path}" fill="none" stroke="{stroke}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" transform="{transform}"/></svg>'
     renderer=QSvgRenderer(QByteArray(svg.encode()))
+    return render(renderer)
+
+def render(renderer):
     result=QIcon()
     for size in (16,20,24,32,40,64,96):
         pix=QPixmap(size,size)

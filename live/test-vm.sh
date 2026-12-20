@@ -32,6 +32,10 @@ for name,key in [('desktop',''), ('start','ctrl-esc'), ('files','ret')]:
     s.sendall(f"screendump {name}.ppm\n".encode())
     time.sleep(1)
 PY
+for n in $(seq 1 50); do
+    grep -qE 'VETRA_SUITE_OK|VETRA_VM_FAILED|Traceback' evidence/serial.log && break
+    sleep 2
+done
 kill "$pid" 2>/dev/null || true
 wait "$pid" || true
 trap - EXIT
@@ -41,6 +45,7 @@ for pic in desktop start files; do
     base64 -w 512 "evidence/$pic.jpg"
     echo "VETRA_END_$pic"
 done
-tail -40 evidence/serial.log
+tail -100 evidence/serial.log
+grep -q VETRA_SUITE_OK evidence/serial.log
 grep -q VETRA_FILES_READY evidence/serial.log
 grep -q VETRA_DESKTOP_READY evidence/serial.log
