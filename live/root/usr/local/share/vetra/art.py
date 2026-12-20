@@ -7,6 +7,27 @@ from PyQt6.QtSvg import QSvgRenderer
 
 # Pictograms use a 24-unit grid. Application tiles are rendered at multiple scales.
 paths={
+"trash":"M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7M14 10v7",
+"agenda":"M4 5h16v16H4zM8 3v5M16 3v5M4 10h16M8 14h2M14 14h2M8 17h2",
+"store":"M4 8h16l1 13H3zM8 10V7a4 4 0 0 1 8 0v3",
+"mail":"M3 5h18v14H3zM3 6l9 7 9-7",
+"writer":"M5 4h14v16H5zM8 8h8M8 12h8M8 16h4",
+"tables":"M3 4h18v16H3zM3 9h18M3 14h18M10 9v11M16 9v11",
+"slides":"M3 4h18v13H3zM12 17v4M8 21h8M7 13v-3M12 13V7M17 13V9",
+"capture":"M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+"voice":"M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3",
+"archive":"M3 4h18v5H3zM5 9v11h14V9M10 13h4",
+"remote":"M2 5h15v11H2zM9 16v4M5 20h8M18 10h4v11h-6v-3",
+"devices":"M5 5h14v14H5zM9 9h6v6H9zM8 2v3M16 2v3M8 19v3M16 19v3M2 8h3M2 16h3M19 8h3M19 16h3",
+"backup":"M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM8 12l3 3 5-6",
+"events":"M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 3 4 0",
+"tasks":"M2 5h13v13H2zM17 7h5v13H9",
+"history":"M3 6v5h5M3 11a9 9 0 1 1 2 7M12 7v6l4 2",
+"personal":"M5 16l11-12 4 4-12 11H4zM13 7l4 4",
+"copy":"M4 15V3h12M8 7h12v14H8z",
+"paste":"M8 5H4v16h16V5h-4M9 3h6v4H9zM8 12h8M8 16h6",
+"cut":"M6 15L19 3M5 3l14 12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M21 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+
 "search":"M16 16l5 5 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0",
 "settings":"M12 2l2 .3.8 2.4 2 .9 2.2-1 2.1 3.5-2 1.8v4.2l2 1.8-2.1 3.5-2.2-1-2 .9-.8 2.4-2 .3-2-.3-.8-2.4-2-.9-2.2 1-2.1-3.5 2-1.8V9.9l-2-1.8L5 4.6l2.2 1 2-.9.8-2.4z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0",
 "web":"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M3 12h18 M12 3q-8 9 0 18 8-9 0-18",
@@ -35,6 +56,13 @@ paths={
 "play":"M7 4l12 8-12 8z","pause":"M8 5v14M16 5v14",
 }
 colors={
+"trash":("#819aba","#405c7e"),"agenda":("#fe7769","#c63245"),"store":("#768aff","#434ac3"),
+"mail":("#62bafa","#1460c1"),"writer":("#8ba4ff","#4052cf"),"tables":("#56d599","#067657"),
+"slides":("#ffb254","#df541b"),"capture":("#62c3fd","#1766c1"),"voice":("#fb7f99","#b82950"),
+"archive":("#ffc562","#b77829"),"remote":("#7e9aea","#465996"),"devices":("#73a4ae","#365968"),
+"backup":("#55cebd","#087e78"),"history":("#5cc8cc","#1769a2"),"personal":("#c989ff","#7657ca"),
+"events":("#608afc","#2655b9"),"tasks":("#7cadf7","#1c489e"),
+
 "web":("#44dadd","#1463df"),"notes":("#ffce57","#ea8621"),"photos":("#49d9b2","#008480"),
 "media":("#ff7799","#d02776"),"settings":("#8e9bb2","#384860"),"terminal":("#485166","#111928"),
 "calc":("#9279fc","#5237ca"),"pdf":("#ff8077","#da3542"),"monitor":("#51c2fa","#386be4"),
@@ -49,13 +77,13 @@ aliases={"edit-find":"search","user-identity":"user","preferences-system":"setti
 "go-next":"next","go-up":"up","list-add":"add","view-list-icons":"grid",
 "view-list-details":"list","folder-new":"folder","document-open":"folder"}
 @lru_cache(None)
-def icon(name,tile=False):
+def cached_icon(name,tile,ink):
     if name.startswith("/") or name=="files":
         file=Path(name) if name.startswith("/") else Path(__file__).with_name("folder.svg")
         return render(QSvgRenderer(str(file)))
     name=aliases.get(name,name)
     body=""
-    stroke="#253040"
+    stroke=ink
     if tile:
         a,b=colors.get(name,("#77a8fb","#3661c7"))
         body=f'<defs><linearGradient id="t" x2="0.35" y2="1"><stop stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient></defs><rect x="1" y="1" width="38" height="38" rx="10" fill="url(#t)"/>'
@@ -76,3 +104,7 @@ def render(renderer):
         p.end()
         result.addPixmap(pix)
     return result
+
+def icon(name,tile=False):
+    from theme import colors
+    return cached_icon(name,tile,colors()[2])

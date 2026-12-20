@@ -14,7 +14,9 @@ from PyQt6.QtCore import Qt, QTimer, QSize, QSocketNotifier
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QToolButton,
     QLineEdit, QSlider, QFrame, QHBoxLayout, QVBoxLayout, QGridLayout, QCalendarWidget)
-import lake
+from desktop import Desktop
+from data import STATE,prefs,modify,read_json,write_json
+import theme
 
 HOME = Path.home()
 RUNTIME = Path(os.environ["XDG_RUNTIME_DIR"])
@@ -23,11 +25,13 @@ APP.setQuitOnLastWindowClosed(False)
 APP.setStyle("Fusion")
 
 START = "/usr/share/icons/hicolor/scalable/apps/vetra.svg"
-NAMES = {"files":"Ficheiros", "web":"Navegador", "notes":"Notas", "photos":"Imagens",
-         "media":"Multimédia", "settings":"Definições", "terminal":"Terminal", "calc":"Calculadora",
-         "pdf":"Documentos","monitor":"Monitor","display":"Ecrã","updates":"Atualizações"}
+NAMES = {"files":"Ficheiros", "web":"Navegador","mail":"Correio","writer":"Escrever","tables":"Tabelas","slides":"Slides",
+         "notes":"Notas","store":"Loja","settings":"Definições","terminal":"Terminal","calc":"Calculadora","media":"Multimédia",
+         "photos":"Imagens","agenda":"Calendário","capture":"Captura","voice":"Gravador","pdf":"PDF","archive":"Arquivo",
+         "monitor":"Monitor","devices":"Dispositivos","display":"Ecrã","personal":"Personalizar","backup":"Cópias","remote":"Remoto",
+         "trash":"Reciclagem","events":"Avisos","history":"Histórico","tasks":"Tarefas","updates":"Atualizações"}
 APPS = [(label,name,["vetra",name]) for name,label in NAMES.items()]
-PINNED = [0,1,2,4,5]
+PINNED = [0,1,2,7,8]
 CSS = """
 QWidget { font: 10pt "Noto Sans"; color: #202630; }
 QFrame#sheet { background: #f6f7fa; border: 1px solid #cdd1d9; border-radius: 20px; }
@@ -47,7 +51,7 @@ QSlider::groove:horizontal { height: 5px; background: #ccd2db; border-radius:2px
 QSlider::sub-page:horizontal { background: #3864d6; border-radius:2px; }
 QSlider::handle:horizontal { background:white; border:1px solid #b4bcc9; width:17px; margin:-7px 0; border-radius:9px; }
 """
-APP.setStyleSheet(CSS)
+theme.apply(APP,CSS)
 D = display.Display()
 ROOT = D.screen().root
 def atom(name):
@@ -65,7 +69,7 @@ def run(*cmd):
 def button(name, tip, fn, size=24):
     b = QToolButton()
     b.setToolTip(tip)
-    b.setIcon(icon(name,name in NAMES))
+    b.setIcon(icon(name,name in NAMES and size>=28))
     b.setIconSize(QSize(size,size))
     b.clicked.connect(lambda: fn())
     b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -109,33 +113,41 @@ class Launcher(Sheet):
         self.search.setPlaceholderText("Pesquisar aplicações ou ficheiros")
         self.body.addWidget(self.search)
         top = QHBoxLayout()
-        top.addWidget(label("Fixadas"))
+        self.heading=label("Fixadas")
+        top.addWidget(self.heading)
         top.addStretch()
-        more = QPushButton("Pesquisar ficheiros  ›")
-        more.clicked.connect(lambda: self.launch(["vetra","files","--search",self.search.text()]))
-        top.addWidget(more)
+        self.more=QPushButton("Todas as aplicações  ›")
+        self.more.clicked.connect(self.flip)
+        top.addWidget(self.more)
         self.body.addLayout(top)
-        grid = QGridLayout()
-        self.buttons = []
-        for i,(name, image, cmd) in enumerate(APPS):
-            b = button(image, name, partial(self.launch,cmd),36)
-            b.setText(name)
+        grid=QGridLayout()
+        grid.setHorizontalSpacing(5)
+        grid.setVerticalSpacing(3)
+        self.buttons=[]
+        for i in range(12):
+            b=button("grid","",partial(self.select,i),35)
             b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            b.setFixedSize(94,74)
+            b.setFixedSize(94,71)
+            b.setStyleSheet("font-size:9pt;")
+            b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            b.customContextMenuRequested.connect(lambda pos,n=i:self.options(n,pos))
             grid.addWidget(b,i//6,i%6)
             self.buttons.append(b)
         self.body.addLayout(grid)
+        self.page=0
         self.search.textChanged.connect(self.filter)
         self.search.returnPressed.connect(self.enter)
-        self.body.addWidget(label("Acesso rápido"))
-        places = QHBoxLayout()
-        for title, image in [("Documentos","folder-documents"),("Transferências","folder-downloads"),("Imagens","folder-pictures")]:
-            p = HOME/title
-            p.mkdir(exist_ok=True)
-            b = QPushButton(icon(image),title)
-            b.clicked.connect(lambda _, path=p:self.launch(["vetra-files",str(path)]))
-            places.addWidget(b)
-        self.body.addLayout(places)
+        self.body.addWidget(label("Retomar"))
+        recent=QGridLayout()
+        self.recent=[]
+        for i in range(4):
+            b=QPushButton()
+            b.setIconSize(QSize(24,24))
+            b.setStyleSheet("text-align:left;padding:7px;")
+            b.clicked.connect(lambda _,n=i:self.launch(self.shortcuts[n][2]))
+            recent.addWidget(b,i//2,i%2)
+            self.recent.append(b)
+        self.body.addLayout(recent)
         bottom = QHBoxLayout()
         bottom.addWidget(button("user-identity","Pasta pessoal",lambda:self.launch(["vetra-files"])))
         bottom.addWidget(label("Vetra  ·  Sessão Live","hint"))
@@ -150,7 +162,7 @@ class Launcher(Sheet):
         self.hide()
         verb="Reiniciar" if action=="reboot" else "Desligar"
         question=QMessageBox(QMessageBox.Icon.Question,verb,
-            verb+" o Vetra? Os dados desta sessão Live vão perder-se.")
+            verb+" o Vetra? Os dados sem cópia persistente vão perder-se.")
         yes=question.addButton(verb,QMessageBox.ButtonRole.AcceptRole)
         cancel=question.addButton("Cancelar",QMessageBox.ButtonRole.RejectRole)
         question.setDefaultButton(cancel)
@@ -158,38 +170,100 @@ class Launcher(Sheet):
         if question.clickedButton()==yes:
             run("systemctl",action)
 
+    def options(self,i,pos):
+        from PyQt6.QtWidgets import QMenu
+        if i>=len(self.result): return
+        title,name,cmd=self.result[i]
+        m=QMenu(self)
+        links=prefs().get("links",["computer","trash","web","notes"])
+        m.addAction("Abrir",lambda:self.launch(cmd))
+        if name not in links: m.addAction("Adicionar ao ambiente",lambda:modify(links=links+[name]))
+        pins=prefs().get("pins",list(NAMES)[:12])
+        if name not in pins:
+            def pin():
+                modify(pins=[name]+pins[:11])
+                self.filter("")
+            m.addAction("Fixar em primeiro",pin)
+        m.exec(self.buttons[i].mapToGlobal(pos))
+        m.deleteLater()
+
+    def select(self,i):
+        if i<len(self.result):
+            self.launch(self.result[i][2])
+
+    def flip(self):
+        if self.search.text().strip():
+            self.launch(["vetra","files","--search",self.search.text()])
+        else:
+            self.page=(self.page+1)%4
+            self.fill()
+
     def filter(self,text):
-        for b in self.buttons:
-            b.setEnabled(text.casefold().strip() in b.text().casefold())
+        self.page=0
+        self.fill()
+
+    def fill(self):
+        text=self.search.text().strip().casefold()
+        if text:
+            self.result=[a for a in APPS if text in a[0].casefold() or text in a[1]][:12]
+            self.more.setText("Pesquisar ficheiros  ›")
+            self.heading.setText("Resultados")
+        elif self.page:
+            start=(self.page-1)*12
+            self.result=sorted(APPS,key=lambda a:a[0])[start:start+12]
+            self.heading.setText(f"Aplicações   {self.page} / 3")
+            self.more.setText("Seguinte  ›" if self.page<3 else "‹  Fixadas")
+        else:
+            self.heading.setText("Fixadas")
+            self.more.setText("Todas as aplicações  ›")
+            self.result=[(NAMES[k],k,["vetra",k]) for k in prefs().get("pins",list(NAMES)[:12]) if k in NAMES]
+        for i,b in enumerate(self.buttons):
+            b.setEnabled(i<len(self.result))
+            if i<len(self.result):
+                title,name,_=self.result[i]
+                b.setIcon(icon(name,True))
+                b.setText(title)
+                b.setToolTip(title)
+            else:
+                b.setText("")
+                b.setIcon(QIcon())
+                b.setToolTip("")
 
     def enter(self):
-        for b in self.buttons:
-            if b.isEnabled():
-                b.click()
-                return
-        self.launch(["vetra","files","--search",self.search.text()])
+        if self.result: self.select(0)
+        else: self.launch(["vetra","files","--search",self.search.text()])
 
     def present(self,rect):
         self.search.clear()
+        self.filter("")
+        history=read_json(STATE/"recent.json",[])
+        self.shortcuts=[(Path(p).name,k,["vetra","open",p]) for p,k in history if Path(p).is_file()][:4]
+        self.shortcuts.extend([(p,"files",["vetra","files",str(HOME/p)]) for p in ["Documentos","Transferências","Imagens","Vídeos"]])
+        for i,b in enumerate(self.recent):
+            title,key,_=self.shortcuts[i]
+            b.setText(b.fontMetrics().elidedText(title,Qt.TextElideMode.ElideRight,218))
+            b.setIcon(icon(key,True))
         super().present(rect, True)
         self.search.setFocus()
 
 class Quick(Sheet):
     def __init__(self):
         super().__init__()
-        self.setFixedWidth(390)
-        grid = QGridLayout()
-        for i,(name,image,cmd) in enumerate([
-            ("Rede","network-wired",["vetra","settings","net"]),
-            ("Som","audio-volume-high",["vetra","settings","sound"]),
-            ("Ecrã","video-display",["vetra","settings","display"]),
-            ("Fundo","preferences-desktop-theme",["vetra","settings","wall"]),
-            ("Sistema","display",["vetra","settings","system"]),
-            ("Atualizar","system-software-update",APPS[-1][2])]):
-            b=QPushButton(icon(image),name)
+        self.setFixedWidth(420)
+        grid=QGridLayout()
+        self.tiles={}
+        for i,(name,image,key) in enumerate([("Rede","net","net"),("Som","audio","sound"),("Ecrã","display","display"),
+                                           ("Silêncio","events","quiet"),("Luz noturna","theme","night"),("Escuro","personal","dark")]):
+            b=QToolButton()
             b.setObjectName("tile")
-            b.clicked.connect(lambda _, c=cmd:self.launch(c))
-            grid.addWidget(b,i//2,i%2)
+            b.setIcon(icon(image))
+            b.setIconSize(QSize(23,23))
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            b.setText(name)
+            b.setFixedSize(119,78)
+            b.clicked.connect(lambda _,k=key:self.action(k))
+            self.tiles[key]=b
+            grid.addWidget(b,i//3,i%3)
         self.body.addLayout(grid)
         row=QHBoxLayout()
         row.addWidget(button("audio-volume-high","Silenciar",lambda:run("pactl","set-sink-mute","@DEFAULT_SINK@","toggle"),20))
@@ -199,7 +273,31 @@ class Quick(Sheet):
         row.addWidget(self.vol)
         self.body.addLayout(row)
         self.status=label("","hint")
-        self.body.addWidget(self.status)
+        footer=QHBoxLayout()
+        footer.addWidget(self.status)
+        footer.addStretch()
+        footer.addWidget(button("personal","Personalizar",lambda:self.launch(["vetra","personal"]),19))
+        footer.addWidget(button("settings","Definições",lambda:self.launch(["vetra","settings"]),19))
+        self.body.addLayout(footer)
+
+    def action(self,key):
+        cfg=prefs()
+        if key in ("net","sound","display"): self.launch(["vetra","settings",key])
+        elif key=="dark": modify(theme="Pérola" if cfg.get("theme")=="Noite" else "Noite")
+        else: modify(**{key:not cfg.get(key)})
+        self.paint_tiles()
+
+    def paint_tiles(self):
+        cfg=prefs()
+        bg,base,fg,hover,tint,ac,muted=theme.colors(cfg)
+        flags={"quiet":cfg.get("quiet"),"night":cfg.get("night"),"dark":cfg.get("theme")=="Noite",
+               "net":self.status.text()!="Sem ligação à rede","sound":self.vol.isEnabled()}
+        for name,b in self.tiles.items():
+            active=flags.get(name)
+            color="white" if active else fg
+            b.setStyleSheet(f"QToolButton {{border-radius:13px;background:{ac if active else hover};color:{color};font-size:9pt;}} QToolButton:hover {{border:1px solid {muted};}}")
+            from art import cached_icon
+            b.setIcon(cached_icon({"sound":"audio","quiet":"events","night":"theme","dark":"personal"}.get(name,name),False,color))
 
     def present(self,rect):
         level=read("pactl","get-sink-volume","@DEFAULT_SINK@")
@@ -210,6 +308,7 @@ class Quick(Sheet):
         self.vol.blockSignals(False)
         network=read("nmcli","-t","-f","NAME","connection","show","--active").splitlines()
         self.status.setText(next((n for n in network if n!="lo"),"Sem ligação à rede"))
+        self.paint_tiles()
         super().present(rect)
 
 class Panel(QWidget):
@@ -222,12 +321,13 @@ class Panel(QWidget):
         self.quick=Quick()
         self.calendar=Sheet()
         self.calendar.body.addWidget(QCalendarWidget())
+        self.calendar.body.addWidget(button("agenda","Abrir calendário",lambda:self.calendar.launch(["vetra","agenda"]),22))
         self.center=QWidget(self)
         self.row=QHBoxLayout(self.center)
         self.row.setSpacing(4)
         self.row.setContentsMargins(0,0,0,0)
         self.row.addWidget(button(START,"Iniciar",lambda:self.toggle(self.launcher),32))
-        self.row.addWidget(button("edit-find","Pesquisar",lambda:self.toggle(self.launcher),23))
+        self.row.addWidget(button("tasks","Vista de tarefas",lambda:run("vetra","tasks"),23))
         self.pins={}
         for i in PINNED:
             name,image,cmd=APPS[i]
@@ -240,6 +340,7 @@ class Panel(QWidget):
         tray=QHBoxLayout(self.tray)
         tray.setContentsMargins(0,0,0,0)
         tray.setSpacing(0)
+        tray.addWidget(button("events","Notificações",lambda:run("vetra","events"),18))
         tray.addWidget(button("network-wired","Rede e som",lambda:self.toggle(self.quick),19))
         tray.addWidget(button("audio-volume-high","Controlos rápidos",lambda:self.toggle(self.quick),19))
         self.clock=QPushButton()
@@ -286,7 +387,7 @@ class Panel(QWidget):
         self.center.adjustSize()
         self.tray.adjustSize()
         self.tray.move(self.width()-self.tray.width()-12,(52-self.tray.height())//2)
-        self.center.move(max(5,min((self.width()-self.center.width())//2,
+        self.center.move(max(5,min(9 if prefs().get("align")=="left" else (self.width()-self.center.width())//2,
                         self.tray.x()-self.center.width()-4)),(52-self.center.height())//2)
 
     def activate(self,i):
@@ -302,6 +403,7 @@ class Panel(QWidget):
             run("wmctrl","-ia",hex(windows[n]))
 
     def tick(self):
+        self.hotkey()
         self.clock.setText(datetime.now().strftime("%H:%M\n%d/%m/%Y"))
         self.groups={}
         prop=ROOT.get_full_property(atom("_NET_ACTIVE_WINDOW"),Xatom.WINDOW)
@@ -343,53 +445,8 @@ class Panel(QWidget):
                     b.style().polish(b)
         self.align()
 
-class Desktop(QWidget):
-    def __init__(self):
-        super().__init__(None,Qt.WindowType.FramelessWindowHint | Qt.WindowType.BypassWindowManagerHint)
-        self.wall=HOME/".local/share/vetra/lago.png"
-        self.wall.parent.mkdir(exist_ok=True,parents=True)
-        if not self.wall.exists():
-            lake.render(self.wall,APP.primaryScreen().size().width())
-        self.last=None
-        self.refresh()
-        self.timer=QTimer(self)
-        self.timer.timeout.connect(self.refresh)
-        self.timer.start(900)
-        APP.primaryScreen().geometryChanged.connect(self.fit)
-        self.fit()
-
-    def refresh(self):
-        choice=RUNTIME/"vetra-wall"
-        path=choice.read_text().strip() if choice.exists() else str(self.wall)
-        if path!=self.last:
-            self.last=path
-            self.image=QPixmap(path)
-            if self.image.isNull(): self.image=QPixmap(str(self.wall))
-            self.update()
-
-    def fit(self,*_):
-        self.setGeometry(APP.primaryScreen().geometry())
-        self.lower()
-
-    def paintEvent(self,e):
-        painter=QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        scaled=self.image.size().scaled(self.size(),Qt.AspectRatioMode.KeepAspectRatioByExpanding)
-        x,y=(self.width()-scaled.width())//2,(self.height()-scaled.height())//2
-        painter.drawPixmap(x,y,scaled.width(),scaled.height(),self.image)
-        painter.end()
-
-    def contextMenuEvent(self,e):
-        from PyQt6.QtWidgets import QMenu
-        menu=QMenu(self)
-        menu.setStyleSheet("QMenu{background:#f8f9fc;padding:7px;} QMenu::item{padding:9px 26px;} QMenu::item:selected{background:#dce7fe;}")
-        for text,cmd in [("Ficheiros",["files"]),("Terminal",["terminal"]),("Personalizar",["settings","wall"]),("Resolução",["display"])]:
-            menu.addAction(text,partial(run,"vetra",*cmd))
-        menu.exec(e.globalPos())
-        menu.deleteLater()
-
 if __name__=="__main__":
-    desk=Desktop()
+    desk=Desktop(NAMES)
     desk.show()
     desk.lower()
     panel=Panel()

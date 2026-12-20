@@ -15,7 +15,7 @@ trap 'kill "$pid" 2>/dev/null || true' EXIT
 for n in $(seq 1 25); do
     sleep 5
     kill -0 "$pid"
-    if grep -qE 'VETRA_DESKTOP_READY|Traceback' evidence/serial.log; then
+    if grep -qE 'VETRA_DESKTOP_READY|VETRA_VM_FAILED|Traceback' evidence/serial.log; then
         sleep 4
         break
     fi
@@ -32,7 +32,7 @@ for name,key in [('desktop',''), ('start','ctrl-esc'), ('files','ret')]:
     s.sendall(f"screendump {name}.ppm\n".encode())
     time.sleep(1)
 PY
-for n in $(seq 1 50); do
+for n in $(seq 1 95); do
     grep -qE 'VETRA_SUITE_OK|VETRA_VM_FAILED|Traceback' evidence/serial.log && break
     sleep 2
 done

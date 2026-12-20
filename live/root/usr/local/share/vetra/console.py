@@ -11,7 +11,7 @@ from PyQt6.QtGui import QFont,QTextCursor
 from PyQt6.QtWidgets import QPlainTextEdit
 
 class Console(QPlainTextEdit):
-    def __init__(self,updates=False):
+    def __init__(self,updates=False,args=()):
         super().__init__()
         self.setReadOnly(True)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
@@ -25,6 +25,9 @@ class Console(QPlainTextEdit):
                 os.environ["TERM"]="xterm"
                 if updates:
                     os.execl("/usr/local/bin/vetra-updates","vetra-updates")
+                if args and args[0] in ("install","backup","ssh","rdp"):
+                    os.execv("/usr/local/bin/vetra-task",["vetra-task",*args])
+                if args and os.path.isdir(args[0]): os.chdir(args[0])
                 os.execl("/bin/bash","bash","-i")
             finally:
                 os._exit(1)

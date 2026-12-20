@@ -11,6 +11,8 @@ from PyQt6.QtWidgets import (QApplication,QWidget,QLabel,QLineEdit,QPushButton,Q
     QVBoxLayout,QHBoxLayout,QGridLayout,QPlainTextEdit,QFileDialog,QMessageBox,
     QTableWidget,QTableWidgetItem,QHeaderView,QListWidget,QComboBox,QStackedWidget,
     QScrollArea,QAbstractItemView)
+import theme
+import data
 from art import icon
 from window import Window, STYLE
 
@@ -19,7 +21,9 @@ RUNTIME=Path(os.environ["XDG_RUNTIME_DIR"])
 name,*args=sys.argv[1:]
 if name=="open" and args:
     what=mimetypes.guess_type(args[0])[0] or ""
-    if what.startswith("image/"): name="photos"
+    supported={".docx":"writer",".xlsx":"tables",".pptx":"slides",".zip":"archive"}
+    if Path(args[0]).suffix.lower() in supported: name=supported[Path(args[0]).suffix.lower()]
+    elif what.startswith("image/"): name="photos"
     elif what.startswith(("audio/","video/")): name="media"
     elif what=="application/pdf": name="pdf"
     elif what.startswith("text/") or what in ("","application/json","application/xml"): name="notes"
@@ -30,11 +34,17 @@ if name=="web":
 titles={"notes":"Notas","web":"Navegador","photos":"Imagens","media":"Multimédia",
         "pdf":"Documentos","monitor":"Monitor","settings":"Definições","display":"Ecrã",
         "terminal":"Terminal","calc":"Calculadora","updates":"Atualizações","unsupported":"Ficheiros"}
+extra_titles={"writer":"Escrever","tables":"Tabelas","slides":"Slides","events":"Notificações",
+ "mail":"Correio","remote":"Remoto","agenda":"Calendário","capture":"Captura","voice":"Gravador",
+ "history":"Histórico","personal":"Personalizar","tasks":"Tarefas","archive":"Arquivo",
+ "backup":"Cópias","store":"Loja","trash":"Reciclagem","devices":"Dispositivos"}
+titles.update(extra_titles)
+if args and name in ("notes","photos","media","pdf","archive"): data.remember(Path(args[0]),name)
 app=QApplication(["vetra-"+name])
 app.setApplicationName("vetra-"+name)
 app.setDesktopFileName("org.vetra."+name)
 app.setStyle("Fusion")
-app.setStyleSheet(STYLE)
+theme.apply(app,STYLE)
 sizes={"calc":(380,490),"web":(1080,720),"notes":(720,550),"photos":(910,630),
        "terminal":(805,510),"pdf":(890,675),"settings":(880,570)}
 win=Window(titles[name],name,*sizes.get(name,(820,555)))
@@ -97,12 +107,18 @@ def notes():
             file,_=QFileDialog.getSaveFileName(win,"Guardar nota",str(path or dest/"Nota.txt"),"Texto (*.txt);;Todos (*)")
             if not file: return False
             chosen=Path(file)
+        if chosen.exists():
+            try: data.preserve(chosen)
+            except OSError as err:
+                warn(err)
+                return False
         out=QSaveFile(str(chosen))
         data=edit.toPlainText().encode()
         if not out.open(QIODevice.OpenModeFlag.WriteOnly) or out.write(data)!=len(data) or not out.commit():
             warn(out.errorString())
             return False
         path=chosen
+        data.remember(path,"notes")
         edit.document().setModified(False)
         changed()
         return True
@@ -125,6 +141,7 @@ def notes():
             data=target.read_text(encoding="utf-8-sig")
             if "\x00" in data: raise ValueError("Este ficheiro não é de texto.")
             path=target
+            data.remember(path,"notes")
             edit.setPlainText(data)
             changed()
         except (ValueError,OSError) as exc: warn(exc)
@@ -379,7 +396,7 @@ def settings():
     def wall(file=None):
         if not file: file=QFileDialog.getOpenFileName(win,"Fundo",str(HOME),"Imagens (*.jpg *.png *.jpeg)")[0]
         if file and not QPixmap(str(file)).isNull():
-            (RUNTIME/"vetra-wall").write_text(str(file))
+            data.modify(wall=str(file))
     box.addWidget(button("Escolher imagem",wall,"photos"))
     box.addWidget(button("Repor Lago",lambda:wall(HOME/".local/share/vetra/lago.png"),"updates"))
     box.addStretch()
@@ -405,7 +422,7 @@ def settings():
     box.addWidget(button("Desativar rede",lambda:network("off")))
     box.addWidget(button("Atualizar",network,"updates"))
     box.addStretch()
-    box=section("Vetra OS  0.6.0")
+    box=section("Vetra OS  0.7.0")
     box.addWidget(label(f"Linux {os.uname().release}   ·   {os.uname().machine}\nVetra WM   ·   X11\n\nSessão Live. As alterações desaparecem quando desligas a VM."))
     box.addWidget(button("Monitor do sistema",lambda:sp.Popen(["vetra","monitor"]),"monitor"))
     box.addWidget(button("Atualizações",lambda:sp.Popen(["vetra","updates"]),"updates"))
@@ -440,7 +457,7 @@ def monitor():
 
 def terminal():
     from console import Console
-    console=Console(name=="updates")
+    console=Console(name=="updates",args)
     column.addWidget(console)
     win.on_close=console.finish
     console.setFocus()
@@ -450,8 +467,12 @@ def unsupported():
     column.addWidget(label(args[0]))
     column.addStretch()
 
-{"notes":notes,"calc":calc,"web":web,"photos":viewer,"pdf":viewer,"media":viewer,
+dispatch={"notes":notes,"calc":calc,"web":web,"photos":viewer,"pdf":viewer,"media":viewer,
  "monitor":monitor,"settings":settings,"display":settings,"terminal":terminal,
- "updates":terminal,"unsupported":unsupported}[name]()
+ "updates":terminal,"unsupported":unsupported}
+if name in extra_titles:
+    import extras
+    extras.start()
+else: dispatch[name]()
 win.show()
 sys.exit(app.exec())

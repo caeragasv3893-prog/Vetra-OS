@@ -1,0 +1,24 @@
+#!/bin/bash
+set -eu
+case "$1" in
+  install)
+    case "$2" in gimp|inkscape|vlc|blender|audacity|geany|supertuxkart|minetest|keepassxc) ;; *) exit 2 ;; esac
+    echo "Instalar $2 nesta sessão Live? [s/N]"
+    read -r answer
+    [[ "$answer" == [sS] ]] || exit 0
+    sudo apt-get --error-on=any update
+    sudo apt-get --no-install-recommends install "$2" ;;
+  backup)
+    export RESTIC_REPOSITORY="$2"
+    case "$3" in
+      save)
+        if [[ ! -e "$2/config" ]]; then restic init; fi
+        restic backup "$HOME/Documentos" "$HOME/Imagens" "$HOME/Ambiente de Trabalho" ;;
+      list) restic snapshots ;;
+      restore) target=$(mktemp -d "$HOME/Recuperado-XXXXXXXX")
+        echo "Destino $target"
+        restic restore latest --target "$target" ;;
+    esac ;;
+  ssh) exec ssh -l "$3" -- "$2" ;;
+  rdp) exec xfreerdp3 /v:"$2" /u:"$3" /dynamic-resolution ;;
+esac

@@ -18,6 +18,33 @@ wait_for test -f "$XDG_RUNTIME_DIR/vetra-ready"
 wmctrl -m | grep 'Name: Vetra'
 test ! -d "$HOME/Documents"
 test -d "$HOME/Documentos"
+# Drag the first shortcut into another cell and check that the desktop saved it.
+xdotool mousemove 51 51 mousedown 1
+sleep .3
+xdotool mousemove 151 52
+sleep .4
+xdotool mouseup 1
+sleep .4
+python3 - <<'PY'
+from data import *
+assert prefs().get("positions",{}).get("computer")==[1,0],prefs()
+modify(positions={})
+p=DESK/"teste.txt"
+p.write_text("Vetra")
+preserve(p)
+archive=pack([p])
+assert (unpack(archive)/p.name).read_text()=="Vetra"
+recycle([p])
+assert not p.exists()
+restore(recycled()[0][2])
+assert p.read_text()=="Vetra"
+p.unlink()
+archive.unlink()
+(DESK/"teste"/"teste.txt").unlink()
+(DESK/"teste").rmdir()
+write_json(STATE/"events.json",[])
+PY
+xdotool mousemove 610 385
 echo VETRA_DESKTOP_READY
 for n in {1..200}; do
     if has Ficheiros; then break; fi
@@ -48,6 +75,12 @@ wait_for focused Ficheiros
 xdotool key alt+F4
 wait_for focused Notas
 xdotool key alt+F4
+xdotool key super+2
+sleep .4
+wmctrl -d | grep '^1  *\*'
+xdotool key super+1
+sleep .4
+wmctrl -d | grep '^0  *\*'
 echo VETRA_WM_OK
 python3 - <<'PY'
 from PyQt6.QtGui import QGuiApplication, QPdfWriter, QPainter
@@ -57,7 +90,7 @@ p=QPainter(writer)
 p.drawText(100,300,"Vetra OS")
 p.end()
 PY
-for pair in calc:Calculadora settings:Definições monitor:Monitor photos:Imagens terminal:Terminal pdf:Documentos media:Multimédia display:Ecrã web:Navegador; do
+for pair in calc:Calculadora settings:Definições monitor:Monitor photos:Imagens terminal:Terminal pdf:Documentos media:Multimédia display:Ecrã web:Navegador personal:Personalizar tasks:Tarefas agenda:Calendário writer:Escrever tables:Tabelas slides:Slides mail:Correio store:Loja voice:Gravador capture:Captura history:Histórico trash:Reciclagem events:Notificações backup:Cópias remote:Remoto devices:Dispositivos archive:Arquivo; do
     name=${pair%:*}
     title=${pair#*:}
     if [[ $name == pdf ]]; then

@@ -18,7 +18,13 @@ from window import Window, STYLE
 HOME=Path.home()
 folder=glyph("files")
 app.setWindowIcon(folder)
-app.setStyleSheet(STYLE+"""
+import theme
+import data
+from PyQt6.QtWidgets import QMenu,QDialog,QDialogButtonBox
+from PyQt6.QtGui import QPixmap
+from PyQt6.QtCore import QMimeData
+
+theme.apply(app,STYLE+"""
 QWidget { font: 10pt "Noto Sans"; color: #242831; background: #f7f8fa; }
 QTabWidget::pane { border:0; }
 QTabBar::tab { background:#e9ebef; padding: 8px 18px; min-width:130px; }
@@ -97,19 +103,22 @@ class Page(QWidget):
         controls=QHBoxLayout()
         controls.addWidget(tool("folder-new","Nova pasta","Criar pasta",self.mkdir))
         controls.addWidget(tool("list-add","Nova nota","Criar nota nesta pasta",lambda:subprocess.Popen(["vetra","notes",str(self.path)])))
+        for glyph_name,action,tip in [("cut","cut","Cortar"),("copy","copy","Copiar"),("paste","paste","Colar"),("notes","rename","Mudar nome"),("trash","trash","Mover para a Reciclagem")]:
+            controls.addWidget(tool(glyph_name,"",tip,lambda a=action:self.perform(a)))
         controls.addStretch()
         controls.addWidget(tool("view-list-icons","Ícones","Mostrar ícones",lambda:self.stack.setCurrentIndex(0)))
         controls.addWidget(tool("view-list-details","Detalhes","Mostrar detalhes",lambda:self.stack.setCurrentIndex(1)))
         layout.addLayout(controls)
         main=QHBoxLayout()
         side=QVBoxLayout()
-        for title,ico,p in [("Início","user-home",HOME),("Documentos","folder-documents",HOME/"Documentos"),
+        for title,ico,p in [("Início","user-home",HOME),("Ambiente","display",data.DESK),("Documentos","folder-documents",HOME/"Documentos"),
                            ("Transferências","folder-downloads",HOME/"Transferências"),
                            ("Imagens","folder-pictures",HOME/"Imagens"),("Música","folder-music",HOME/"Música"),
                            ("Vídeos","folder-videos",HOME/"Vídeos"),("Computador","computer",Path("/"))]:
             if p.parent==HOME:
                 p.mkdir(exist_ok=True)
             side.addWidget(tool(ico,title,str(p),lambda d=p:self.go(d)))
+        side.addWidget(tool("trash","Reciclagem","Reciclagem",lambda:subprocess.Popen(["vetra","trash"])))
         side.addStretch()
         main.addLayout(side)
         self.stack=QStackedWidget()
@@ -127,6 +136,14 @@ class Page(QWidget):
         self.views=[grid,details]
         for view in self.views:
             view.setModel(self.filter)
+            view.setSelectionMode(QListView.SelectionMode.ExtendedSelection)
+            view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            view.customContextMenuRequested.connect(lambda pt,v=view:self.context(v,pt))
+            view.setDragEnabled(True)
+            view.setDefaultDropAction(Qt.DropAction.CopyAction)
+            for key,action in [("Ctrl+C","copy"),("Ctrl+X","cut"),("Ctrl+V","paste"),("F2","rename"),("Delete","trash"),("Space","preview")]:
+                hot=QShortcut(QKeySequence(key),view,activated=lambda a=action:self.perform(a))
+                hot.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             view.doubleClicked.connect(self.open_item)
             self.stack.addWidget(view)
         details.setColumnWidth(0,300)
@@ -137,6 +154,62 @@ class Page(QWidget):
         layout.addWidget(self.status)
         self.fs.directoryLoaded.connect(lambda _:self.count())
         self.go(path)
+
+    def selected(self):
+        rows=self.stack.currentWidget().selectionModel().selectedIndexes()
+        return [Path(self.fs.filePath(self.filter.mapToSource(i))) for i in rows if i.column()==0]
+
+    def context(self,view,at):
+        idx=view.indexAt(at)
+        if idx.isValid() and not view.selectionModel().isSelected(idx): view.setCurrentIndex(idx)
+        paths=self.selected()
+        menu=QMenu(self)
+        if paths:
+            actions=[("Abrir","open"),("Pré-visualizar","preview"),("Cortar","cut"),("Copiar","copy"),
+                     ("Mudar nome","rename"),("Comprimir em ZIP","zip"),("Versões anteriores","history"),("Mover para a Reciclagem","trash")]
+            if paths[0].suffix.lower()==".zip": actions.insert(6,("Extrair aqui","extract"))
+        else: actions=[("Nova pasta","new")]
+        for title,action in actions+[("Colar","paste")]:
+            menu.addAction(title,lambda checked=False,a=action:self.perform(a))
+        menu.exec(view.viewport().mapToGlobal(at))
+        menu.deleteLater()
+
+    def perform(self,action):
+        data.safely(self,lambda:self.apply_operation(action))
+
+    def apply_operation(self,action):
+        paths=self.selected()
+        if action=="paste": data.paste(self.path)
+        elif action=="new": self.mkdir()
+        elif not paths: return
+        elif action=="open":
+            if paths[0].is_dir(): self.go(paths[0])
+            else: subprocess.Popen(["vetra","open",str(paths[0])])
+        elif action in ("cut","copy"): data.clipboard(paths,action=="cut")
+        elif action=="trash": data.recycle(paths)
+        elif action=="rename": data.prompt(self,self.path,"rename",paths[0])
+        elif action=="zip": data.pack(paths)
+        elif action=="extract": self.go(data.unpack(paths[0]))
+        elif action=="history": subprocess.Popen(["vetra","history",str(paths[0])])
+        elif action=="preview":
+            path=paths[0]
+            dialog=QDialog(self)
+            dialog.setWindowTitle(path.name)
+            layout=QVBoxLayout(dialog)
+            content=QLabel()
+            content.setTextFormat(Qt.TextFormat.PlainText)
+            pix=QPixmap(str(path)) if path.suffix.lower() in (".png",".jpg",".jpeg",".bmp") else QPixmap()
+            if not pix.isNull():
+                content.setPixmap(pix.scaled(640,420,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+            elif path.is_file() and path.suffix.lower() in (".txt",".md",".csv",".py",".json",".log"):
+                with path.open(errors="replace") as stream: content.setText(stream.read(950))
+                content.setWordWrap(True)
+                content.setMaximumSize(600,405)
+            else:
+                content.setText(path.name+"  ·  "+("{:,} bytes".format(path.stat().st_size) if not path.is_dir() else "Pasta"))
+            layout.addWidget(content)
+            layout.addWidget(tool("close","Fechar","Esc",dialog.close))
+            dialog.exec()
 
     def open_item(self,idx):
         path=Path(self.fs.filePath(self.filter.mapToSource(idx.siblingAtColumn(0))))

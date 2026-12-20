@@ -10,6 +10,9 @@ root = d.screen().root
 atom = lru_cache(None)(d.intern_atom)
 clients, order, hidden, saved, layouts = {}, [], set(), {}, {}
 active = None
+workspace=0
+places={}
+offstage=set()
 
 def property32(window, name, kind, values):
     window.change_property(atom(name), atom(kind), 32, values)
@@ -26,11 +29,12 @@ def supported():
     names = """_NET_SUPPORTING_WM_CHECK _NET_ACTIVE_WINDOW _NET_CLIENT_LIST
     _NET_CLIENT_LIST_STACKING _NET_WM_STATE _NET_WM_STATE_MAXIMIZED_VERT
     _NET_WM_STATE_MAXIMIZED_HORZ _NET_WM_STATE_HIDDEN _NET_WM_STATE_FULLSCREEN
-    _NET_CLOSE_WINDOW _NET_WORKAREA _NET_NUMBER_OF_DESKTOPS _NET_CURRENT_DESKTOP
+    _NET_CLOSE_WINDOW _NET_WORKAREA _NET_DESKTOP_NAMES _NET_NUMBER_OF_DESKTOPS _NET_CURRENT_DESKTOP
     _NET_WM_DESKTOP _NET_FRAME_EXTENTS _NET_REQUEST_FRAME_EXTENTS""".split()
     property32(root,"_NET_SUPPORTED","ATOM",list(map(atom,names)))
-    property32(root,"_NET_NUMBER_OF_DESKTOPS","CARDINAL",[1])
+    property32(root,"_NET_NUMBER_OF_DESKTOPS","CARDINAL",[3])
     property32(root,"_NET_CURRENT_DESKTOP","CARDINAL",[0])
+    root.change_property(atom("_NET_DESKTOP_NAMES"),atom("UTF8_STRING"),8,b"1\x002\x003\x00")
     return guard
 
 def area():
@@ -41,7 +45,7 @@ def publish():
     property32(root,"_NET_CLIENT_LIST","WINDOW",list(clients))
     property32(root,"_NET_CLIENT_LIST_STACKING","WINDOW",order)
     property32(root,"_NET_ACTIVE_WINDOW","WINDOW",[active or 0])
-    property32(root,"_NET_WORKAREA","CARDINAL",[0,0,*area()])
+    property32(root,"_NET_WORKAREA","CARDINAL",[0,0,*area()]*3)
     d.flush()
 
 def status(w):
@@ -83,6 +87,8 @@ def focus(w):
         root.set_input_focus(X.RevertToPointerRoot,X.CurrentTime)
         publish()
         return
+    if w.id in offstage:
+        switch(places[w.id])
     if w.id in hidden:
         hidden.discard(w.id)
         w.map()
@@ -94,8 +100,22 @@ def focus(w):
     w.set_input_focus(X.RevertToPointerRoot,X.CurrentTime)
     publish()
 
+def switch(number):
+    global workspace
+    if number==workspace or not 0<=number<3: return
+    workspace=number
+    property32(root,"_NET_CURRENT_DESKTOP","CARDINAL",[workspace])
+    for i,w in list(clients.items()):
+        if places[i]==workspace:
+            offstage.discard(i)
+            if i not in hidden: w.map()
+        elif i not in offstage:
+            offstage.add(i)
+            if i not in hidden: w.unmap()
+    previous()
+
 def previous():
-    focus(next((clients[i] for i in reversed(order) if i not in hidden),None))
+    focus(next((clients[i] for i in reversed(order) if i not in hidden and i not in offstage),None))
 
 def minimize(w):
     if w.id in hidden:
@@ -122,7 +142,8 @@ def manage(w):
         w.configure(x=x,y=y,width=a,height=b,border_width=0)
         clients[w.id]=w
         order.append(w.id)
-        property32(w,"_NET_WM_DESKTOP","CARDINAL",[0])
+        places[w.id]=workspace
+        property32(w,"_NET_WM_DESKTOP","CARDINAL",[workspace])
         property32(w,"_NET_FRAME_EXTENTS","CARDINAL",[0,0,0,0])
         w.grab_button(1,X.AnyModifier,False,X.ButtonPressMask,X.GrabModeSync,
                       X.GrabModeAsync,X.NONE,X.NONE)
@@ -133,6 +154,8 @@ def manage(w):
 def forget(w):
     if w.id not in clients:
         return
+    places.pop(w.id,None)
+    offstage.discard(w.id)
     clients.pop(w.id)
     order.remove(w.id)
     hidden.discard(w.id)
@@ -148,6 +171,9 @@ def message(ev):
     request=ev.client_type
     if request==atom("_NET_REQUEST_FRAME_EXTENTS"):
         property32(w,"_NET_FRAME_EXTENTS","CARDINAL",[0,0,0,0])
+        return
+    if request==atom("_NET_CURRENT_DESKTOP"):
+        switch(ev.data[1][0])
         return
     if w.id not in clients:
         return
@@ -171,22 +197,26 @@ def message(ev):
 def launch(name):
     subprocess.Popen(["vetra",name],start_new_session=True)
 
-def shortcut(key):
+def shortcut(key,state):
     w=clients.get(active)
-    if key=="Tab":
-        choices=[i for i in reversed(order) if i!=active and i not in hidden]
+    if key=="Tab" and state & X.Mod4Mask: launch("tasks")
+    elif key in ("1","2","3"): switch(int(key)-1)
+    elif key=="Print": launch("capture")
+    elif key=="Tab":
+        choices=[i for i in reversed(order) if i!=active and i not in hidden and i not in offstage]
         if choices:
             focus(clients[choices[0]])
-        elif hidden:
-            focus(clients[next(i for i in reversed(order) if i in hidden)])
+        elif hidden-offstage:
+            focus(clients[next(i for i in reversed(order) if i in hidden-offstage)])
     elif key in ("e","t","i"):
         launch({"e":"files","t":"terminal","i":"settings"}[key])
     elif key=="d":
-        visible=[clients[i] for i in list(order) if i not in hidden]
+        visible=[clients[i] for i in list(order) if i not in hidden and i not in offstage]
         if visible:
             for v in visible: minimize(v)
         else:
-            for i in list(order): focus(clients[i])
+            for i in list(order):
+                if i not in offstage: focus(clients[i])
     elif w is not None:
         if key=="F4": close(w)
         elif key=="Down":
@@ -208,7 +238,7 @@ def handle(e):
     elif e.type==X.ConfigureNotify and e.window==root:
         for i,mode in list(layouts.items()): layout(clients[i],mode)
         publish()
-    elif e.type==X.DestroyNotify or (e.type==X.UnmapNotify and e.window.id not in hidden):
+    elif e.type==X.DestroyNotify or (e.type==X.UnmapNotify and e.window.id not in hidden and e.window.id not in offstage):
         forget(e.window)
     elif e.type==X.ButtonPress:
         try:
@@ -216,7 +246,7 @@ def handle(e):
         finally:
             d.allow_events(X.ReplayPointer,e.time)
     elif e.type==X.KeyPress:
-        shortcut(keys[e.detail])
+        shortcut(keys[e.detail],e.state)
     elif e.type==X.ClientMessage:
         message(e)
 
@@ -225,7 +255,7 @@ if __name__=="__main__":
     d.sync()
     guard=supported()
     keys={}
-    for mod, symbols in [(X.Mod1Mask,["Tab","F4"]),(X.Mod4Mask,["Left","Right","Up","Down","d","e","t","i"])]:
+    for mod, symbols in [(X.Mod1Mask,["Tab","F4"]),(X.Mod4Mask,["Left","Right","Up","Down","d","e","t","i","Tab","1","2","3"]),(0,["Print"])]:
         for symbol in symbols:
             code=d.keysym_to_keycode(XK.string_to_keysym(symbol))
             keys[code]=symbol

@@ -80,6 +80,11 @@ class Caption(QWidget):
             self.toggle()
 
     def mouseReleaseEvent(self,e):
+        if self.drag is not None:
+            pos=e.globalPosition().toPoint()
+            width=QApplication.primaryScreen().geometry().width()
+            key="Left" if pos.x()<6 else "Right" if pos.x()>=width-6 else "Up" if pos.y()<5 else None
+            if key: subprocess.Popen(["xdotool","key","super+"+key])
         self.drag=None
 
 class Window(QMainWindow):
