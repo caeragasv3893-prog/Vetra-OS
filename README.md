@@ -1,1 +1,58 @@
-# Vetra-OS
+# Vetra OS
+
+Uma distribuição Linux independente para experimentar numa máquina virtual. A versão **0.5.0 Live** utiliza Debian 13, KDE Plasma 6, KWin em X11 e uma interface própria em Python e Qt 6.
+
+![Menu Iniciar do Vetra em QEMU](docs/start.jpg)
+
+## Experimentar no VirtualBox
+
+1. Na página [Releases](https://github.com/caeragasv3893-prog/Vetra-OS/releases/latest), transfere a ISO e o ficheiro com o mesmo nome terminado em `.sha256`. Guarda ambos na mesma pasta.
+2. Para configurar manualmente, cria uma VM Debian de 64 bits com **4 GB de RAM, 2 CPUs, VMSVGA, 128 MB de vídeo e 3D desligado**. Podes dispensar o disco. Monta a ISO na unidade ótica e inicia a VM com BIOS.
+3. Deixa arrancar a primeira opção. Se o ecrã ficar preto, experimenta o modo de compatibilidade. Usa **Ctrl+Esc** para abrir o menu Iniciar e **Alt+Tab** para mudar de janela.
+
+### Arranque assistido no Windows
+
+Também podes transferir `Test-Vetra.ps1` da mesma versão e executar no PowerShell a partir da pasta das transferências.
+
+```powershell
+.\Test-Vetra.ps1 -Iso .\Vetra-OS-0.5.0-Live-amd64.iso -FullScreen
+```
+
+O script verifica a soma SHA-256 e cria uma VM sem disco chamada **Vetra Live - Preview**. Se a encontrares já criada por este script, desliga-a antes de mudar de imagem. As outras VMs ficam intactas. A resolução disponível depende do adaptador virtual.
+
+**Sessão de teste.** O utilizador local `vetra` entra automaticamente e pode usar sudo sem palavra-passe. Os dados e pacotes da sessão desaparecem ao desligar. Evita anexar discos com dados pessoais. Ainda não há instalação persistente, encriptação de disco, compatibilidade Windows ou reversão automática.
+
+## Atualizar
+
+- **Vetra** — cada alteração ao sistema na branch `main` aciona uma compilação. As imagens que passam nos testes são guardadas nas Releases deste repositório privado. Substitui a ISO com a VM desligada. Podes regressar à anterior da mesma forma.
+- **Windows** — com o repositório descarregado e o GitHub CLI autenticado, executa `.\tools\Update-Vetra.ps1 -StartVM -FullScreen`. O script procura a versão mais recente, guarda cada compilação numa pasta própria em `Downloads\Vetra-Live` e verifica a soma. Sem `-StartVM`, só transfere e verifica.
+- **Pacotes Debian** — escolhe **Atualizações** no Iniciar. O terminal mostra as atualizações e pede confirmação antes de as instalar na sessão atual. É necessária uma ligação à rede.
+
+## Ambiente de trabalho
+
+![Ficheiros no Vetra](docs/files.jpg)
+
+A barra mostra janelas abertas e aplicações fixadas. O menu inclui pesquisa, atalhos, definições e gestão de energia. Clica nos controlos à direita para abrir os ajustes rápidos. Em Ficheiros, usa Ctrl+T para um separador, Ctrl+L para o caminho e Ctrl+F para pesquisar. A opção Abrir no Dolphin dá acesso às restantes operações de ficheiros.
+
+## Compilar e testar
+
+A receita está em [Vetra Live](.github/workflows/live.yml). Podes iniciá-la em **Actions → Vetra Live → Run workflow**. O job de compilação não tem permissão para publicar. O job seguinte valida a soma e cria a versão apenas em `main` com o repositório privado.
+
+Para compilar localmente numa máquina Linux amd64 descartável, instala Docker, zstd, grub-pc-bin, grub-efi-amd64-bin, xorriso, mtools, squashfs-tools, qemu-system-x86 e imagemagick. Executa a partir da raiz.
+
+```bash
+docker build --pull -t vetra-base live/base
+id=$(docker create vetra-base)
+docker export "$id" | zstd -T0 -2 -o base.tar.zst
+docker rm "$id"
+sudo bash live/build.sh
+bash live/test-vm.sh
+```
+
+A base comprimida fica em cache no GitHub Actions. Altera a variável de repositório `VETRA_BASE_REVISION` para renovar os pacotes mesmo quando a lista de dependências se mantém. A pasta `out/` contém a ISO, o SHA-256, a lista de pacotes e o script do VirtualBox. As capturas e o registo série ficam em `evidence/`.
+
+O documento de [arquitetura e testes](docs/arquitetura.md) explica a sequência de arranque, os módulos da interface e a pesquisa de referência.
+
+## Origem do projeto
+
+O [WildOS](https://github.com/wildorigins/wildos) serviu de referência visual para a disposição do painel, o lançador e os controlos. A interface Vetra, o símbolo em V, o fundo Lago, a aplicação Ficheiros e a receita de imagem são implementações próprias. Os pacotes Debian, KDE, Qt e as demais aplicações mantêm as respetivas licenças. Os avisos dos pacotes instalados estão em `/usr/share/doc`. Revê as obrigações de distribuição antes de disponibilizar imagens publicamente.
