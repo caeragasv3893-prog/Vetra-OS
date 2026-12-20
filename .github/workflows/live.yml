@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['live/**', '.github/workflows/live.yml']
+    paths: ['live/**', 'tools/Test-Vetra.ps1', '.github/workflows/live.yml']
 permissions:
   contents: read
 jobs:
@@ -29,15 +29,14 @@ jobs:
           docker export "$id" | zstd -T0 -2 -o base.tar.zst
           docker rm "$id"
       - name: Install VM tools
-        if: hashFiles('live/build.sh') != ''
         run: |
           sudo apt-get -qq update
           sudo apt-get install -y --no-install-recommends grub-pc-bin grub-efi-amd64-bin xorriso mtools squashfs-tools qemu-system-x86 imagemagick
       - name: Build Vetra
-        if: hashFiles('live/build.sh') != ''
-        run: sudo bash live/build.sh
+        run: |
+          for script in live/*.sh live/root/usr/local/bin/*; do bash -n "$script"; done
+          sudo bash live/build.sh
       - name: Boot Vetra
-        if: hashFiles('live/test-vm.sh') != ''
         run: bash live/test-vm.sh
       - uses: actions/upload-artifact@v4
         if: always()
@@ -47,10 +46,37 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
       - uses: actions/upload-artifact@v4
-        if: hashFiles('live/build.sh') != ''
         with:
           name: Vetra-Live-amd64
           path: out/
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
+  release:
+    needs: image
+    if: github.ref == 'refs/heads/main' && github.event.repository.private
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: Vetra-Live-amd64
+          path: media
+      - name: Save tested builds in this private repository
+        working-directory: media
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum --check ./*.sha256
+          iso=(Vetra-OS-*-Live-amd64.iso)
+          version=${iso[0]#Vetra-OS-}
+          version=${version%-Live-amd64.iso}
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release create "v$version-build.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+            --target "$GITHUB_SHA" --title "Vetra OS $version · Live $GITHUB_RUN_NUMBER" \
+            --notes "Pré-visualização Live para VM, sem persistência. Transfere a ISO e o SHA-256 para a mesma pasta. Instruções no README." \
+            ./*.iso ./*.sha256 packages.txt Test-Vetra.ps1

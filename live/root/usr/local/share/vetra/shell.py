@@ -8,8 +8,8 @@ from functools import partial
 from datetime import datetime
 import dbus
 from Xlib import X, XK, Xatom, display, error
-from PyQt6.QtCore import Qt, QTimer, QSize, QSocketNotifier, QUrl
-from PyQt6.QtGui import QIcon, QDesktopServices, QKeySequence, QShortcut
+from PyQt6.QtCore import Qt, QTimer, QSize, QSocketNotifier
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QToolButton,
     QLineEdit, QSlider, QFrame, QHBoxLayout, QVBoxLayout, QGridLayout, QCalendarWidget)
 import lake
@@ -22,7 +22,7 @@ APP.setStyle("Fusion")
 QIcon.setThemeName("breeze")
 START = "/usr/share/icons/hicolor/scalable/apps/vetra.svg"
 APPS = [
-    ("Ficheiros", "folder", ["dolphin"]),
+    ("Ficheiros", "/usr/local/share/vetra/folder.svg", ["vetra-files"]),
     ("Firefox", "firefox-esr", ["firefox-esr"]),
     ("Notas", "kate", ["kate"]),
     ("Imagens", "gwenview", ["gwenview"]),
@@ -118,12 +118,12 @@ class Launcher(Sheet):
         super().__init__()
         self.setFixedWidth(644)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Pesquisar aplicações ou escrever um comando de pesquisa")
+        self.search.setPlaceholderText("Pesquisar aplicações ou ficheiros")
         self.body.addWidget(self.search)
         top = QHBoxLayout()
         top.addWidget(label("Fixadas"))
         top.addStretch()
-        more = QPushButton("Todas as aplicações  ›")
+        more = QPushButton("Pesquisa global  ›")
         more.clicked.connect(lambda: self.launch(["krunner"]))
         top.addWidget(more)
         self.body.addLayout(top)
@@ -153,9 +153,22 @@ class Launcher(Sheet):
         bottom.addWidget(label("Vetra  ·  Sessão Live","hint"))
         bottom.addStretch()
         bottom.addWidget(button("preferences-system","Definições",lambda:self.launch(["systemsettings"]),20))
-        bottom.addWidget(button("system-reboot","Reiniciar",lambda:self.launch(["systemctl","reboot"]),20))
-        bottom.addWidget(button("system-shutdown","Desligar",lambda:self.launch(["systemctl","poweroff"]),20))
+        bottom.addWidget(button("system-reboot","Reiniciar",lambda:self.power("reboot"),20))
+        bottom.addWidget(button("system-shutdown","Desligar",lambda:self.power("poweroff"),20))
         self.body.addLayout(bottom)
+
+    def power(self,action):
+        from PyQt6.QtWidgets import QMessageBox
+        self.hide()
+        verb="Reiniciar" if action=="reboot" else "Desligar"
+        question=QMessageBox(QMessageBox.Icon.Question,verb,
+            verb+" o Vetra? Os dados desta sessão Live vão perder-se.")
+        yes=question.addButton(verb,QMessageBox.ButtonRole.AcceptRole)
+        cancel=question.addButton("Cancelar",QMessageBox.ButtonRole.RejectRole)
+        question.setDefaultButton(cancel)
+        question.exec()
+        if question.clickedButton()==yes:
+            run("systemctl",action)
 
     def filter(self,text):
         for b in self.buttons:
@@ -194,7 +207,7 @@ class Quick(Sheet):
         row.addWidget(button("audio-volume-high","Silenciar",lambda:run("pactl","set-sink-mute","@DEFAULT_SINK@","toggle"),20))
         self.vol=QSlider(Qt.Orientation.Horizontal)
         self.vol.setRange(0,100)
-        self.vol.sliderMoved.connect(lambda v:run("pactl","set-sink-volume","@DEFAULT_SINK@",f"{v}%"))
+        self.vol.valueChanged.connect(lambda v:run("pactl","set-sink-volume","@DEFAULT_SINK@",f"{v}%"))
         row.addWidget(self.vol)
         self.body.addLayout(row)
         self.status=label("","hint")
@@ -204,7 +217,9 @@ class Quick(Sheet):
         level=read("pactl","get-sink-volume","@DEFAULT_SINK@")
         vol=next((int(s[:-1]) for s in level.split() if s.endswith("%") and s[:-1].isdigit()),None)
         self.vol.setEnabled(vol is not None)
+        self.vol.blockSignals(True)
         self.vol.setValue(vol or 0)
+        self.vol.blockSignals(False)
         network=read("nmcli","-t","-f","NAME","connection","show","--active").splitlines()
         self.status.setText(next((n for n in network if n!="lo"),"Sem ligação à rede"))
         super().present(rect)
@@ -319,7 +334,7 @@ class Panel(QWidget):
                     continue
                 if not cls or cls in ("plasmashell","kwin_x11","shell.py","ksplashqml"):
                     continue
-                i=next((k for k in PINNED if APPS[k][2][0].split("-")[-1] in cls or
+                i=next((k for k in PINNED if APPS[k][2][0] in cls or (k==0 and cls in ("files.py","files")) or
                         (k==1 and "firefox" in cls)),cls)
                 self.groups.setdefault(i,[]).append(wid)
         for i,b in list(self.extra.items()):
@@ -371,5 +386,7 @@ if __name__=="__main__":
             print(exc)
             time.sleep(1)
     panel.show()
-    QTimer.singleShot(2200,lambda:sp.run(["sudo","tee","/dev/ttyS0"],input=b"VETRA_DESKTOP_READY\n"))
+    model=Path("/sys/class/dmi/id/product_name")
+    if model.is_file() and model.read_text().strip()=="VetraCI":
+        QTimer.singleShot(2200,lambda:sp.run(["sudo","tee","/dev/ttyS0"],input=b"VETRA_DESKTOP_READY\n"))
     sys.exit(APP.exec())

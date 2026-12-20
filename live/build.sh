@@ -7,6 +7,7 @@ trap 'rm -rf -- "$work"' EXIT
 root=$work/root
 iso=$work/disc
 mkdir -p "$root" "$iso"/{boot/grub,live} out
+cp tools/Test-Vetra.ps1 out/
 tar --zstd -xf base.tar.zst -C "$root" --numeric-owner
 test -x "$root/usr/bin/startplasma-x11"
 rm -f "$root"/{.dockerenv,etc/resolv.conf}

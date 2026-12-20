@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Ficheiros
+Exec=vetra-files
+Icon=/usr/local/share/vetra/folder.svg
+Categories=System;FileManager;
+StartupWMClass=vetra-files

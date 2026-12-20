@@ -8,4 +8,9 @@ for i in {1..45}; do
     sleep 1
 done
 cd /usr/local/share/vetra
-python3 -u shell.py || { cat "$XDG_RUNTIME_DIR/vetra.log" | sudo tee /dev/ttyS0 >/dev/null; exit 1; }
+if ! python3 -u shell.py; then
+    if grep -qx VetraCI /sys/class/dmi/id/product_name; then
+        sudo tee /dev/ttyS0 < "$XDG_RUNTIME_DIR/vetra.log" >/dev/null
+    fi
+    exit 1
+fi

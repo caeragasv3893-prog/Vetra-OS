@@ -1,0 +1,213 @@
+"""Ficheiros — native Qt file browser with per-tab history."""
+import sys
+import subprocess
+from pathlib import Path
+from PyQt6.QtCore import Qt, QUrl, QSize, QDir, QSortFilterProxyModel
+from PyQt6.QtGui import (QIcon, QFileSystemModel, QDesktopServices, QKeySequence,
+                         QShortcut)
+from PyQt6.QtWidgets import (QApplication,QMainWindow,QWidget,QHBoxLayout,QVBoxLayout,
+    QLabel,QLineEdit,QPushButton,QListView,QTreeView,QStackedWidget,QTabWidget,
+    QInputDialog,QMessageBox,QFrame,QFileIconProvider)
+
+app=QApplication(sys.argv)
+app.setDesktopFileName("org.vetra.files")
+app.setApplicationName("vetra-files")
+app.setStyle("Fusion")
+QIcon.setThemeName("breeze")
+HOME=Path.home()
+folder=QIcon("/usr/local/share/vetra/folder.svg")
+app.setWindowIcon(folder)
+app.setStyleSheet("""
+QWidget { font: 10pt "Noto Sans"; color: #242831; background: #f7f8fa; }
+QTabWidget::pane { border:0; }
+QTabBar::tab { background:#e9ebef; padding: 8px 18px; min-width:130px; }
+QTabBar::tab:selected { background:white; border-top-left-radius:9px; border-top-right-radius:9px; }
+QPushButton { text-align:left; border:none; padding:8px; border-radius:7px; }
+QPushButton:hover { background:#e5e9f2; }
+QLineEdit { background:white; border:1px solid #e3e5e9; padding:7px 11px; border-radius:8px; }
+QLineEdit:focus { border:1px solid #5981e1; }
+QListView,QTreeView { border:0; background:#fff; outline:0; padding:8px; }
+QListView::item, QTreeView::item { border:1px solid transparent; padding:3px; border-radius:7px; }
+QListView::item:selected, QTreeView::item:selected { background:#e0e9fb; border-color:#afc5ef; color:#152b51; }
+QListView::item:hover, QTreeView::item:hover { background:#edf2fc; }
+QLabel { padding:5px; color:#536073; }
+""")
+def tool(icon,text,tip,handler):
+    b=QPushButton(QIcon.fromTheme(icon),text)
+    b.setToolTip(tip)
+    b.clicked.connect(lambda:handler())
+    return b
+
+class Icons(QFileIconProvider):
+    def icon(self,info):
+        if hasattr(info,"isDir") and info.isDir():
+            return folder
+        return super().icon(info)
+
+class FolderSearch(QSortFilterProxyModel):
+    def filterAcceptsRow(self,row,parent):
+        # Only filter direct children. Ancestors are needed to map the root.
+        if self.sourceModel().filePath(parent)!=getattr(self,"directory",None):
+            return True
+        return super().filterAcceptsRow(row,parent)
+
+class Page(QWidget):
+    def __init__(self,path):
+        super().__init__()
+        self.path=None
+        self.history=[]
+        self.cursor=-1
+        self.fs=QFileSystemModel(self)
+        self.icons=Icons()
+        self.fs.setIconProvider(self.icons)
+        self.fs.setFilter(QDir.Filter.AllEntries|QDir.Filter.NoDotAndDotDot)
+        self.filter=FolderSearch(self)
+        self.filter.setSourceModel(self.fs)
+        self.filter.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.filter.setFilterKeyColumn(0)
+        self.filter.setRecursiveFilteringEnabled(False)
+        layout=QVBoxLayout(self)
+        layout.setContentsMargins(8,6,8,2)
+        top=QHBoxLayout()
+        self.prev=tool("go-previous","","Anterior",lambda:self.step(-1))
+        self.next=tool("go-next","","Seguinte",lambda:self.step(1))
+        top.addWidget(self.prev)
+        top.addWidget(self.next)
+        top.addWidget(tool("go-up","","Subir",lambda:self.go(self.path.parent)))
+        self.address=QLineEdit()
+        self.address.returnPressed.connect(lambda:self.go(Path(self.address.text()).expanduser()))
+        top.addWidget(self.address,3)
+        self.search=QLineEdit()
+        self.search.setClearButtonEnabled(True)
+        self.search.setPlaceholderText("Pesquisar nesta pasta")
+        self.search.textChanged.connect(self.search_files)
+        top.addWidget(self.search,1)
+        layout.addLayout(top)
+        controls=QHBoxLayout()
+        controls.addWidget(tool("folder-new","Nova pasta","Criar pasta",self.mkdir))
+        controls.addWidget(tool("document-open","Abrir no Dolphin","Gestão avançada",lambda:subprocess.Popen(["dolphin",str(self.path)])))
+        controls.addStretch()
+        controls.addWidget(tool("view-list-icons","Ícones","Mostrar ícones",lambda:self.stack.setCurrentIndex(0)))
+        controls.addWidget(tool("view-list-details","Detalhes","Mostrar detalhes",lambda:self.stack.setCurrentIndex(1)))
+        layout.addLayout(controls)
+        main=QHBoxLayout()
+        side=QVBoxLayout()
+        for title,ico,p in [("Início","user-home",HOME),("Documentos","folder-documents",HOME/"Documentos"),
+                           ("Transferências","folder-downloads",HOME/"Transferências"),
+                           ("Imagens","folder-pictures",HOME/"Imagens"),("Música","folder-music",HOME/"Música"),
+                           ("Vídeos","folder-videos",HOME/"Vídeos"),("Computador","computer",Path("/"))]:
+            if p.parent==HOME:
+                p.mkdir(exist_ok=True)
+            side.addWidget(tool(ico,title,str(p),lambda d=p:self.go(d)))
+        side.addStretch()
+        main.addLayout(side)
+        self.stack=QStackedWidget()
+        grid=QListView()
+        grid.setViewMode(QListView.ViewMode.IconMode)
+        grid.setResizeMode(QListView.ResizeMode.Adjust)
+        grid.setMovement(QListView.Movement.Static)
+        grid.setIconSize(QSize(62,62))
+        grid.setGridSize(QSize(122,104))
+        grid.setWordWrap(True)
+        details=QTreeView()
+        details.setRootIsDecorated(False)
+        details.setItemsExpandable(False)
+        details.setSortingEnabled(True)
+        self.views=[grid,details]
+        for view in self.views:
+            view.setModel(self.filter)
+            view.doubleClicked.connect(self.open_item)
+            self.stack.addWidget(view)
+        details.setColumnWidth(0,300)
+        details.sortByColumn(0,Qt.SortOrder.AscendingOrder)
+        main.addWidget(self.stack,1)
+        layout.addLayout(main,1)
+        self.status=QLabel()
+        layout.addWidget(self.status)
+        self.fs.directoryLoaded.connect(lambda _:self.count())
+        self.go(path)
+
+    def open_item(self,idx):
+        path=Path(self.fs.filePath(self.filter.mapToSource(idx.siblingAtColumn(0))))
+        if path.is_dir():
+            self.go(path)
+        else:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def count(self):
+        n=self.filter.rowCount(self.views[0].rootIndex())
+        self.status.setText(f"{n} itens" if n!=1 else "1 item")
+
+    def search_files(self,query):
+        # Keep ancestor directories visible while filtering the active folder.
+        self.filter.setFilterFixedString(query)
+        self.count()
+
+    def go(self,path,record=True):
+        if not path.is_dir():
+            QMessageBox.warning(self,"Ficheiros","Não foi possível abrir esta pasta.")
+            return
+        self.path=path.resolve()
+        if record:
+            self.history=self.history[:self.cursor+1]+[self.path]
+            self.cursor+=1
+        self.prev.setEnabled(self.cursor>0)
+        self.next.setEnabled(self.cursor+1<len(self.history))
+        self.address.setText(str(self.path))
+        self.filter.directory=str(self.path)
+        self.search.clear()
+        index=self.filter.mapFromSource(self.fs.setRootPath(str(self.path)))
+        for view in self.views:
+            view.setRootIndex(index)
+        self.count()
+        if tabs.indexOf(self)>=0:
+            tabs.setTabText(tabs.indexOf(self),self.title())
+
+    def title(self):
+        return "Início" if self.path==HOME else self.path.name or "Computador"
+
+    def step(self,delta):
+        if 0<=self.cursor+delta<len(self.history):
+            self.cursor+=delta
+            self.go(self.history[self.cursor],False)
+
+    def mkdir(self):
+        name,ok=QInputDialog.getText(self,"Nova pasta","Nome")
+        if ok and name and name not in (".","..") and "/" not in name:
+            try:
+                (self.path/name).mkdir()
+            except OSError as err:
+                QMessageBox.warning(self,"Ficheiros",str(err))
+
+win=QMainWindow()
+win.setWindowTitle("Ficheiros")
+tabs=QTabWidget()
+tabs.setTabsClosable(True)
+tabs.setMovable(True)
+win.setCentralWidget(tabs)
+def new_tab():
+    p=Page(HOME)
+    tabs.setCurrentIndex(tabs.addTab(p,folder,p.title()))
+def close_tab(i):
+    if tabs.count()==1:
+        win.close()
+    else:
+        page=tabs.widget(i)
+        tabs.removeTab(i)
+        page.deleteLater()
+tabs.tabCloseRequested.connect(close_tab)
+tabs.setCornerWidget(tool("list-add","Novo separador","Ctrl+T",new_tab))
+new_tab()
+for key,fn in [("Ctrl+T",new_tab),("Ctrl+W",lambda:close_tab(tabs.currentIndex())),
+               ("Ctrl+L",lambda:tabs.currentWidget().address.setFocus()),
+               ("Ctrl+F",lambda:tabs.currentWidget().search.setFocus()),
+               ("Alt+Left",lambda:tabs.currentWidget().step(-1)),
+               ("Alt+Right",lambda:tabs.currentWidget().step(1))]:
+    QShortcut(QKeySequence(key),win,activated=fn)
+s=app.primaryScreen().availableGeometry()
+win.resize(min(1024,s.width()-50),min(660,s.height()-48))
+win.show()
+if Path("/sys/class/dmi/id/product_name").is_file() and Path("/sys/class/dmi/id/product_name").read_text().strip()=="VetraCI":
+    from PyQt6.QtCore import QTimer
+    QTimer.singleShot(900,lambda:subprocess.run(["sudo","tee","/dev/ttyS0"],input=b"VETRA_FILES_READY\n"))
+sys.exit(app.exec())
