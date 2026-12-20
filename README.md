@@ -1,6 +1,6 @@
 # Vetra OS
 
-Uma distribuição Linux independente para experimentar numa máquina virtual. A versão **0.5.0 Live** utiliza Debian 13, KDE Plasma 6, KWin em X11 e uma interface própria em Python e Qt 6.
+**Vetra OS 0.6.0 Live** arranca diretamente no Vetra Desktop. O gestor de janelas, a barra, o menu Iniciar e as aplicações são desenvolvidos neste repositório. A base usa Linux, pacotes Debian 13, Xorg e Qt 6. A sessão funciona sem KDE, GNOME ou outro ambiente de trabalho pré-instalado.
 
 ![Menu Iniciar do Vetra em QEMU](docs/start.jpg)
 
@@ -15,7 +15,7 @@ Uma distribuição Linux independente para experimentar numa máquina virtual. A
 Também podes transferir `Test-Vetra.ps1` da mesma versão e executar no PowerShell a partir da pasta das transferências.
 
 ```powershell
-.\Test-Vetra.ps1 -Iso .\Vetra-OS-0.5.0-Live-amd64.iso -FullScreen
+.\Test-Vetra.ps1 -Iso .\Vetra-OS-0.6.0-Live-amd64.iso -FullScreen
 ```
 
 O script verifica a soma SHA-256 e cria uma VM sem disco chamada **Vetra Live - Preview**. Se a encontrares já criada por este script, desliga-a antes de mudar de imagem. As outras VMs ficam intactas. A resolução disponível depende do adaptador virtual.
@@ -32,7 +32,22 @@ O script verifica a soma SHA-256 e cria uma VM sem disco chamada **Vetra Live - 
 
 ![Ficheiros no Vetra](docs/files.jpg)
 
-A barra mostra janelas abertas e aplicações fixadas. O menu inclui pesquisa, atalhos, definições e gestão de energia. Clica nos controlos à direita para abrir os ajustes rápidos. Em Ficheiros, usa Ctrl+T para um separador, Ctrl+L para o caminho e Ctrl+F para pesquisar. A opção Abrir no Dolphin dá acesso às restantes operações de ficheiros.
+A barra mostra janelas abertas e aplicações fixadas. O menu inclui pesquisa, atalhos, definições e gestão de energia. Clica nos controlos à direita para abrir os ajustes rápidos. Em Ficheiros, usa Ctrl+T para um separador, Ctrl+L para o caminho e Ctrl+F para pesquisar.
+
+| Atalho | Função |
+| --- | --- |
+| Ctrl+Esc | Menu Iniciar |
+| Alt+Tab | Alternar entre as duas janelas ativas mais recentes |
+| Alt+F4 | Fechar a janela |
+| Super + ← ou → | Encostar à metade esquerda ou direita |
+| Super + ↑ | Maximizar |
+| Super + ↓ | Restaurar ou minimizar |
+| Super + E, T ou I | Ficheiros, Terminal ou Definições |
+| Super + D | Mostrar o ambiente de trabalho ou restaurar janelas |
+
+A tecla **Super** corresponde à tecla Windows. No VirtualBox, clica dentro da VM para capturar o teclado. Usa o botão direito sobre o fundo para personalizar o ambiente. As definições permitem mudar a resolução, escolher uma imagem, ajustar o volume e ativar ou desativar a rede.
+
+Inclui Ficheiros, Navegador, Notas, Imagens, Multimédia, Definições, Terminal, Calculadora, Documentos PDF, Monitor e controlos de atualização. Ecrã é um atalho para Definições. O Navegador utiliza Qt WebEngine, o Terminal utiliza uma pseudoconsola Linux com pyte e as aplicações de documentos e multimédia usam as bibliotecas Qt. São versões iniciais, com menos funções do que as aplicações maduras.
 
 ## Compilar e testar
 
@@ -55,4 +70,4 @@ O documento de [arquitetura e testes](docs/arquitetura.md) explica a sequência 
 
 ## Origem do projeto
 
-O [WildOS](https://github.com/wildorigins/wildos) serviu de referência visual para a disposição do painel, o lançador e os controlos. A interface Vetra, o símbolo em V, o fundo Lago, a aplicação Ficheiros e a receita de imagem são implementações próprias. Os pacotes Debian, KDE, Qt e as demais aplicações mantêm as respetivas licenças. Os avisos dos pacotes instalados estão em `/usr/share/doc`. Revê as obrigações de distribuição antes de disponibilizar imagens publicamente.
+O [WildOS](https://github.com/wildorigins/wildos) serviu de referência visual para a disposição do painel, o lançador e os controlos. A interface Vetra, o símbolo em V, o fundo Lago, a aplicação Ficheiros e a receita de imagem são implementações próprias. Os pacotes Debian, as bibliotecas Qt e os outros componentes de terceiros mantêm as respetivas licenças. Os avisos dos pacotes instalados estão em `/usr/share/doc`. Revê as obrigações de distribuição antes de disponibilizar imagens publicamente.
