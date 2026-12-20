@@ -32,6 +32,13 @@ for name,key in [('desktop',''), ('start','ctrl-esc'), ('files','ret')]:
         time.sleep(6 if name=="files" else 3)
     s.sendall(f"screendump {name}.ppm\n".encode())
     time.sleep(1)
+from pathlib import Path
+for _ in range(60):
+    log=Path("evidence/serial.log").read_bytes()
+    if b"VETRA_QUICK" in log or b"Traceback" in log or b"VETRA_VM_FAILED" in log: break
+    time.sleep(.25)
+s.sendall(b"screendump quick.ppm\n")
+time.sleep(1)
 PY
 for n in $(seq 1 95); do
     grep -qE 'VETRA_SUITE_OK|VETRA_VM_FAILED|Traceback' evidence/serial.log && break
@@ -40,7 +47,7 @@ done
 kill "$pid" 2>/dev/null || true
 wait "$pid" || true
 trap - EXIT
-for pic in desktop start files; do
+for pic in desktop start quick files; do
     convert "$pic.ppm" -resize '1280x900>' "evidence/$pic.jpg"
     echo "VETRA_VIEW_$pic"
     base64 -w 512 "evidence/$pic.jpg"

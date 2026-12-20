@@ -7,6 +7,8 @@ from PyQt6.QtSvg import QSvgRenderer
 
 # Pictograms use a 24-unit grid. Application tiles are rendered at multiple scales.
 paths={
+"sun":"M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
+"offline":"M3 3l18 18M2 9l4-2M9 5q6-2 13 3M5 13l4-2M15 10l4 2M8 17l4-2M12 21h.1",
 "trash":"M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7M14 10v7",
 "agenda":"M4 5h16v16H4zM8 3v5M16 3v5M4 10h16M8 14h2M14 14h2M8 17h2",
 "store":"M4 8h16l1 13H3zM8 10V7a4 4 0 0 1 8 0v3",
@@ -96,7 +98,7 @@ def cached_icon(name,tile,ink):
 
 def render(renderer):
     result=QIcon()
-    for size in (16,20,24,32,40,64,96):
+    for size in (14,16,18,19,20,22,23,24,28,29,32,35,40,46,62,64,96):
         pix=QPixmap(size,size)
         pix.fill(Qt.GlobalColor.transparent)
         p=QPainter(pix)
@@ -105,6 +107,23 @@ def render(renderer):
         result.addPixmap(pix)
     return result
 
+@lru_cache(None)
+def document(kind):
+    color=colors.get(kind,colors["notes"])[1]
+    mark=paths.get(kind,paths["notes"])
+    svg=f"""<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+    <rect x="14" y="6" width="43" height="55" rx="6" fill="#243355" opacity=".14"/>
+    <path d="M20 3h23l13 13v36q0 6-6 6H20q-6 0-6-6V9q0-6 6-6Z" fill="#fff" stroke="#cdd4e0"/>
+    <path d="M43 3v9q0 4 4 4h9" fill="{color}" opacity=".28"/>
+    <path d="M24 21h21M24 28h21M24 35h21M24 42h17" stroke="{color}" stroke-width="2.5" opacity=".34" stroke-linecap="round"/>
+    <rect x="4" y="26" width="30" height="30" rx="8" fill="{color}"/>
+    <path d="{mark}" transform="translate(8 30) scale(.91)" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>"""
+    return render(QSvgRenderer(QByteArray(svg.encode())))
+
+symbol_names={}
+
 def icon(name,tile=False):
     from theme import colors
-    return cached_icon(name,tile,colors()[2])
+    result=cached_icon(name,tile,colors()[2])
+    if not tile: symbol_names[result.cacheKey()]=name
+    return result

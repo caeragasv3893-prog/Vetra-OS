@@ -50,7 +50,22 @@ def apply(app,css):
         QToolTip {{background:{bg};color:{fg};padding:6px;border:1px solid {hover};}}
         QLineEdit,QPlainTextEdit,QTableWidget,QListWidget,QComboBox {{color:{fg};}}
         """
+        out+=f"""
+        QScrollBar:vertical {{background:transparent;width:10px;margin:2px;}}
+        QScrollBar::handle:vertical {{background:{muted};min-height:26px;border-radius:3px;}}
+        QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {{height:0;}}
+        QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {{background:transparent;}}
+        QCheckBox {{spacing:9px;}}
+        QCheckBox::indicator {{width:17px;height:17px;border-radius:5px;border:1px solid {muted};background:{base};}}
+        QCheckBox::indicator:checked {{background:{ac};border:3px solid {tint};width:13px;height:13px;}}
+        """
         app.setStyleSheet(out)
+        from art import symbol_names,icon
+        from PyQt6.QtWidgets import QAbstractButton
+        for widget in app.allWidgets():
+            if isinstance(widget,QAbstractButton):
+                name=symbol_names.get(widget.icon().cacheKey())
+                if name: widget.setIcon(icon(name))
     refresh()
     app.theme_timer=QTimer(app)
     app.theme_timer.timeout.connect(refresh)

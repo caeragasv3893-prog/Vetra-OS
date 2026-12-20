@@ -44,16 +44,28 @@ archive.unlink()
 (DESK/"teste").rmdir()
 write_json(STATE/"events.json",[])
 PY
-xdotool mousemove 610 385
+xdotool mousemove 610 385 click 1
 echo VETRA_DESKTOP_READY
-for n in {1..200}; do
+for n in {1..320}; do
     if has Ficheiros; then break; fi
     sleep .15
 done
 has Ficheiros
 echo VETRA_FILES_READY
 sleep 7
+xdotool mousemove 1140 772 click 1
+sleep 1.3
+echo VETRA_QUICK
+sleep 3
+xdotool key Escape
+sleep .35
 wmctrl -lxG
+xdotool key ctrl+t
+sleep .4
+xdotool key ctrl+Tab
+sleep .3
+xdotool key ctrl+w
+wait_for focused Ficheiros
 vetra notes &
 wait_for focused Notas
 xdotool key alt+Tab

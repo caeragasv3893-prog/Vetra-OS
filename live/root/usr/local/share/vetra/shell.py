@@ -10,7 +10,7 @@ from art import icon
 from window import rounded
 from PyQt6.QtGui import QPixmap,QPainter,QColor
 from Xlib import X, XK, Xatom, display, error
-from PyQt6.QtCore import Qt, QTimer, QSize, QSocketNotifier
+from PyQt6.QtCore import Qt, QTimer, QSize, QSocketNotifier, QPropertyAnimation, QEasingCurve, QPoint
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QToolButton,
     QLineEdit, QSlider, QFrame, QHBoxLayout, QVBoxLayout, QGridLayout, QCalendarWidget)
@@ -103,14 +103,23 @@ class Sheet(QWidget):
         rounded(self,20)
         x = rect.center().x()-self.width()//2 if middle else rect.right()-self.width()-10
         self.move(max(rect.x(),x),max(rect.y(),rect.bottom()-self.height()-62))
+        target=self.pos()
         self.show()
         self.activateWindow()
+        if not prefs().get("still"):
+            self.slide=QPropertyAnimation(self,b"pos",self)
+            self.slide.setDuration(155)
+            self.slide.setStartValue(target+QPoint(0,14))
+            self.slide.setEndValue(target)
+            self.slide.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self.slide.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
 
 class Launcher(Sheet):
     def __init__(self):
         super().__init__()
         self.setFixedWidth(644)
         self.search = QLineEdit()
+        self.search.addAction(icon("search"),QLineEdit.ActionPosition.LeadingPosition)
         self.search.setPlaceholderText("Pesquisar aplicações ou ficheiros")
         self.body.addWidget(self.search)
         top = QHBoxLayout()
@@ -267,6 +276,14 @@ class Quick(Sheet):
             grid.addWidget(b,i//3,i%3)
         self.body.addLayout(grid)
         row=QHBoxLayout()
+        self.light=QSlider(Qt.Orientation.Horizontal)
+        self.light.setRange(28,100)
+        self.light.setValue(100)
+        self.light.valueChanged.connect(self.brightness)
+        row.addWidget(button("sun","Repor brilho",lambda:self.light.setValue(100),20))
+        row.addWidget(self.light)
+        self.body.addLayout(row)
+        row=QHBoxLayout()
         row.addWidget(button("audio-volume-high","Silenciar",lambda:run("pactl","set-sink-mute","@DEFAULT_SINK@","toggle"),20))
         self.vol=QSlider(Qt.Orientation.Horizontal)
         self.vol.setRange(0,100)
@@ -280,6 +297,10 @@ class Quick(Sheet):
         footer.addWidget(button("personal","Personalizar",lambda:self.launch(["vetra","personal"]),19))
         footer.addWidget(button("settings","Definições",lambda:self.launch(["vetra","settings"]),19))
         self.body.addLayout(footer)
+
+    def brightness(self,value):
+        if self.output:
+            run("xrandr","--output",self.output,"--brightness",str(value/100))
 
     def action(self,key):
         cfg=prefs()
@@ -301,6 +322,9 @@ class Quick(Sheet):
             b.setIcon(cached_icon({"sound":"audio","quiet":"events","night":"theme","dark":"personal"}.get(name,name),False,color))
 
     def present(self,rect):
+        self.output=next((line.split()[0] for line in read("xrandr","--query").splitlines() if " connected " in line),"")
+        self.light.setEnabled(bool(self.output))
+        self.light.setToolTip("Brilho por software · depende do adaptador gráfico")
         level=read("pactl","get-sink-volume","@DEFAULT_SINK@")
         vol=next((int(s[:-1]) for s in level.split() if s.endswith("%") and s[:-1].isdigit()),None)
         self.vol.setEnabled(vol is not None)
@@ -342,7 +366,9 @@ class Panel(QWidget):
         tray.setContentsMargins(0,0,0,0)
         tray.setSpacing(0)
         tray.addWidget(button("events","Notificações",lambda:run("vetra","events"),18))
-        tray.addWidget(button("network-wired","Rede e som",lambda:self.toggle(self.quick),19))
+        self.network=button("network-wired","Rede e som",lambda:self.toggle(self.quick),19)
+        tray.addWidget(self.network)
+        self.next_status=0
         tray.addWidget(button("audio-volume-high","Controlos rápidos",lambda:self.toggle(self.quick),19))
         self.clock=QPushButton()
         self.clock.clicked.connect(lambda:self.toggle(self.calendar))
@@ -403,9 +429,18 @@ class Panel(QWidget):
             n=(windows.index(self.active)+1)%len(windows) if self.active in windows else 0
             run("wmctrl","-ia",hex(windows[n]))
 
+    def link_up(self,path):
+        try: return path.read_text().strip()=="up"
+        except OSError: return False
+
     def tick(self):
         self.hotkey()
         shadows=[]
+        if time.monotonic()>=self.next_status:
+            self.next_status=time.monotonic()+3
+            interfaces=[p.parent.name for p in Path("/sys/class/net").glob("*/operstate") if p.parent.name!="lo" and self.link_up(p)]
+            self.network.setIcon(icon("net" if interfaces else "offline"))
+            self.network.setToolTip(", ".join(interfaces) or "Sem ligação à rede")
         self.clock.setText(datetime.now().strftime("%H:%M\n%d/%m/%Y"))
         self.groups={}
         prop=ROOT.get_full_property(atom("_NET_ACTIVE_WINDOW"),Xatom.WINDOW)

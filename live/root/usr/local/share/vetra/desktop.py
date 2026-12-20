@@ -49,7 +49,7 @@ class Desktop(QWidget):
 
     def refresh(self):
         self.cfg=prefs()
-        path=self.cfg.get("wall",str(self.wall))
+        path=self.cfg.get("wall",str(Path(__file__).with_name("Maré.jpg")))
         if path!=self.last:
             self.last=path
             pic=QPixmap(path)
@@ -122,10 +122,11 @@ class Desktop(QWidget):
             p.setFont(QFont("Noto Sans",9,QFont.Weight.Medium))
             line=QRect(r.x(),y+px+4,r.width(),22)
             title=p.fontMetrics().elidedText(title,Qt.TextElideMode.ElideRight,line.width()-4)
-            for off in [(-1,0),(0,1),(1,0),(0,2)]:
+            light=Path(self.last).name in ("Maré.jpg","Íris.jpg") and self.cfg.get("theme") not in ("Noite","Ameixa","Contraste")
+            for off in ([] if light else [(-1,0),(0,1),(1,0),(0,2)]):
                 p.setPen(QColor(15,27,51,127))
                 p.drawText(line.translated(*off),Qt.AlignmentFlag.AlignCenter,title)
-            p.setPen(QColor("white"))
+            p.setPen(QColor("#16334b" if light else "white"))
             p.drawText(line,Qt.AlignmentFlag.AlignCenter,title)
         if self.anchor is not None and not self.current and self.drag is not None:
             p.setBrush(QColor(85,145,254,64))
@@ -144,14 +145,20 @@ class Desktop(QWidget):
         if self.width()<720: return
         x=self.width()-254 if self.cfg.get("side","right")=="right" else 16
         y=20
-        fg=QColor("#f5f8ff")
-        sub=QColor("#d3dae9")
+        dark=self.cfg.get("theme") in ("Noite","Ameixa","Contraste")
+        fg=QColor("#f5f8ff" if dark else "#1a273f")
+        sub=QColor("#d3dae9" if dark else "#45536a")
+        accent=QColor("#9fc1ff" if dark else colors(self.cfg)[5])
         def card(name,h):
             nonlocal y
             r=QRect(x,y,235,h)
             self.widget_rects[name]=r
-            p.setPen(QPen(QColor(255,255,255,48),1))
-            p.setBrush(QColor(17,26,43,207))
+            p.setPen(Qt.PenStyle.NoPen)
+            for i in range(10,0,-2):
+                p.setBrush(QColor(16,54,77,5))
+                p.drawRoundedRect(r.adjusted(-i,4-i,i,4+i),16+i,16+i)
+            p.setPen(QPen(QColor(255,255,255,48 if dark else 166),1))
+            p.setBrush(QColor(17,26,43,218) if dark else QColor(250,254,255,211))
             p.drawRoundedRect(r,16,16)
             y+=h+9
             return r.y()
@@ -165,7 +172,7 @@ class Desktop(QWidget):
             text(now.strftime("%H:%M"),17,t+49,28)
             text(QLocale("pt_PT").toString(QDate.currentDate(),"dddd, d 'de' MMMM").capitalize(),18,t+76,10)
             text("Lisboa   ·   "+now.astimezone().tzname(),18,t+94,8,sub)
-            text(now.strftime("%S"),148,t+47,12,sub)
+            text(now.strftime("·  %S"),141,t+47,12,sub)
         if self.cfg.get("stats",True):
             t=card("monitor",132)
             text("Processador",16,t+24,9,sub)
@@ -173,13 +180,13 @@ class Desktop(QWidget):
             points=QPainterPath()
             for i,v in enumerate(self.graph):
                 (points.moveTo if i==0 else points.lineTo)(x+17+i*4.55,t+73-39*v)
-            p.setPen(QPen(QColor("#9fc1ff"),1.8))
+            p.setPen(QPen(accent,1.8))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawPath(points)
             text("Memória",16,t+99,9,sub)
             text(f"{self.cpu[2]:.0%}",170,t+99,11)
             p.setPen(Qt.PenStyle.NoPen)
-            for width,color in [(201,"#475060"),(int(201*self.cpu[2]),"#99baff")]:
+            for width,color in [(201,"#475060" if dark else "#d7e1ed"),(int(201*self.cpu[2]),accent)]:
                 p.setBrush(QColor(color))
                 p.drawRoundedRect(x+17,t+110,width,5,2,2)
         if self.cfg.get("calendar",False):
@@ -205,6 +212,7 @@ class Desktop(QWidget):
                 launch(key.split("-")[0])
                 return
         self.anchor=pt
+        self.setFocus()
         self.current=self.hit(pt)
         self.drag=None
         if e.modifiers() & Qt.KeyboardModifier.ControlModifier and self.current:
@@ -244,6 +252,22 @@ class Desktop(QWidget):
         key=self.hit(e.position().toPoint())
         if key and e.button()==Qt.MouseButton.LeftButton: launch(*self.entries[key][2])
         self.anchor=self.current=self.drag=None
+
+    def keyPressEvent(self,event):
+        k=event.key()
+        paths=self.files()
+        ctrl=event.modifiers() & Qt.KeyboardModifier.ControlModifier
+        if ctrl and k==Qt.Key.Key_A: self.selection=set(self.rects)
+        elif ctrl and k in (Qt.Key.Key_X,Qt.Key.Key_C) and paths: clipboard(paths,k==Qt.Key.Key_X)
+        elif ctrl and k==Qt.Key.Key_V: safely(self,lambda:paste(DESK))
+        elif ctrl and event.modifiers() & Qt.KeyboardModifier.ShiftModifier and k==Qt.Key.Key_N:
+            safely(self,lambda:prompt(self,DESK,"folder"))
+        elif k==Qt.Key.Key_F2 and len(paths)==1: safely(self,lambda:prompt(self,DESK,"rename",paths[0]))
+        elif k==Qt.Key.Key_Delete and paths: safely(self,lambda:recycle(paths))
+        elif k==Qt.Key.Key_Escape: self.selection.clear()
+        elif k in (Qt.Key.Key_Return,Qt.Key.Key_Enter) and len(self.selection)==1:
+            launch(*self.entries[next(iter(self.selection))][2])
+        self.refresh()
 
     def files(self):
         return [Path(k) for k in self.selection if k.startswith("/")]

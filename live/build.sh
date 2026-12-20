@@ -21,6 +21,7 @@ find "$root/usr/local/bin" -type f -exec chmod 755 {} +
 mkdir -p "$root/home/vetra"/{"Ambiente de Trabalho",Transferências,Modelos,Público,Documentos,Música,Imagens,Vídeos}
 chown -R 1000:1000 "$root/home/vetra"
 chroot "$root" /usr/bin/python3 -m compileall -q /usr/local/share/vetra
+chroot "$root" /usr/bin/python3 /usr/local/share/vetra/atlas.py
 chroot "$root" /usr/bin/dpkg-query -W > out/packages.txt
 if grep -Eq '^(plasma-|kwin-|kde-|sddm|libkf[56]|dolphin|konsole|breeze|xfce4|gnome-shell|openbox)' out/packages.txt; then
     echo "Unexpected desktop dependency" >&2

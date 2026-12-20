@@ -58,7 +58,27 @@ def personal():
         bar.addWidget(b)
     bar.addStretch()
     toggle(panel,"Texto maior","large",False)
+    toggle(panel,"Reduzir movimento","still",False)
     toggle(panel,"Tom quente no fundo","night",False)
+    panel.addStretch()
+    panel=section("Fundos","photos")
+    from PyQt6.QtGui import QIcon
+    from atlas import STYLES
+    choices=[(title,Path(__file__).with_name(title+".jpg")) for title in STYLES]
+    choices.append(("Lago",STATE/"lago.png"))
+    layout=QGridLayout()
+    panel.addLayout(layout)
+    for n,(title,path) in enumerate(choices):
+        from PyQt6.QtWidgets import QToolButton
+        b=QToolButton()
+        b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        b.setIcon(QIcon(QPixmap(str(path)).scaledToWidth(208,Qt.TransformationMode.SmoothTransformation)))
+        b.setIconSize(QSize(208,117))
+        b.setText(title)
+        b.setStyleSheet("QToolButton{padding:6px;border:1px solid transparent;border-radius:10px;}QToolButton:hover{border-color:#5981e1;}")
+        b.clicked.connect(lambda _,p=path:modify(wall=str(p)))
+        layout.addWidget(b,n//2,n%2)
+    panel.addWidget(button("Escolher uma fotografia…",lambda:sp.Popen(["vetra","settings","wall"]),"photos"))
     panel.addStretch()
     panel=section("Ambiente","display")
     toggle(panel,"Mostrar ícones","visible",True)

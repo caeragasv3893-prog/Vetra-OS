@@ -13,7 +13,7 @@ app=QApplication(sys.argv)
 app.setDesktopFileName("org.vetra.files")
 app.setApplicationName("vetra-files")
 app.setStyle("Fusion")
-from art import icon as glyph
+from art import icon as glyph,document
 from window import Window, STYLE
 HOME=Path.home()
 folder=glyph("files")
@@ -27,15 +27,16 @@ from PyQt6.QtCore import QMimeData
 theme.apply(app,STYLE+"""
 QWidget { font: 10pt "Noto Sans"; color: #242831; background: #f7f8fa; }
 QTabWidget::pane { border:0; }
-QTabBar::tab { background:#e9ebef; padding: 8px 18px; min-width:130px; }
+QTabBar::tab { background:transparent; padding: 8px 12px; min-width:100px; max-width:192px; }
 QTabBar::close-button { image:url(/usr/local/share/vetra/close.svg); width:14px; height:14px; }
 QTabBar::close-button:hover { background:#e2e8f4; border-radius:4px; }
-QTabBar::tab:selected { background:white; border-top-left-radius:9px; border-top-right-radius:9px; }
+QTabBar::tab:selected { background:#e9ebef; border-top-left-radius:9px; border-top-right-radius:9px; }
 QPushButton { text-align:left; border:none; padding:8px; border-radius:7px; }
+QPushButton[here="true"] { background:#e4e9f2; color:#3562d3; font-weight:600; }
 QPushButton:hover { background:#e5e9f2; }
 QLineEdit { background:white; border:1px solid #e3e5e9; padding:7px 11px; border-radius:8px; }
 QLineEdit:focus { border:1px solid #5981e1; }
-QListView,QTreeView { border:0; background:#fff; outline:0; padding:8px; }
+QListView,QTreeView { border:0; border-radius:10px; background:#fff; outline:0; padding:8px; }
 QListView::item, QTreeView::item { border:1px solid transparent; padding:3px; border-radius:7px; }
 QListView::item:selected, QTreeView::item:selected { background:#e0e9fb; border-color:#afc5ef; color:#152b51; }
 QListView::item:hover, QTreeView::item:hover { background:#edf2fc; }
@@ -53,7 +54,7 @@ class Icons(QFileIconProvider):
             return folder
         ext=info.suffix().lower() if hasattr(info,"suffix") else ""
         kind="pdf" if ext=="pdf" else "photos" if ext in ("jpg","png","jpeg") else "media" if ext in ("mp4","mp3","wav") else "notes"
-        return glyph(kind,True)
+        return document({"docx":"writer","xlsx":"tables","pptx":"slides","zip":"archive"}.get(ext,kind))
 
 class FolderSearch(QSortFilterProxyModel):
     def data(self,index,role=Qt.ItemDataRole.DisplayRole):
@@ -111,13 +112,15 @@ class Page(QWidget):
         layout.addLayout(controls)
         main=QHBoxLayout()
         side=QVBoxLayout()
+        self.places={}
         for title,ico,p in [("Início","user-home",HOME),("Ambiente","display",data.DESK),("Documentos","folder-documents",HOME/"Documentos"),
                            ("Transferências","folder-downloads",HOME/"Transferências"),
                            ("Imagens","folder-pictures",HOME/"Imagens"),("Música","folder-music",HOME/"Música"),
                            ("Vídeos","folder-videos",HOME/"Vídeos"),("Computador","computer",Path("/"))]:
             if p.parent==HOME:
                 p.mkdir(exist_ok=True)
-            side.addWidget(tool(ico,title,str(p),lambda d=p:self.go(d)))
+            self.places[p]=tool(ico,title,str(p),lambda d=p:self.go(d))
+            side.addWidget(self.places[p])
         side.addWidget(tool("trash","Reciclagem","Reciclagem",lambda:subprocess.Popen(["vetra","trash"])))
         side.addStretch()
         main.addLayout(side)
@@ -127,7 +130,7 @@ class Page(QWidget):
         grid.setResizeMode(QListView.ResizeMode.Adjust)
         grid.setMovement(QListView.Movement.Static)
         grid.setIconSize(QSize(62,62))
-        grid.setGridSize(QSize(135,108))
+        grid.setGridSize(QSize(138,108))
         grid.setWordWrap(True)
         details=QTreeView()
         details.setRootIsDecorated(False)
@@ -232,6 +235,10 @@ class Page(QWidget):
             QMessageBox.warning(self,"Ficheiros","Não foi possível abrir esta pasta.")
             return
         self.path=path.resolve()
+        for directory,b in self.places.items():
+            b.setProperty("here",directory==self.path)
+            b.style().unpolish(b)
+            b.style().polish(b)
         if record:
             self.history=self.history[:self.cursor+1]+[self.path]
             self.cursor+=1
@@ -245,7 +252,7 @@ class Page(QWidget):
             view.setRootIndex(index)
         self.count()
         if tabs.indexOf(self)>=0:
-            tabs.setTabText(tabs.indexOf(self),self.title())
+            strip.setTabText(tabs.indexOf(self),self.title())
 
     def title(self):
         return "Início" if self.path==HOME else self.path.name or "Computador"
@@ -265,33 +272,45 @@ class Page(QWidget):
 
 win=Window("Ficheiros","files",1024,660)
 win.setWindowTitle("Ficheiros")
-tabs=QTabWidget()
-tabs.setTabsClosable(False)
-tabs.setMovable(True)
+from PyQt6.QtWidgets import QTabBar
+tabs=QStackedWidget()
+strip=QTabBar()
+strip.setExpanding(False)
+strip.setUsesScrollButtons(True)
+strip.setElideMode(Qt.TextElideMode.ElideRight)
+strip.setDrawBase(False)
+strip.currentChanged.connect(tabs.setCurrentIndex)
+header=win.caption.layout()
+header.itemAt(0).widget().hide()
+win.caption.title.hide()
+header.insertWidget(0,strip)
 win.content(tabs)
 def new_tab(path=HOME):
     p=Page(path)
-    index=tabs.addTab(p,folder,p.title())
-    tabs.setCurrentIndex(index)
+    index=tabs.addWidget(p)
+    strip.addTab(folder,p.title())
+    strip.setCurrentIndex(index)
     from PyQt6.QtWidgets import QTabBar
     close=QPushButton(glyph("close"),"")
     close.setFixedSize(23,23)
     close.setIconSize(QSize(14,14))
     close.setStyleSheet("padding:0")
     close.clicked.connect(lambda:close_tab(tabs.indexOf(p)))
-    tabs.tabBar().setTabButton(index,QTabBar.ButtonPosition.RightSide,close)
+    strip.setTabButton(index,QTabBar.ButtonPosition.RightSide,close)
 def close_tab(i):
     if tabs.count()==1:
         win.close()
     else:
         page=tabs.widget(i)
-        tabs.removeTab(i)
+        tabs.removeWidget(page)
+        strip.removeTab(i)
+        tabs.setCurrentIndex(strip.currentIndex())
         page.deleteLater()
-tabs.tabCloseRequested.connect(close_tab)
-tabs.setCornerWidget(tool("list-add","Novo separador","Ctrl+T",new_tab))
+header.insertWidget(1,tool("list-add","","Novo separador   Ctrl+T",new_tab))
 initial=Path(sys.argv[1]) if len(sys.argv)>1 and sys.argv[1]!="--search" else HOME
 new_tab(initial if initial.is_dir() else HOME)
 for key,fn in [("Ctrl+T",new_tab),("Ctrl+W",lambda:close_tab(tabs.currentIndex())),
+               ("Ctrl+Tab",lambda:strip.setCurrentIndex((strip.currentIndex()+1)%strip.count())),
                ("Ctrl+L",lambda:tabs.currentWidget().address.setFocus()),
                ("Ctrl+F",lambda:tabs.currentWidget().search.setFocus()),
                ("Alt+Left",lambda:tabs.currentWidget().step(-1)),
