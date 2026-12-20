@@ -1,5 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Vetra
-Exec=/usr/local/bin/vetra-session
-OnlyShowIn=KDE;

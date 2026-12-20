@@ -1,4 +1,4 @@
-"""Vetra desktop controls for a Plasma X11 session."""
+"""Vetra panel and desktop surfaces."""
 import os
 import subprocess as sp
 import sys
@@ -6,7 +6,9 @@ import time
 from pathlib import Path
 from functools import partial
 from datetime import datetime
-import dbus
+from art import icon
+from window import rounded
+from PyQt6.QtGui import QPixmap,QPainter,QColor
 from Xlib import X, XK, Xatom, display, error
 from PyQt6.QtCore import Qt, QTimer, QSize, QSocketNotifier
 from PyQt6.QtGui import QIcon
@@ -19,22 +21,12 @@ RUNTIME = Path(os.environ["XDG_RUNTIME_DIR"])
 APP = QApplication(sys.argv)
 APP.setQuitOnLastWindowClosed(False)
 APP.setStyle("Fusion")
-QIcon.setThemeName("breeze")
+
 START = "/usr/share/icons/hicolor/scalable/apps/vetra.svg"
-APPS = [
-    ("Ficheiros", "/usr/local/share/vetra/folder.svg", ["vetra-files"]),
-    ("Firefox", "firefox-esr", ["firefox-esr"]),
-    ("Notas", "kate", ["kate"]),
-    ("Imagens", "gwenview", ["gwenview"]),
-    ("Loja", "plasmadiscover", ["plasma-discover"]),
-    ("Definições", "preferences-system", ["systemsettings"]),
-    ("Terminal", "utilities-terminal", ["konsole"]),
-    ("Calculadora", "accessories-calculator", ["kcalc"]),
-    ("Documentos", "okular", ["okular"]),
-    ("Arquivos", "ark", ["ark"]),
-    ("Ecrã", "video-display", ["systemsettings", "kcm_kscreen"]),
-    ("Atualizações", "system-software-update", ["konsole", "--hold", "-e", "vetra-updates"]),
-]
+NAMES = {"files":"Ficheiros", "web":"Navegador", "notes":"Notas", "photos":"Imagens",
+         "media":"Multimédia", "settings":"Definições", "terminal":"Terminal", "calc":"Calculadora",
+         "pdf":"Documentos","monitor":"Monitor","display":"Ecrã","updates":"Atualizações"}
+APPS = [(label,name,["vetra",name]) for name,label in NAMES.items()]
 PINNED = [0,1,2,4,5]
 CSS = """
 QWidget { font: 10pt "Noto Sans"; color: #202630; }
@@ -70,15 +62,10 @@ def read(*cmd):
 def run(*cmd):
     sp.Popen(cmd, start_new_session=True, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
 
-def icon(name):
-    if name.startswith("/"):
-        return QIcon(name)
-    return QIcon.fromTheme(name, QIcon.fromTheme("application-x-executable"))
-
 def button(name, tip, fn, size=24):
     b = QToolButton()
     b.setToolTip(tip)
-    b.setIcon(icon(name))
+    b.setIcon(icon(name,name in NAMES))
     b.setIconSize(QSize(size,size))
     b.clicked.connect(lambda: fn())
     b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -92,7 +79,7 @@ def label(text, style="heading"):
 class Sheet(QWidget):
     def __init__(self):
         super().__init__(None, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
         frame = QFrame()
         frame.setObjectName("sheet")
         outer = QVBoxLayout(self)
@@ -108,6 +95,7 @@ class Sheet(QWidget):
 
     def present(self, rect, middle=False):
         self.adjustSize()
+        rounded(self,20)
         x = rect.center().x()-self.width()//2 if middle else rect.right()-self.width()-10
         self.move(max(rect.x(),x),max(rect.y(),rect.bottom()-self.height()-62))
         self.show()
@@ -123,8 +111,8 @@ class Launcher(Sheet):
         top = QHBoxLayout()
         top.addWidget(label("Fixadas"))
         top.addStretch()
-        more = QPushButton("Pesquisa global  ›")
-        more.clicked.connect(lambda: self.launch(["krunner"]))
+        more = QPushButton("Pesquisar ficheiros  ›")
+        more.clicked.connect(lambda: self.launch(["vetra","files","--search",self.search.text()]))
         top.addWidget(more)
         self.body.addLayout(top)
         grid = QGridLayout()
@@ -152,7 +140,7 @@ class Launcher(Sheet):
         bottom.addWidget(button("user-identity","Pasta pessoal",lambda:self.launch(["vetra-files"])))
         bottom.addWidget(label("Vetra  ·  Sessão Live","hint"))
         bottom.addStretch()
-        bottom.addWidget(button("preferences-system","Definições",lambda:self.launch(["systemsettings"]),20))
+        bottom.addWidget(button("preferences-system","Definições",lambda:self.launch(["vetra","settings"]),20))
         bottom.addWidget(button("system-reboot","Reiniciar",lambda:self.power("reboot"),20))
         bottom.addWidget(button("system-shutdown","Desligar",lambda:self.power("poweroff"),20))
         self.body.addLayout(bottom)
@@ -179,7 +167,7 @@ class Launcher(Sheet):
             if b.isEnabled():
                 b.click()
                 return
-        self.launch(["krunner",self.search.text()])
+        self.launch(["vetra","files","--search",self.search.text()])
 
     def present(self,rect):
         self.search.clear()
@@ -192,11 +180,11 @@ class Quick(Sheet):
         self.setFixedWidth(390)
         grid = QGridLayout()
         for i,(name,image,cmd) in enumerate([
-            ("Rede","network-wired",["systemsettings","kcm_networkmanagement"]),
-            ("Som","audio-volume-high",["systemsettings","kcm_pulseaudio"]),
-            ("Ecrã","video-display",["systemsettings","kcm_kscreen"]),
-            ("Temas","preferences-desktop-theme",["systemsettings","kcm_lookandfeel"]),
-            ("Energia","battery",["systemsettings","kcm_powerdevilprofilesconfig"]),
+            ("Rede","network-wired",["vetra","settings","net"]),
+            ("Som","audio-volume-high",["vetra","settings","sound"]),
+            ("Ecrã","video-display",["vetra","settings","display"]),
+            ("Fundo","preferences-desktop-theme",["vetra","settings","wall"]),
+            ("Sistema","display",["vetra","settings","system"]),
             ("Atualizar","system-software-update",APPS[-1][2])]):
             b=QPushButton(icon(image),name)
             b.setObjectName("tile")
@@ -226,7 +214,7 @@ class Quick(Sheet):
 
 class Panel(QWidget):
     def __init__(self):
-        super().__init__(None,Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.WindowDoesNotAcceptFocus)
+        super().__init__(None,Qt.WindowType.FramelessWindowHint | Qt.WindowType.BypassWindowManagerHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.WindowDoesNotAcceptFocus)
         self.setObjectName("bar")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
@@ -239,7 +227,7 @@ class Panel(QWidget):
         self.row.setSpacing(4)
         self.row.setContentsMargins(0,0,0,0)
         self.row.addWidget(button(START,"Iniciar",lambda:self.toggle(self.launcher),32))
-        self.row.addWidget(button("edit-find","Pesquisar",lambda:run("krunner"),23))
+        self.row.addWidget(button("edit-find","Pesquisar",lambda:self.toggle(self.launcher),23))
         self.pins={}
         for i in PINNED:
             name,image,cmd=APPS[i]
@@ -265,7 +253,7 @@ class Panel(QWidget):
         APP.primaryScreen().geometryChanged.connect(self.position)
         self.watch=QTimer(self)
         self.watch.timeout.connect(self.tick)
-        self.watch.start(700)
+        self.watch.start(320)
         key=D.keysym_to_keycode(XK.XK_Escape)
         for flags in (0,X.LockMask,X.Mod2Mask,X.LockMask|X.Mod2Mask):
             ROOT.grab_key(key,X.ControlMask|flags,False,X.GrabModeAsync,X.GrabModeAsync,
@@ -332,10 +320,9 @@ class Panel(QWidget):
                     cls=(window.get_wm_class() or ("",))[-1].lower().split(".")[-1]
                 except (error.XError,UnicodeError):
                     continue
-                if not cls or cls in ("plasmashell","kwin_x11","shell.py","ksplashqml"):
-                    continue
-                i=next((k for k in PINNED if APPS[k][2][0] in cls or (k==0 and cls in ("files.py","files")) or
-                        (k==1 and "firefox" in cls)),cls)
+                if not cls or cls=="shell": continue
+                name=cls.removeprefix("vetra-")
+                i=next((k for k in PINNED if APPS[k][1]==name),name)
                 self.groups.setdefault(i,[]).append(wid)
         for i,b in list(self.extra.items()):
             if i not in self.groups:
@@ -344,7 +331,7 @@ class Panel(QWidget):
                 del self.extra[i]
         for i in self.groups:
             if i not in self.pins and i not in self.extra:
-                b=button(i,str(i),partial(self.activate,i),28)
+                b=button(i,NAMES.get(i,i),partial(self.activate,i),28)
                 b.setFixedSize(42,44)
                 self.extra[i]=b
                 self.row.addWidget(b)
@@ -356,37 +343,57 @@ class Panel(QWidget):
                     b.style().polish(b)
         self.align()
 
-def configure():
-    # Keep Plasma's desktop, context menu and KRunner. Replace its default panel.
-    plasma=dbus.Interface(dbus.SessionBus().get_object("org.kde.plasmashell",
-        "/PlasmaShell"),"org.kde.PlasmaShell")
-    wall=HOME/".local/share/vetra/lago.png"
-    wall.parent.mkdir(exist_ok=True,parents=True)
-    if not wall.exists():
-        lake.render(wall,APP.primaryScreen().size().width())
-    script="""
-    var d = desktops();
-    for(var i=0;i<d.length;i++){
-        d[i].wallpaperPlugin='org.kde.image';
-        d[i].currentConfigGroup=['Wallpaper','org.kde.image','General'];
-        d[i].writeConfig('Image','file:///home/vetra/.local/share/vetra/lago.png');
-    }
-    var p=panels();
-    for(var j=0;j<p.length;j++) p[j].remove();
-    """
-    plasma.evaluateScript(script)
+class Desktop(QWidget):
+    def __init__(self):
+        super().__init__(None,Qt.WindowType.FramelessWindowHint | Qt.WindowType.BypassWindowManagerHint)
+        self.wall=HOME/".local/share/vetra/lago.png"
+        self.wall.parent.mkdir(exist_ok=True,parents=True)
+        if not self.wall.exists():
+            lake.render(self.wall,APP.primaryScreen().size().width())
+        self.last=None
+        self.refresh()
+        self.timer=QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(900)
+        APP.primaryScreen().geometryChanged.connect(self.fit)
+        self.fit()
+
+    def refresh(self):
+        choice=RUNTIME/"vetra-wall"
+        path=choice.read_text().strip() if choice.exists() else str(self.wall)
+        if path!=self.last:
+            self.last=path
+            self.image=QPixmap(path)
+            if self.image.isNull(): self.image=QPixmap(str(self.wall))
+            self.update()
+
+    def fit(self,*_):
+        self.setGeometry(APP.primaryScreen().geometry())
+        self.lower()
+
+    def paintEvent(self,e):
+        painter=QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        scaled=self.image.size().scaled(self.size(),Qt.AspectRatioMode.KeepAspectRatioByExpanding)
+        x,y=(self.width()-scaled.width())//2,(self.height()-scaled.height())//2
+        painter.drawPixmap(x,y,scaled.width(),scaled.height(),self.image)
+        painter.end()
+
+    def contextMenuEvent(self,e):
+        from PyQt6.QtWidgets import QMenu
+        menu=QMenu(self)
+        menu.setStyleSheet("QMenu{background:#f8f9fc;padding:7px;} QMenu::item{padding:9px 26px;} QMenu::item:selected{background:#dce7fe;}")
+        for text,cmd in [("Ficheiros",["files"]),("Terminal",["terminal"]),("Personalizar",["settings","wall"]),("Resolução",["display"])]:
+            menu.addAction(text,partial(run,"vetra",*cmd))
+        menu.exec(e.globalPos())
+        menu.deleteLater()
 
 if __name__=="__main__":
+    desk=Desktop()
+    desk.show()
+    desk.lower()
     panel=Panel()
-    for attempt in range(12):
-        try:
-            configure()
-            break
-        except dbus.DBusException as exc:
-            print(exc)
-            time.sleep(1)
     panel.show()
-    model=Path("/sys/class/dmi/id/product_name")
-    if model.is_file() and model.read_text().strip()=="VetraCI":
-        QTimer.singleShot(2200,lambda:sp.run(["sudo","tee","/dev/ttyS0"],input=b"VETRA_DESKTOP_READY\n"))
+    panel.raise_()
+    QTimer.singleShot(900,lambda:(RUNTIME/"vetra-ready").touch())
     sys.exit(APP.exec())

@@ -9,7 +9,7 @@ iso=$work/disc
 mkdir -p "$root" "$iso"/{boot/grub,live} out
 cp tools/Test-Vetra.ps1 out/
 tar --zstd -xf base.tar.zst -C "$root" --numeric-owner
-test -x "$root/usr/bin/startplasma-x11"
+test -x "$root/usr/bin/startx"
 rm -f "$root"/{.dockerenv,etc/resolv.conf}
 ln -s /run/NetworkManager/resolv.conf "$root/etc/resolv.conf"
 echo vetra > "$root/etc/hostname"
@@ -22,6 +22,10 @@ mkdir -p "$root/home/vetra"/{"Ambiente de Trabalho",Transferências,Modelos,Púb
 chown -R 1000:1000 "$root/home/vetra"
 chroot "$root" /usr/bin/python3 -m compileall -q /usr/local/share/vetra
 chroot "$root" /usr/bin/dpkg-query -W > out/packages.txt
+if grep -Eq '^(plasma-|kwin-|kde-|sddm|libkf[56]|dolphin|konsole|breeze|xfce4|gnome-shell|openbox)' out/packages.txt; then
+    echo "Unexpected desktop dependency" >&2
+    exit 1
+fi
 echo "Vetra OS $(cat live/VERSION)" > "$root/etc/issue"
 cp "$root"/boot/vmlinuz-* "$iso/live/vmlinuz"
 cp "$root"/boot/initrd.img-* "$iso/live/initrd.img"

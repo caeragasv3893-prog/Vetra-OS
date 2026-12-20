@@ -1,2 +1,2 @@
 #!/bin/bash
-exec python3 /usr/local/share/vetra/files.py "$@"
+exec vetra files "$@"

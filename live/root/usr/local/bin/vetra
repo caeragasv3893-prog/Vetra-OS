@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+app=${1:-files}
+shift || true
+dir=/usr/local/share/vetra
+if [[ $app == files ]]; then exec python3 "$dir/files.py" "$@"; fi
+exec python3 "$dir/apps.py" "$app" "$@"

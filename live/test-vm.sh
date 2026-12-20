@@ -12,7 +12,7 @@ qemu-system-x86_64 "${accel[@]}" -smbios type=1,product=VetraCI -m 4096 -smp 2 -
     -boot d -cdrom out/*.iso -no-reboot &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
-for n in $(seq 1 60); do
+for n in $(seq 1 25); do
     sleep 5
     kill -0 "$pid"
     if grep -qE 'VETRA_DESKTOP_READY|Traceback' evidence/serial.log; then
@@ -41,6 +41,6 @@ for pic in desktop start files; do
     base64 -w 512 "evidence/$pic.jpg"
     echo "VETRA_END_$pic"
 done
-tail -12 evidence/serial.log
+tail -40 evidence/serial.log
 grep -q VETRA_FILES_READY evidence/serial.log
 grep -q VETRA_DESKTOP_READY evidence/serial.log

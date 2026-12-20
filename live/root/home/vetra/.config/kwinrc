@@ -1,7 +1,0 @@
-[org.kde.kdecoration2]
-BorderSize=None
-BorderSizeAuto=false
-ButtonsOnLeft=
-ButtonsOnRight=IAX
-[Windows]
-Placement=Centered

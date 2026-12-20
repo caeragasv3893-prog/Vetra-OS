@@ -1,16 +1,26 @@
 #!/bin/bash
-set -u
-exec > "$XDG_RUNTIME_DIR/vetra.log" 2>&1
-export QT_AUTO_SCREEN_SCALE_FACTOR=0
-# Wait for the first Plasma layout, then let Vetra own the bottom edge.
-for i in {1..45}; do
-    wmctrl -m | grep -qi kwin && pgrep -x plasmashell >/dev/null && break
-    sleep 1
-done
+set -eu
 cd /usr/local/share/vetra
-if ! python3 -u shell.py; then
-    if grep -qx VetraCI /sys/class/dmi/id/product_name; then
-        sudo tee /dev/ttyS0 < "$XDG_RUNTIME_DIR/vetra.log" >/dev/null
-    fi
-    exit 1
+exec > "$XDG_RUNTIME_DIR/vetra.log" 2>&1
+if grep -qsx VetraCI /sys/class/dmi/id/product_name; then
+    exec > >(sudo tee /dev/ttyS0) 2>&1
 fi
+setxkbmap pt
+xsetroot -cursor_name left_ptr
+xset s off
+xset -dpms || true
+dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP || true
+python3 -u wm.py &
+wm=$!
+trap 'kill "$wm" 2>/dev/null || true' EXIT
+for n in {1..100}; do
+    wmctrl -m 2>/dev/null | grep -q Vetra && break
+    sleep .05
+done
+wmctrl -m
+if grep -qsx VetraCI /sys/class/dmi/id/product_name; then
+    bash vm-check.sh &
+fi
+python3 -u shell.py &
+shell=$!
+wait -n "$wm" "$shell"

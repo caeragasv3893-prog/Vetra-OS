@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Atualizações do Vetra
-Exec=konsole --hold -e /usr/local/bin/vetra-updates
+Exec=vetra updates
 Icon=system-software-update
 Type=Application
 Categories=System;

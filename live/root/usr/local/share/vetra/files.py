@@ -13,11 +13,12 @@ app=QApplication(sys.argv)
 app.setDesktopFileName("org.vetra.files")
 app.setApplicationName("vetra-files")
 app.setStyle("Fusion")
-QIcon.setThemeName("breeze")
+from art import icon as glyph
+from window import Window, STYLE
 HOME=Path.home()
 folder=QIcon("/usr/local/share/vetra/folder.svg")
 app.setWindowIcon(folder)
-app.setStyleSheet("""
+app.setStyleSheet(STYLE+"""
 QWidget { font: 10pt "Noto Sans"; color: #242831; background: #f7f8fa; }
 QTabWidget::pane { border:0; }
 QTabBar::tab { background:#e9ebef; padding: 8px 18px; min-width:130px; }
@@ -35,7 +36,7 @@ QListView::item:hover, QTreeView::item:hover { background:#edf2fc; }
 QLabel { padding:5px; color:#536073; }
 """)
 def tool(icon,text,tip,handler):
-    b=QPushButton(QIcon.fromTheme(icon),text)
+    b=QPushButton(glyph(icon),text)
     b.setToolTip(tip)
     b.clicked.connect(lambda:handler())
     return b
@@ -44,7 +45,7 @@ class Icons(QFileIconProvider):
     def icon(self,info):
         if hasattr(info,"isDir") and info.isDir():
             return folder
-        return super().icon(info)
+        return glyph("pdf",True)
 
 class FolderSearch(QSortFilterProxyModel):
     def filterAcceptsRow(self,row,parent):
@@ -87,7 +88,7 @@ class Page(QWidget):
         layout.addLayout(top)
         controls=QHBoxLayout()
         controls.addWidget(tool("folder-new","Nova pasta","Criar pasta",self.mkdir))
-        controls.addWidget(tool("document-open","Abrir no Dolphin","Gestão avançada",lambda:subprocess.Popen(["dolphin",str(self.path)])))
+        controls.addWidget(tool("list-add","Nova nota","Criar nota nesta pasta",lambda:subprocess.Popen(["vetra","notes",str(self.path)])))
         controls.addStretch()
         controls.addWidget(tool("view-list-icons","Ícones","Mostrar ícones",lambda:self.stack.setCurrentIndex(0)))
         controls.addWidget(tool("view-list-details","Detalhes","Mostrar detalhes",lambda:self.stack.setCurrentIndex(1)))
@@ -134,7 +135,7 @@ class Page(QWidget):
         if path.is_dir():
             self.go(path)
         else:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+            subprocess.Popen(["vetra","open",str(path)])
 
     def count(self):
         n=self.filter.rowCount(self.views[0].rootIndex())
@@ -181,12 +182,12 @@ class Page(QWidget):
             except OSError as err:
                 QMessageBox.warning(self,"Ficheiros",str(err))
 
-win=QMainWindow()
+win=Window("Ficheiros","files",1024,660)
 win.setWindowTitle("Ficheiros")
 tabs=QTabWidget()
 tabs.setTabsClosable(True)
 tabs.setMovable(True)
-win.setCentralWidget(tabs)
+win.content(tabs)
 def new_tab(path=HOME):
     p=Page(path)
     tabs.setCurrentIndex(tabs.addTab(p,folder,p.title()))
@@ -199,7 +200,7 @@ def close_tab(i):
         page.deleteLater()
 tabs.tabCloseRequested.connect(close_tab)
 tabs.setCornerWidget(tool("list-add","Novo separador","Ctrl+T",new_tab))
-initial=Path(sys.argv[1]) if len(sys.argv)>1 else HOME
+initial=Path(sys.argv[1]) if len(sys.argv)>1 and sys.argv[1]!="--search" else HOME
 new_tab(initial if initial.is_dir() else HOME)
 for key,fn in [("Ctrl+T",new_tab),("Ctrl+W",lambda:close_tab(tabs.currentIndex())),
                ("Ctrl+L",lambda:tabs.currentWidget().address.setFocus()),
@@ -210,10 +211,7 @@ for key,fn in [("Ctrl+T",new_tab),("Ctrl+W",lambda:close_tab(tabs.currentIndex()
 s=app.primaryScreen().availableGeometry()
 win.resize(min(1024,s.width()-50),min(660,s.height()-48))
 win.show()
-if Path("/sys/class/dmi/id/product_name").is_file() and Path("/sys/class/dmi/id/product_name").read_text().strip()=="VetraCI":
-    from PyQt6.QtCore import QTimer
-    assert not (HOME/"Documents").exists()
-    assert (HOME/"Documentos").is_dir()
-    assert (HOME/"Transferências").is_dir()
-    QTimer.singleShot(900,lambda:subprocess.run(["sudo","tee","/dev/ttyS0"],input=b"VETRA_FILES_READY\n"))
+if len(sys.argv)>1 and sys.argv[1]=="--search":
+    tabs.currentWidget().search.setText(sys.argv[2] if len(sys.argv)>2 else "")
+    tabs.currentWidget().search.setFocus()
 sys.exit(app.exec())
