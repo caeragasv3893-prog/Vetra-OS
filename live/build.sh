@@ -17,6 +17,9 @@ printf '127.0.0.1 localhost\n127.0.1.1 vetra\n::1 localhost\n' > "$root/etc/host
 ln -sf /proc/self/mounts "$root/etc/mtab"
 rm -f "$root/etc/os-release"
 cp -a live/root/. "$root/"
+# Ship the native test gate alongside the CI-only guest checks.
+mkdir -p "$root/usr/local/share/vetra/tests"
+cp live/tests/dock_preview_smoke.py tools/test_vector_icons.py "$root/usr/local/share/vetra/tests/"
 find "$root/usr/local/bin" -type f -exec chmod 755 {} +
 mkdir -p "$root/home/vetra"/{"Ambiente de Trabalho",Transferências,Modelos,Público,Documentos,Música,Imagens,Vídeos}
 chown -R 1000:1000 "$root/home/vetra"

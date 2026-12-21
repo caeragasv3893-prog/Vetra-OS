@@ -1,12 +1,14 @@
 """Original vector artwork shared by the shell, window frames and apps."""
 from pathlib import Path
 from functools import lru_cache
-from PyQt6.QtCore import QByteArray, Qt
-from PyQt6.QtGui import QIcon, QPainter, QPixmap
+from PyQt6.QtCore import QByteArray, Qt, QRectF, QSize
+from PyQt6.QtGui import QIcon, QIconEngine, QPainter, QPixmap, QColor
 from PyQt6.QtSvg import QSvgRenderer
 
 # Pictograms use a 24-unit grid. Application tiles are rendered at multiple scales.
 paths={
+"info":"M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 11v6M12 7h.01",
+"panel-right":"M4 5h16q1 0 1 1v12q0 1-1 1H4q-1 0-1-1V6q0-1 1-1zM14 5v14",
 "mute":"M3 10h4l5-5v14l-5-5H3z M16 9l6 6 M16 15l6-6",
 "contrast":"M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 3v18M15 5v14M18 7v10",
 "sun":"M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
@@ -140,28 +142,59 @@ def tile_art(name,ink):
 def cached_icon(name,tile,ink):
     if name.startswith("/") or name=="files":
         file=Path(name) if name.startswith("/") else Path(__file__).with_name("folder.svg")
+        if file.name=="vetra.svg" and not file.is_file():
+            file=Path(__file__).resolve().parents[3]/"share/icons/hicolor/scalable/apps/vetra.svg"
         if file.name=="vetra.svg" and file.is_file():
-            return render(QSvgRenderer(QByteArray(file.read_bytes().replace(b"#f8fafc",ink.encode()))))
-        return render(QSvgRenderer(str(file)))
+            return render(file.read_bytes().replace(b"#f8fafc",ink.encode()))
+        return render(file.read_bytes()) if file.is_file() else QIcon()
     name=aliases.get(name,name)
     if tile:
         body=tile_art(name,ink)
     else:
         body=f'<path d="{paths.get(name,paths["grid"])}" fill="none" stroke="{ink}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 2) scale(1.5)"/>'
     svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">{body}</svg>'
-    renderer=QSvgRenderer(QByteArray(svg.encode()))
-    return render(renderer)
+    return render(svg.encode())
 
-def render(renderer):
-    result=QIcon()
-    for size in (14,16,18,19,20,22,23,24,28,29,32,35,36,38,40,42,44,46,48,52,56,62,72,64,96):
-        pix=QPixmap(size,size)
+class VectorIcon(QIconEngine):
+    """Render each requested physical size from SVG; never stretch a cached low-res icon."""
+    def __init__(self, source):
+        super().__init__()
+        self.source=source
+        self.renderer=QSvgRenderer(QByteArray(source))
+        self._cache={}
+    def clone(self):
+        return VectorIcon(self.source)
+    def key(self):
+        return "VetraVector"
+    def actualSize(self,size,mode,state):
+        return size
+    def paint(self,painter,rect,mode,state):
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if mode==QIcon.Mode.Disabled:
+            painter.setOpacity(painter.opacity()*.45)
+        self.renderer.render(painter,QRectF(rect))
+        painter.restore()
+    def pixmap(self,size,mode,state):
+        if not size.isValid() or size.isEmpty(): return QPixmap()
+        key=(size.width(),size.height(),mode,state)
+        if key in self._cache: return QPixmap(self._cache[key])
+        pix=QPixmap(size)
         pix.fill(Qt.GlobalColor.transparent)
-        p=QPainter(pix)
-        renderer.render(p)
-        p.end()
-        result.addPixmap(pix)
-    return result
+        painter=QPainter(pix)
+        self.paint(painter,pix.rect(),mode,state)
+        painter.end()
+        if len(self._cache)>=32: self._cache.pop(next(iter(self._cache)))
+        self._cache[key]=QPixmap(pix)
+        return pix
+    def scaledPixmap(self,size,mode,state,scale):
+        # Qt 6.8+ passes logical dimensions. Paint at device resolution.
+        pix=self.pixmap(QSize(int(size.width()*scale+.5),int(size.height()*scale+.5)),mode,state)
+        pix.setDevicePixelRatio(scale)
+        return pix
+
+def render(source):
+    return QIcon(VectorIcon(source))
 
 @lru_cache(None)
 def document(kind):
@@ -174,7 +207,7 @@ def document(kind):
     <path d="M24 21h21M24 28h21M24 35h21M24 42h17" stroke="{color}" stroke-width="2.5" opacity=".34" stroke-linecap="round"/>
     <rect x="4" y="26" width="30" height="30" rx="8" fill="{color}"/>
     <path d="{mark}" transform="translate(8 30) scale(.91)" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>"""
-    return render(QSvgRenderer(QByteArray(svg.encode())))
+    return render(svg.encode())
 
 symbol_names={}
 
@@ -195,4 +228,4 @@ def place_icon(symbol):
         a,b=colors[symbol]
         folder=folder.replace("#89d6ff",a).replace("#3184ed",b).replace("#ace4ff",a).replace("#2273db",b)
     stamp=f'<path d="{paths[symbol]}" transform="translate(20 27)" fill="none" stroke="#ffffff" stroke-opacity=".87" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>'
-    return render(QSvgRenderer(QByteArray(folder.replace("</svg>",stamp+"</svg>").encode())))
+    return render(folder.replace("</svg>",stamp+"</svg>").encode())

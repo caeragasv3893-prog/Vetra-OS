@@ -70,6 +70,41 @@ xdotool key ctrl+w
 wait_for focused Ficheiros
 vetra notes &
 wait_for focused Notas
+# Exercise real cross-process thumbnails on the disposable guest, not on the host screen.
+note_wid=$(xdotool getactivewindow)
+note_pid=$(xdotool getwindowpid "$note_wid")
+python3 - "$note_wid" "$note_pid" <<'PREVIEW'
+import sys
+from pathlib import Path
+from PyQt6.QtCore import QObject, QTimer
+from PyQt6.QtWidgets import QApplication
+from dock_preview import MAX_H, MAX_W, endpoint, request_window
+
+app = QApplication(["vetra-test-preview"])
+owner = QObject()
+wid, pid = map(int, sys.argv[1:])
+socket_path = endpoint(wid, pid)
+assert socket_path is not None, "missing private preview endpoint"
+received = []
+
+def ready(pix):
+    if not pix.isNull() and 0 < pix.width() <= MAX_W and 0 < pix.height() <= MAX_H:
+        received.append((pix.width(), pix.height()))
+        app.quit()
+
+def try_once():
+    if Path(socket_path).is_socket():
+        request_window(owner, wid, pid, ready)
+
+retry = QTimer()
+retry.timeout.connect(try_once)
+retry.start(1050)
+QTimer.singleShot(0, try_once)
+QTimer.singleShot(5000, app.quit)
+app.exec()
+assert received, "expected a real, visible Notes preview via same-user local transport"
+print("VETRA_DOCK_PREVIEW_OK", *received[0])
+PREVIEW
 xdotool key alt+Tab
 wait_for focused Ficheiros
 xdotool key super+Left
@@ -96,6 +131,29 @@ xdotool key super+1
 sleep .4
 wmctrl -d | grep '^0  *\*'
 echo VETRA_WM_OK
+# Regressions that previously passed the app-launch smoke without saving a note.
+note="$HOME/Documentos/ci-note.txt"
+printf 'Vetra' > "$note"
+vetra notes "$note" &
+note_pid=$!
+wait_for focused Notas
+xdotool key ctrl+End
+xdotool type ' testado'
+xdotool key ctrl+s
+sleep .5
+grep -qx 'Vetra testado' "$note"
+xdotool key alt+F4
+wait "$note_pid"
+vetra notes "$note" &
+note_pid=$!
+wait_for focused Notas
+xdotool key ctrl+f
+xdotool type 'testado'
+xdotool key Escape
+xdotool key alt+F4
+wait "$note_pid"
+rm "$note"
+echo VETRA_NOTES_SAVE_OK
 # Drag Notes from the second row to the middle workspace on the reference display.
 if [[ $sw == 1920 && $sh == 1080 ]]; then
     xdotool key ctrl+Escape
@@ -157,6 +215,11 @@ for pair in calc:Calculadora settings:Definições monitor:Monitor photos:Imagen
     wait "$app_pid"
     echo "VETRA_APP_OK $name"
 done
+# Verify actual Qt raster sizes and local-thumbnail IPC on the guest OS.
+# Offscreen avoids distracting the shell while rendering a test widget.
+QT_QPA_PLATFORM=offscreen python3 tests/test_vector_icons.py
+QT_QPA_PLATFORM=offscreen python3 tests/dock_preview_smoke.py
+echo VETRA_DOCK_PRIVATE_FIXTURE_OK
 test -f /run/vetra-persistent
 echo VETRA_PERSIST_OK > "$HOME/Documentos/ci-check.txt"
 sync

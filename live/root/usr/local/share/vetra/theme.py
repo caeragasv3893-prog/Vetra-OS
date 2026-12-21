@@ -129,6 +129,18 @@ def apply(app,css):
         QPushButton#quickSwitch:checked {{background:{fg};color:{bg};}}
         QPushButton#quickSwitch:checked:hover {{background:{ink};}}
         """
+        out+=f"""
+        QFrame#fileInspector {{background:{bg};border:1px solid {hover};border-radius:13px;}}
+        QFrame#fileInspector QLabel {{background:transparent;padding:0;}}
+        QFrame#fileInspector QLabel#fileMark {{padding:8px 0 2px;}}
+        QFrame#fileInspector QLabel#fileName {{font-size:12pt;font-weight:600;color:{fg};padding-bottom:4px;}}
+        QFrame#fileInspector QLabel#fileLegend {{font-size:9pt;color:{muted};padding-top:6px;}}
+        QFrame#fileInspector QLabel#fileValue {{font-size:10pt;color:{fg};}}
+        QPushButton#fileSmall,QPushButton#noteTool {{padding:0;border-radius:8px;}}
+        QPlainTextEdit#notePaper {{background:{base};color:{fg};font:12pt 'Noto Sans';
+            border:1px solid {hover};border-radius:13px;padding:17px;}}
+        QPlainTextEdit#notePaper:focus {{border-color:{muted};}}
+        """
         app.setStyleSheet(out)
         from art import symbol_names,icon
         from PyQt6.QtWidgets import QAbstractButton

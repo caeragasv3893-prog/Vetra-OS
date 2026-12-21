@@ -86,42 +86,154 @@ def warn(msg):
     QMessageBox.warning(win,titles[name],str(msg))
 
 def notes():
-    bar=row()
-    edit=QPlainTextEdit()
-    edit.setPlaceholderText("Escreve aqui…")
-    edit.setStyleSheet("font:12pt 'Noto Sans';padding:17px;")
-    edit.setTabStopDistance(36)
-    column.addWidget(edit,1)
-    status=label("")
-    column.addWidget(status)
+    from PyQt6.QtGui import QTextCursor, QTextDocument
+
     dest=Path(args[0]) if args else HOME/"Documentos"
     path=None
-    def changed():
-        title=path.name if path else "Sem título"
-        win.caption.title.setText(title+("  •" if edit.document().isModified() else ""))
-        status.setText(f"{len(edit.toPlainText().split())} palavras   ·   {edit.document().characterCount()-1} caracteres")
+    signature=None
+    bom=False
+    newline="\n"
+
+    def file_id(target):
+        try:
+            st=target.stat()
+        except FileNotFoundError:
+            return None
+        return st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns
+
+    bar=row()
+    edit=QPlainTextEdit()
+    edit.setObjectName("notePaper")
+    edit.setAccessibleName("Texto da nota")
+    edit.setPlaceholderText("Escreve aqui…")
+    edit.setTabStopDistance(36)
+    findbar=QWidget()
+    findbar.setObjectName("noteFind")
+    fh=QHBoxLayout(findbar)
+    fh.setContentsMargins(2,0,2,0)
+    fh.setSpacing(4)
+    find=QLineEdit()
+    find.setPlaceholderText("Procurar nesta nota")
+    find.setAccessibleName("Procurar nesta nota")
+    find.addAction(icon("search"),QLineEdit.ActionPosition.LeadingPosition)
+    fh.addWidget(find,1)
+    feedback=label("","hint")
+    fh.addWidget(feedback)
+    column.addWidget(findbar)
+    findbar.hide()
+    column.addWidget(edit,1)
+    foot=row()
+    cursor_status=label("","hint")
+    status=label("","hint")
+    foot.addWidget(cursor_status)
+    foot.addStretch()
+    foot.addWidget(status)
+
+    def title():
+        filename=path.name if path else "Sem título"
+        win.caption.title.setText(filename+("  •" if edit.document().isModified() else ""))
+        win.setWindowTitle("Notas · "+filename)
+
+    def count_words():
+        words=len(edit.toPlainText().split())
+        status.setText(f"{words} palavra" if words==1 else f"{words} palavras")
+
+    counter=QTimer(win)
+    counter.setSingleShot(True)
+    counter.setInterval(180)
+    counter.timeout.connect(count_words)
+
+    def position():
+        c=edit.textCursor()
+        cursor_status.setText(f"Linha {c.blockNumber()+1}  ·  Coluna {c.positionInBlock()+1}")
+
+    def begin_find():
+        selection=edit.textCursor().selectedText()
+        findbar.show()
+        if selection and len(selection)<=160 and "\u2029" not in selection: find.setText(selection)
+        find.setFocus()
+        find.selectAll()
+
+    def end_find():
+        findbar.hide()
+        feedback.clear()
+        edit.setFocus()
+
+    def seek(back=False,reset=False):
+        if not findbar.isVisible():
+            begin_find()
+            return
+        text=find.text()
+        if not text:
+            feedback.clear()
+            return
+        cursor=edit.textCursor()
+        cursor.setPosition(cursor.selectionStart() if back or reset else cursor.selectionEnd())
+        flags=QTextDocument.FindFlag.FindBackward if back else QTextDocument.FindFlag(0)
+        match=edit.document().find(text,cursor,flags)
+        wrapped=False
+        if match.isNull():
+            cursor.movePosition(QTextCursor.MoveOperation.End if back else QTextCursor.MoveOperation.Start)
+            match=edit.document().find(text,cursor,flags)
+            wrapped=not match.isNull()
+        if match.isNull():
+            feedback.setText("Sem resultados")
+            return
+        edit.setTextCursor(match)
+        edit.ensureCursorVisible()
+        feedback.setText(("Voltou ao fim" if back else "Voltou ao início") if wrapped else "")
+
+    def small(text,role,action):
+        item=button("",action,role)
+        item.setAccessibleName(text)
+        item.setToolTip(text)
+        item.setObjectName("noteTool")
+        item.setFixedSize(34,34)
+        return item
+
+    fh.addWidget(small("Anterior · Shift+F3","back",lambda:seek(True)))
+    fh.addWidget(small("Seguinte · F3","next",seek))
+    fh.addWidget(small("Fechar pesquisa · Esc","close",end_find))
+    find.returnPressed.connect(seek)
+    find.textEdited.connect(lambda _:seek(reset=True))
+    escape=QShortcut(QKeySequence("Esc"),findbar,activated=end_find)
+    escape.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+    shortcut("Ctrl+F",begin_find)
+    shortcut("F3",seek)
+    shortcut("Shift+F3",lambda:seek(True))
+
     def save(ask=False):
-        nonlocal path
+        nonlocal path,signature
         chosen=path
         if ask or not chosen:
             file,_=QFileDialog.getSaveFileName(win,"Guardar nota",str(path or dest/"Nota.txt"),"Texto (*.txt);;Todos (*)")
             if not file: return False
             chosen=Path(file)
-        if chosen.exists():
-            try: data.preserve(chosen)
-            except OSError as err:
-                warn(err)
+        try:
+            if chosen==path and file_id(chosen)!=signature:
+                q=QMessageBox(QMessageBox.Icon.Warning,"Notas","O ficheiro mudou fora do Vetra. Substituir pelo texto desta janela?",parent=win)
+                yes=q.addButton("Substituir",QMessageBox.ButtonRole.DestructiveRole)
+                no=q.addButton("Cancelar",QMessageBox.ButtonRole.RejectRole)
+                q.setDefaultButton(no)
+                q.exec()
+                if q.clickedButton()!=yes: return False
+            if chosen.exists(): data.preserve(chosen)
+            payload=(b"\xef\xbb\xbf" if bom else b"")+edit.toPlainText().replace("\n",newline).encode("utf-8")
+            out=QSaveFile(str(chosen))
+            if not out.open(QIODevice.OpenModeFlag.WriteOnly) or out.write(payload)!=len(payload) or not out.commit():
+                warn(out.errorString())
                 return False
-        out=QSaveFile(str(chosen))
-        data=edit.toPlainText().encode()
-        if not out.open(QIODevice.OpenModeFlag.WriteOnly) or out.write(data)!=len(data) or not out.commit():
-            warn(out.errorString())
+            path=chosen
+            signature=file_id(chosen)
+        except (ValueError,OSError) as exc:
+            warn(exc)
             return False
-        path=chosen
-        data.remember(path,"notes")
         edit.document().setModified(False)
-        changed()
+        title()
+        try: data.remember(path,"notes")
+        except OSError: pass  # The document itself has already been saved.
         return True
+
     def allow():
         if not edit.document().isModified(): return True
         q=QMessageBox(QMessageBox.Icon.Question,"Notas","Guardar as alterações?",parent=win)
@@ -130,35 +242,51 @@ def notes():
         q.addButton("Cancelar",QMessageBox.ButtonRole.RejectRole)
         q.exec()
         return q.clickedButton()==discard or (q.clickedButton()==yes and save())
+
     def load(file=None):
-        nonlocal path
+        nonlocal path,signature,bom,newline
         if not allow(): return
         if not file: file=QFileDialog.getOpenFileName(win,"Abrir texto",str(HOME))[0]
         if not file: return
         try:
             target=Path(file)
-            if target.stat().st_size>8*1024*1024: raise ValueError("O ficheiro excede 8 MB.")
-            data=target.read_text(encoding="utf-8-sig")
-            if "\x00" in data: raise ValueError("Este ficheiro não é de texto.")
+            if not target.is_file(): raise ValueError("Não é um ficheiro normal.")
+            with target.open("rb") as stream:
+                st=os.fstat(stream.fileno())
+                raw=stream.read(8*1024*1024+1)
+            if len(raw)>8*1024*1024: raise ValueError("O ficheiro excede 8 MB.")
+            text=raw.decode("utf-8-sig")
+            if "\x00" in text: raise ValueError("Este ficheiro não é de texto.")
             path=target
-            data.remember(path,"notes")
-            edit.setPlainText(data)
-            changed()
+            signature=(st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns)
+            bom=raw.startswith(b"\xef\xbb\xbf")
+            newline="\r\n" if "\r\n" in text and "\n" not in text.replace("\r\n","") else "\n"
+            edit.setPlainText(text)
+            edit.document().setModified(False)
+            title()
+            try: data.remember(path,"notes")
+            except OSError: pass
         except (ValueError,OSError) as exc: warn(exc)
+
     win.on_close=allow
     bar.addWidget(button("Abrir",load,"folder"))
+    bar.addWidget(small("Procurar · Ctrl+F","search",begin_find))
     bar.addStretch()
     bar.addWidget(button("Guardar como",lambda:save(True)))
     bar.addWidget(button("Guardar",save,primary=True))
     shortcut("Ctrl+S",save)
     shortcut("Ctrl+Shift+S",lambda:save(True))
     shortcut("Ctrl+O",load)
-    edit.textChanged.connect(changed)
+    edit.textChanged.connect(counter.start)
+    edit.document().modificationChanged.connect(lambda _:title())
+    edit.cursorPositionChanged.connect(position)
     if not dest.is_dir():
         source=dest
         dest=source.parent
         load(source)
-    changed()
+    count_words()
+    position()
+    title()
     edit.setFocus()
 
 def calc():

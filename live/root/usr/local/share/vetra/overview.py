@@ -2,7 +2,7 @@
 from pathlib import Path
 from functools import lru_cache
 import unicodedata
-from PyQt6.QtCore import Qt,QRectF,QSize,QPoint
+from PyQt6.QtCore import Qt,QRect,QRectF,QSize,QPoint
 from PyQt6.QtGui import QPainter,QPainterPath,QFont,QColor,QPen,QLinearGradient,QImageReader,QPixmap
 from PyQt6.QtWidgets import QPushButton,QApplication
 from art import icon
@@ -95,7 +95,7 @@ class Scene(QPushButton):
         p.drawText(pad+5,self.height()-pad-6,TITLES[self.index] if not self.target else "Abrir aqui")
         size=19 if small else 25
         for n,key in enumerate(reversed(self.names[:3])):
-            p.drawPixmap(self.width()-pad-6-size-n*(size+3),self.height()-pad-size-2,icon(key,True).pixmap(size,size))
+            icon(key,True).paint(p,QRect(self.width()-pad-6-size-n*(size+3),self.height()-pad-size-2,size,size))
         p.setClipping(False)
         outline=QColor(self.palette().windowText())
         outline.setAlpha(255 if self.target else 195 if self.active else int(25+90*self.over))
@@ -151,7 +151,7 @@ class LaunchItem(QPushButton):
         if self.dragging: p.setOpacity(.4)
         sz=min(58,self.height()-37)
         if self.isDown(): sz-=4
-        p.drawPixmap((self.width()-sz)//2,(self.height()-sz-24)//2,self.icon().pixmap(sz,sz))
+        self.icon().paint(p,QRect((self.width()-sz)//2,(self.height()-sz-24)//2,sz,sz))
         p.setPen(self.palette().windowText().color())
         text=self.fontMetrics().elidedText(self.text(),Qt.TextElideMode.ElideMiddle,self.width()-7)
         p.drawText(self.rect().adjusted(0,self.height()-29,0,-5),Qt.AlignmentFlag.AlignCenter,text)

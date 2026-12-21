@@ -48,6 +48,7 @@ def tool(icon,text,tip,handler):
     b=QPushButton(glyph(icon),text)
     b.setIconSize(QSize(18,18))
     b.setToolTip(tip)
+    b.setAccessibleName(text.strip() or tip)
     b.clicked.connect(lambda:handler())
     return b
 
@@ -56,8 +57,12 @@ class Icons(QFileIconProvider):
         if info==QFileIconProvider.IconType.Folder or (hasattr(info,"isDir") and info.isDir()):
             return folder
         ext=info.suffix().lower() if hasattr(info,"suffix") else ""
-        kind="pdf" if ext=="pdf" else "photos" if ext in ("jpg","png","jpeg") else "media" if ext in ("mp4","mp3","wav") else "notes"
-        return document({"docx":"writer","xlsx":"tables","pptx":"slides","zip":"archive"}.get(ext,kind))
+        types={"txt":"notes","md":"notes","log":"notes","pdf":"pdf",
+               "docx":"writer","odt":"writer","rtf":"writer","csv":"tables","tsv":"tables","xlsx":"tables","ods":"tables",
+               "pptx":"slides","odp":"slides","zip":"archive","gz":"archive","xz":"archive","tar":"archive",
+               "png":"photos","jpg":"photos","jpeg":"photos","webp":"photos","gif":"photos","bmp":"photos","svg":"photos",
+               "mp3":"media","wav":"media","ogg":"media","flac":"media","mp4":"media","webm":"media","mkv":"media"}
+        return document(types.get(ext,"notes"))
 
 class FolderSearch(QSortFilterProxyModel):
     def data(self,index,role=Qt.ItemDataRole.DisplayRole):
@@ -85,11 +90,110 @@ class GridLabels(QStyledItemDelegate):
         size.setWidth(self.parent().gridSize().width()-4)
         return size
 
+class FileInspector(QFrame):
+    """Metadata for the selection. Never open or decode a file on selection."""
+    def __init__(self,owner):
+        from PyQt6.QtCore import QMimeDatabase
+        super().__init__()
+        self.owner=owner
+        self.mime=QMimeDatabase()
+        self.setObjectName("fileInspector")
+        self.setFixedWidth(208)
+        body=QVBoxLayout(self)
+        body.setContentsMargins(14,10,14,12)
+        body.setSpacing(3)
+        banner=QHBoxLayout()
+        label=QLabel("Informação")
+        label.setObjectName("section")
+        banner.addWidget(label,1)
+        close=tool("close","","Fechar informação",owner.toggleInspector)
+        close.setObjectName("fileSmall")
+        close.setFixedSize(30,30)
+        banner.addWidget(close)
+        body.addLayout(banner)
+        self.mark=QLabel()
+        self.mark.setObjectName("fileMark")
+        body.addWidget(self.mark)
+        self.name=QLabel()
+        self.name.setTextFormat(Qt.TextFormat.PlainText)
+        self.name.setObjectName("fileName")
+        self.name.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
+        body.addWidget(self.name)
+        self.rows={}
+        for text in ("Tipo","Tamanho","Modificado"):
+            legend=QLabel(text)
+            legend.setObjectName("fileLegend")
+            value=QLabel()
+            value.setTextFormat(Qt.TextFormat.PlainText)
+            value.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
+            value.setObjectName("fileValue")
+            body.addWidget(legend)
+            body.addWidget(value)
+            self.rows[text]=legend,value
+        body.addStretch()
+        self.copy=tool("copy","  Copiar caminho","Copiar caminho completo",self.copyPath)
+        body.addWidget(self.copy)
+        self.target=None
+
+    def copyPath(self):
+        if self.target is not None: app.clipboard().setText(str(self.target))
+
+    def showPaths(self,paths,folder):
+        from datetime import datetime
+        from PyQt6.QtCore import QFileInfo,QLocale,QMimeDatabase
+        from stat import S_ISLNK,S_ISDIR,S_ISREG
+        self.target=(paths[0] if paths else folder) if len(paths)<2 else None
+        values={}
+        if self.target is None:
+            title=f"{len(paths)} itens"
+            image=glyph("copy")
+            values["Tipo"]="Seleção múltipla"
+        else:
+            p=self.target
+            title=self.owner.title() if p==self.owner.path else p.name or str(p)
+            try:
+                st=p.lstat()
+                if S_ISLNK(st.st_mode):
+                    image=glyph("next"); kind="Ligação simbólica"
+                elif S_ISDIR(st.st_mode):
+                    image=place_icon(None) if p==HOME else glyph("files"); kind="Pasta"
+                elif S_ISREG(st.st_mode):
+                    image=self.owner.icons.icon(QFileInfo(str(p)))
+                    mime=self.mime.mimeTypeForFile(str(p),QMimeDatabase.MatchMode.MatchExtension).name()
+                    common={"text/csv":"Tabela CSV","text/plain":"Documento de texto","text/markdown":"Documento Markdown",
+                            "application/pdf":"Documento PDF","application/zip":"Arquivo ZIP",
+                            "application/json":"Documento JSON"}
+                    group=mime.split("/",1)[0]
+                    typename={"image":"Imagem","audio":"Áudio","video":"Vídeo","text":"Texto"}.get(group,"Ficheiro")
+                    kind=common.get(mime,typename+(" "+p.suffix[1:].upper() if p.suffix else ""))
+                    values["Tamanho"]=QLocale("pt_PT").formattedDataSize(st.st_size)
+                else:
+                    image=glyph("devices"); kind="Item do sistema"
+                values["Tipo"]=kind
+                values["Modificado"]=datetime.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y · %H:%M")
+            except (OSError,ValueError,OverflowError):
+                image=glyph("folder"); values["Tipo"]="Indisponível"
+        self.copy.setEnabled(self.target is not None)
+        self.copy.setToolTip(str(self.target) if self.target is not None else "Seleciona um item")
+        self.mark.setPixmap(image.pixmap(QSize(42,42),self.devicePixelRatioF()))
+        available=max(80,self.width()-32)
+        self.name.setText(self.name.fontMetrics().elidedText(title,Qt.TextElideMode.ElideMiddle,available))
+        self.name.setToolTip(title)
+        for key,(legend,value) in self.rows.items():
+            text=values.get(key,"")
+            legend.setVisible(bool(text))
+            value.setVisible(bool(text))
+            value.setText(value.fontMetrics().elidedText(text,Qt.TextElideMode.ElideRight,available))
+            value.setToolTip(text)
+
 class Page(QWidget):
     def __init__(self,path):
         super().__init__()
         self.path=None
         self.history=[]
+        self.inspectorOpen=False
+        self.railCompact=None
+        self.headingCompact=None
         self.cursor=-1
         self.fs=QFileSystemModel(self)
         self.icons=Icons()
@@ -114,6 +218,7 @@ class Page(QWidget):
             side.addWidget(caption)
         section("Biblioteca")
         self.places={}
+        self.placeLabels=[]
         for title,ico,p in [("Início","user-home",HOME),("Ambiente","display",data.DESK),("Documentos","folder-documents",HOME/"Documentos"),
                            ("Transferências","folder-downloads",HOME/"Transferências"),
                            ("Imagens","folder-pictures",HOME/"Imagens"),("Música","folder-music",HOME/"Música"),
@@ -130,9 +235,12 @@ class Page(QWidget):
             b.setIconSize(QSize(18,18))
             side.addWidget(b)
             self.places[p]=b
+            self.placeLabels.append((b,title))
         trash=tool("trash","  Reciclagem","Reciclagem",lambda:subprocess.Popen(["vetra","trash"]))
         trash.setObjectName("place")
         side.addWidget(trash)
+        self.placeLabels.append((trash,"Reciclagem"))
+        self.sideSections=[side.itemAt(i).widget() for i in range(side.count()) if isinstance(side.itemAt(i).widget(),QLabel)]
         side.addStretch()
         if not compact:
             from PyQt6.QtWidgets import QProgressBar
@@ -154,6 +262,7 @@ class Page(QWidget):
         body.setContentsMargins(16,12,16,8)
         body.setSpacing(8)
         heading=QHBoxLayout()
+        self.heading=heading
         self.pageTitle=QLabel()
         self.pageTitle.setObjectName("pageTitle")
         self.pageTitle.setTextFormat(Qt.TextFormat.PlainText)
@@ -165,7 +274,8 @@ class Page(QWidget):
         self.search.setClearButtonEnabled(True)
         self.search.setPlaceholderText("Pesquisar")
         self.search.textChanged.connect(self.search_files)
-        self.search.setFixedWidth(148 if compact else 182)
+        self.searchNativeWidth=148 if compact else 182
+        self.search.setFixedWidth(self.searchNativeWidth)
         heading.addWidget(self.search)
         self.mode=QButtonGroup(self)
         for n,(ico,text) in enumerate([("view-list-icons","Ícones"),("view-list-details","Detalhes")]):
@@ -177,7 +287,13 @@ class Page(QWidget):
             self.mode.addButton(b,n)
             b.setChecked(n==0)
             heading.addWidget(b)
+        self.infoToggle=tool("panel-right","","Informação do item · Ctrl+I",self.toggleInspector)
+        self.infoToggle.setObjectName("view")
+        self.infoToggle.setCheckable(True)
+        self.infoToggle.setFixedSize(34,36)
+        heading.addWidget(self.infoToggle)
         add=tool("add","","Criar",self.createMenu)
+        self.createAnchor=add
         add.setObjectName("newObject")
         add.setFixedSize(38,36)
         heading.addWidget(add)
@@ -213,7 +329,13 @@ class Page(QWidget):
             self.stack.addWidget(view)
         details.setColumnWidth(0,300)
         details.sortByColumn(0,Qt.SortOrder.AscendingOrder)
-        body.addWidget(self.stack,1)
+        contentRow=QHBoxLayout()
+        contentRow.setSpacing(12)
+        contentRow.addWidget(self.stack,1)
+        self.inspector=FileInspector(self)
+        self.inspector.hide()
+        contentRow.addWidget(self.inspector)
+        body.addLayout(contentRow,1)
         layout.addLayout(main,1)
         self.status=QLabel()
         self.status.setObjectName("hint")
@@ -251,7 +373,7 @@ class Page(QWidget):
         self.space.setToolTip(str(HOME))
 
     def createMenu(self):
-        b=self.sender()
+        b=self.createAnchor
         menu=QMenu(self)
         menu.addAction(glyph("folder"),"Nova pasta",self.mkdir)
         menu.addAction(glyph("notes"),"Nova nota",lambda:subprocess.Popen(["vetra","notes",str(self.path)]))
@@ -268,7 +390,56 @@ class Page(QWidget):
     def resizeEvent(self,e):
         super().resizeEvent(e)
         if hasattr(self,"pageTitle"): QTimer.singleShot(0,self.updateTitle)
-        if hasattr(self,"empty"): self.empty.setGeometry(self.stack.rect())
+        if hasattr(self,"empty"):
+            self.empty.setGeometry(self.stack.rect())
+            self.adaptLayout()
+
+    def showEvent(self,event):
+        super().showEvent(event)
+        # Initial resize can arrive before visibility, including after switching tabs.
+        QTimer.singleShot(0,self.adaptLayout)
+
+    def adaptLayout(self):
+        narrow=self.width()<825
+        small=self.width()<700
+        if self.headingCompact!=small:
+            self.headingCompact=small
+            self.search.setFixedWidth(128 if small else self.searchNativeWidth)
+            self.views[0].setIconSize(QSize(58,58) if small else QSize(78,78))
+            self.views[0].setGridSize(QSize(142,110) if small else QSize(176,137))
+            self.heading.setSpacing(3 if small else 6)
+        # This toolbar shares space with real window controls. Keep the path
+        # useful at small sizes, instead of reserving desktop-width spacers.
+        if self.isVisible() and hasattr(self.window(),"caption"):
+            self.window().caption.title.setVisible(self.width()>=690)
+        if self.railCompact!=narrow:
+            self.railCompact=narrow
+            for b,title in self.placeLabels:
+                b.setText("" if narrow else "  "+title)
+                b.setFixedWidth(45 if narrow else 186)
+                b.setAccessibleName(title)
+            for label in self.sideSections: label.setVisible(not narrow)
+            if hasattr(self,"capacity"):
+                self.capacity.setVisible(not narrow)
+                self.space.setVisible(not narrow)
+        if self.inspectorOpen:
+            # Compact mode swaps only the list area; history/selection stay intact.
+            self.stack.setVisible(self.width()>=825)
+            self.inspector.setMinimumWidth(0 if narrow else 208)
+            self.inspector.setMaximumWidth(16777215 if narrow else 208)
+            self.inspector.setSizePolicy(QSizePolicy.Policy.Expanding if narrow else QSizePolicy.Policy.Fixed,
+                                         QSizePolicy.Policy.Preferred)
+        else:
+            self.stack.show()
+        self.inspector.setVisible(self.inspectorOpen)
+
+    def toggleInspector(self):
+        self.inspectorOpen=not self.inspectorOpen
+        self.infoToggle.setChecked(self.inspectorOpen)
+        self.adaptLayout()
+        self.count()
+        if not self.inspectorOpen: self.stack.currentWidget().setFocus()
+
 
     def selected(self):
         rows=self.stack.currentWidget().selectionModel().selectedIndexes()
@@ -277,6 +448,7 @@ class Page(QWidget):
     def context(self,view,at):
         idx=view.indexAt(at)
         if idx.isValid() and not view.selectionModel().isSelected(idx): view.setCurrentIndex(idx)
+        elif not idx.isValid(): view.clearSelection()
         paths=self.selected()
         menu=QMenu(self)
         if paths:
@@ -335,7 +507,9 @@ class Page(QWidget):
 
     def count(self):
         n=self.filter.rowCount(self.views[0].rootIndex())
-        selected=len(self.selected())
+        paths=self.selected()
+        selected=len(paths)
+        if self.inspectorOpen: self.inspector.showPaths(paths,self.path)
         self.actions.setVisible(bool(selected))
         value=(f"{selected} selecionados" if selected!=1 else "1 selecionado") if selected else (f"{n} itens" if n!=1 else "1 item")
         self.status.setText(value)
@@ -411,6 +585,8 @@ win.content(host)
 def update_path(*_):
     page=tabs.currentWidget()
     if page is None or page.path is None: return
+    # Advertise the active tab to native task switchers; keep the caption quiet.
+    win.setWindowTitle("Ficheiros · "+page.title())
     prev.setEnabled(page.cursor>0)
     forward.setEnabled(page.cursor+1<len(page.history))
     up.setEnabled(page.path!=Path("/"))
@@ -449,8 +625,8 @@ def focus_path():
     address.selectAll()
 for i,b in enumerate((prev,forward,up,address)):
     header.insertWidget(3+i,b,1 if b==address else 0)
-header.insertSpacing(3,60)
-header.insertSpacing(8,22)
+# The caption already includes layout stretches and a dedicated control rail.
+# Fixed spacers cost almost a full path component at 640-wide guest modes.
 def new_tab(path=HOME):
     p=Page(path)
     index=tabs.addWidget(p)
@@ -481,6 +657,7 @@ new_tab(initial if initial.is_dir() else HOME)
 for key,fn in [("Ctrl+T",new_tab),("Ctrl+W",lambda:close_tab(tabs.currentIndex())),
                ("Ctrl+Tab",lambda:strip.setCurrentIndex((strip.currentIndex()+1)%strip.count())),
                ("Ctrl+L",focus_path),
+               ("Ctrl+I",lambda:tabs.currentWidget().toggleInspector()),
                ("Ctrl+F",lambda:tabs.currentWidget().search.setFocus()),
                ("Alt+Left",lambda:tabs.currentWidget().step(-1)),
                ("Alt+Right",lambda:tabs.currentWidget().step(1))]:

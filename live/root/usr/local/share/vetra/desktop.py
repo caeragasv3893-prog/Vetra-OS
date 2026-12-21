@@ -67,8 +67,9 @@ class Desktop(QWidget):
             pic=QPixmap(path)
             if pic.isNull(): pic=QPixmap(str(self.wall))
             self.image=pic.scaled(self.size(),Qt.AspectRatioMode.KeepAspectRatioByExpanding,Qt.TransformationMode.SmoothTransformation)
-            self.soft=self.image.scaled(max(2,self.image.width()//36),max(2,self.image.height()//36),
-                                        Qt.AspectRatioMode.IgnoreAspectRatio,Qt.TransformationMode.SmoothTransformation)
+            # The pixmap has already been sized in desktop logical coordinates.
+            # Do not let an @2x wallpaper filename halve it a second time.
+            self.image.setDevicePixelRatio(1.)
             if self.previous is not None:
                 def blend(t):
                     self.mix=t
@@ -166,7 +167,7 @@ class Desktop(QWidget):
                 p.drawRoundedRect(r,11,11)
             px=self.unit
             x,y=r.center().x()-px//2,r.top()+7
-            p.drawPixmap(x,y,icon(art,True).pixmap(px,px))
+            icon(art,True).paint(p,QRect(x,y,px,px))
             if key=="trash":
                 count=len(recycled())
                 if count:
@@ -251,7 +252,7 @@ class Desktop(QWidget):
             t=card("monitor",108)
             for i,(name,metric,key) in enumerate([("Processador",self.graph[-1],"devices"),("Memória",self.cpu[2],"monitor")]):
                 top=t+14+i*46
-                p.drawPixmap(x+16,top+2,icon(key).pixmap(18,18))
+                icon(key).paint(p,QRect(x+16,top+2,18,18))
                 text(name,44,top+16,10,sub)
                 value=f"{metric:.0%}"
                 text(value,216-p.fontMetrics().horizontalAdvance(value),top+16,10)

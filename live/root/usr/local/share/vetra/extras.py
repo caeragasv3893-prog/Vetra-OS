@@ -136,6 +136,8 @@ def personal():
     bar.addStretch()
     toggle(panel,"Texto maior","large",False)
     toggle(panel,"Reduzir movimento","still",False)
+    toggle(panel,"Reduzir transparência","solid_surfaces",False)
+    toggle(panel,"Vidro ao vivo (experimental)","live_glass",False)
     toggle(panel,"Tom quente no fundo","night",False)
     panel.addStretch()
     panel=section("Fundos","photos")

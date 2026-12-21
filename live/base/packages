@@ -9,3 +9,4 @@ wmctrl xdotool procps less nano bash-completion xz-utils unzip
 python3-openpyxl python3-docx python3-xlsxwriter python3-lxml python3-typing-extensions
 ffmpeg openssh-client freerdp3-x11 restic usbutils pciutils bluez cups-client ufw
 python3-dbus
+picom

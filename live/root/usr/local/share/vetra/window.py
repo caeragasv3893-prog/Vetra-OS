@@ -1,9 +1,9 @@
 """Client-side Vetra window border, controls and resizing."""
 import subprocess
-from motion import glide
-from PyQt6.QtCore import Qt, QPoint, QRect, QSize
-from PyQt6.QtGui import QRegion, QPainterPath
-from PyQt6.QtWidgets import QApplication,QMainWindow,QWidget,QHBoxLayout,QVBoxLayout,QLabel,QPushButton,QFrame
+from motion import tween
+from PyQt6.QtCore import Qt, QPointF, QRect, QRectF, QSize, QEvent
+from PyQt6.QtGui import QColor, QPalette, QPainter, QPen, QRegion, QPainterPath
+from PyQt6.QtWidgets import QApplication,QMainWindow,QWidget,QHBoxLayout,QVBoxLayout,QLabel,QPushButton,QFrame,QAbstractButton,QSizePolicy
 from art import icon
 
 STYLE="""
@@ -34,43 +34,211 @@ def rounded(w,r=19):
     path.addRoundedRect(0.,0.,float(w.width()),float(w.height()),r,r)
     w.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
+def _mix(a,b,t):
+    """Mix two actual palette colours; retain the selected high-contrast theme."""
+    return QColor.fromRgbF(a.redF()+(b.redF()-a.redF())*t,
+                           a.greenF()+(b.greenF()-a.greenF())*t,
+                           a.blueF()+(b.blueF()-a.blueF())*t)
+
+def _ink(widget):
+    palette=widget.palette()
+    return (palette.color(QPalette.ColorRole.Window),
+            palette.color(QPalette.ColorRole.WindowText))
+
+class CaptionTitle(QLabel):
+    # A document name can be thousands of characters; never push the controls away.
+    def __init__(self,text):
+        super().__init__(text)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Fixed)
+        self.setMinimumWidth(0)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def minimumSizeHint(self):
+        return QSize(0,super().minimumSizeHint().height())
+
+    def sizeHint(self):
+        hint=super().sizeHint()
+        hint.setWidth(min(270,hint.width()))
+        return hint
+
+    def paintEvent(self,e):
+        p=QPainter(self)
+        p.setFont(self.font())
+        bg,fg=_ink(self)
+        p.setPen(_mix(bg,fg,.74+.26*self.parentWidget().activity))
+        fm=self.fontMetrics()
+        text=fm.elidedText(self.text(),Qt.TextElideMode.ElideRight,self.width())
+        p.drawText(self.rect(),Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,text)
+
+class AppMark(QWidget):
+    """Paint the badge at the actual device ratio (never enlarge a 20px QLabel)."""
+    def __init__(self,owner):
+        super().__init__()
+        self.owner=owner
+        self.setFixedSize(22,22)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def paintEvent(self,e):
+        painter=QPainter(self)
+        painter.setOpacity(.74+.26*self.parentWidget().activity)
+        self.owner.windowIcon().paint(painter,self.rect())
+
+class CaptionAction(QAbstractButton):
+    """Three small, live vectors; buttons keep normal Qt click/accessibility events."""
+    def __init__(self,role,tip,handler,rail):
+        super().__init__(rail)
+        self.role=role
+        self.rail=rail
+        self.heat=0.
+        self.setObjectName("window-"+role)
+        self.setAccessibleName(tip)
+        self.setToolTip(tip)
+        self.setFixedSize(30,28)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.clicked.connect(handler)
+
+    def heatTo(self,end):
+        start=self.heat
+        def step(t):
+            self.heat=start+(end-start)*t
+            self.update()
+        tween(self,"_hover",100,step)
+
+    def enterEvent(self,e):
+        self.heatTo(1.)
+        super().enterEvent(e)
+
+    def leaveEvent(self,e):
+        self.heatTo(0.)
+        super().leaveEvent(e)
+
+    def paintEvent(self,e):
+        p=QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        bg,fg=_ink(self)
+        heat=max(self.heat,1. if self.isDown() else 0.)
+        active=self.rail.caption.activity
+        if self.role=="close":
+            # Use a quiet danger fill only on interaction; not a permanent red dot.
+            danger=QColor("#963b4b") if bg.lightness()<128 else QColor("#9b3949")
+            fill=_mix(_mix(bg,fg,.055),danger,heat)
+            ink=_mix(_mix(bg,fg,.55+.42*active),QColor("white"),heat)
+        else:
+            fill=_mix(bg,fg,.055+heat*(.16 if self.isDown() else .10))
+            ink=_mix(bg,fg,min(1.,.55+.42*active+.20*heat))
+        if heat>.001:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(fill)
+            p.drawRoundedRect(QRectF(1,1,self.width()-2,self.height()-2),6.5,6.5)
+        p.translate(self.width()/2,self.height()/2+(1. if self.isDown() else 0.))
+        pen=QPen(ink,1.55)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        if self.role=="min":
+            p.drawLine(QPointF(-4.3,1.5),QPointF(4.3,1.5))
+        elif self.role=="max":
+            if self.window().isMaximized():
+                path=QPainterPath()
+                path.moveTo(-2.2,-4.5)
+                path.lineTo(3,-4.5)
+                path.quadTo(4.5,-4.5,4.5,-3)
+                path.lineTo(4.5,2.2)
+                p.drawPath(path)
+                p.drawRoundedRect(QRectF(-4.4,-1.7,6.8,6.3),1.25,1.25)
+            else:
+                p.drawRoundedRect(QRectF(-4.4,-4.1,8.8,8.2),1.65,1.65)
+        else:
+            p.drawLine(QPointF(-3.7,-3.7),QPointF(3.7,3.7))
+            p.drawLine(QPointF(-3.7,3.7),QPointF(3.7,-3.7))
+
+class CaptionRail(QWidget):
+    def __init__(self,caption):
+        super().__init__(caption)
+        self.caption=caption
+        row=QHBoxLayout(self)
+        row.setContentsMargins(2,2,2,2)
+        row.setSpacing(0)
+        for role,tip,fn in [("min","Minimizar",caption.owner.showMinimized),
+                            ("max","Maximizar",caption.toggle),
+                            ("close","Fechar",caption.owner.close)]:
+            if role=="close": row.addSpacing(5)
+            b=CaptionAction(role,tip,fn,self)
+            if role=="max": self.maxButton=b
+            row.addWidget(b)
+        self.setFixedSize(self.layout().sizeHint())
+
+    def sync(self):
+        word="Restaurar" if self.caption.owner.isMaximized() else "Maximizar"
+        self.maxButton.setAccessibleName(word)
+        self.maxButton.setToolTip(word)
+        self.maxButton.update()
+
+    def paintEvent(self,e):
+        p=QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        bg,fg=_ink(self)
+        activity=self.caption.activity
+        # A continuous milled rail rather than three independent coloured pills.
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(_mix(bg,fg,.035+activity*.035))
+        p.drawRoundedRect(QRectF(self.rect()),9,9)
+        p.setPen(QPen(_mix(bg,fg,.14+.035*activity),1))
+        x=self.width()-35.5
+        p.drawLine(QPointF(x,10.5),QPointF(x,self.height()-10.5))
+
 class Caption(QWidget):
     def __init__(self,owner,title,name):
         super().__init__()
         self.owner=owner
         self.drag=None
+        self.origin=None
+        self.moved=False
+        self.activity=0.
         self.setObjectName("caption")
         self.setFixedHeight(46)
         row=QHBoxLayout(self)
-        row.setContentsMargins(10,0,2,0)
+        # Keep the first three slots stable: Files inserts its navigation here.
+        row.setContentsMargins(9,0,4,0)
         row.setSpacing(2)
-        logo=QLabel()
-        logo.setPixmap(icon(name,True).pixmap(20,20))
-        row.addWidget(logo)
+        self.mark=AppMark(owner)
+        row.addWidget(self.mark)
         row.addSpacing(7)
-        self.title=QLabel(title)
+        self.title=CaptionTitle(title)
         row.addWidget(self.title)
         row.addStretch()
-        for glyph,tip,fn in [("min","Minimizar",owner.showMinimized),("max","Maximizar ou restaurar",self.toggle),("close","Fechar",owner.close)]:
-            b=QPushButton(icon(glyph),"")
-            b.setIconSize(QSize(16,16))
-            b.setObjectName(glyph)
-            b.setFixedSize(34,32)
-            b.setStyleSheet("padding:0;border-radius:15px;")
-            b.setToolTip(tip)
-            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            b.clicked.connect(fn)
-            row.addWidget(b)
+        self.rail=CaptionRail(self)
+        row.addWidget(self.rail)
+
+    def focusTransition(self):
+        begin=self.activity
+        end=float(self.owner.isActiveWindow())
+        if begin==end: return
+        def step(t):
+            self.activity=begin+(end-begin)*t
+            self.rail.update()
+            self.title.update()
+            self.mark.update()
+            for b in self.rail.findChildren(CaptionAction): b.update()
+        tween(self,"_activity",140,step)
 
     def toggle(self):
-        subprocess.Popen(["wmctrl","-ir",hex(int(self.owner.winId())),"-b","toggle,maximized_vert,maximized_horz"])
+        if self.owner.isMaximized(): self.owner.showNormal()
+        else: self.owner.showMaximized()
 
     def mousePressEvent(self,e):
         if e.button()==Qt.MouseButton.LeftButton:
-            self.drag=e.globalPosition().toPoint()-self.owner.pos()
+            self.origin=e.globalPosition().toPoint()
+            self.drag=self.origin-self.owner.pos()
+            self.moved=False
 
     def mouseMoveEvent(self,e):
         if self.drag is None: return
+        if not self.moved:
+            self.moved=(e.globalPosition().toPoint()-self.origin).manhattanLength()>=QApplication.startDragDistance()
+            if not self.moved: return
         pos=e.globalPosition().toPoint()-self.drag
         geom=QApplication.primaryScreen().geometry()
         self.owner.move(max(70-self.owner.width(),min(geom.width()-70,pos.x())),
@@ -82,7 +250,7 @@ class Caption(QWidget):
             self.toggle()
 
     def mouseReleaseEvent(self,e):
-        if self.drag is not None:
+        if self.drag is not None and self.moved:
             pos=e.globalPosition().toPoint()
             width=QApplication.primaryScreen().geometry().width()
             key="Left" if pos.x()<6 else "Right" if pos.x()>=width-6 else "Up" if pos.y()<5 else None
@@ -110,20 +278,44 @@ class Window(QMainWindow):
         screen=QApplication.primaryScreen().geometry()
         self.resize(min(width,screen.width()-48),min(height,screen.height()-154))
         self.setMinimumSize(min(380,width),min(260,height))
+        # Defer the preview service until the actual first-party window is shown.
+        from dock_preview import serve_window
+        serve_window(self)
 
-    def showEvent(self,event):
-        super().showEvent(event)
-        if not event.spontaneous():
-            target=self.container.pos()
-            glide(self.container,target+QPoint(0,12),target)
+    def changeEvent(self,e):
+        super().changeEvent(e)
+        if not hasattr(self,"caption"): return
+        if e.type()==QEvent.Type.ActivationChange:
+            self.caption.focusTransition()
+            self.update()
+        elif e.type()==QEvent.Type.WindowStateChange:
+            self.caption.rail.sync()
+            self.updateFrameMask()
+
+    def paintEvent(self,e):
+        super().paintEvent(e)
+        if self.isMaximized() or self.isFullScreen(): return
+        p=QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        bg,fg=_ink(self)
+        line=_mix(bg,fg,.22 if self.isActiveWindow() else .13)
+        width=1./max(1.,self.devicePixelRatioF())
+        p.setPen(QPen(line,width))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(width/2,width/2,-width/2,-width/2),17.,17.)
+
+    def updateFrameMask(self):
+        if self.isMaximized() or self.isFullScreen():
+            self.clearMask()
+        else:
+            rounded(self,17.)
 
     def content(self,widget):
         self.column.addWidget(widget,1)
 
     def resizeEvent(self,e):
         super().resizeEvent(e)
-        if self.width()>=QApplication.primaryScreen().geometry().width(): self.clearMask()
-        else: rounded(self)
+        self.updateFrameMask()
 
     def closeEvent(self,e):
         if self.on_close and not self.on_close():
@@ -132,6 +324,7 @@ class Window(QMainWindow):
             super().closeEvent(e)
 
     def edges(self,p):
+        if self.isMaximized() or self.isFullScreen(): return 0,0
         x=-1 if p.x()<6 else (1 if p.x()>=self.width()-6 else 0)
         y=-1 if p.y()<6 else (1 if p.y()>=self.height()-6 else 0)
         return x,y
