@@ -19,9 +19,9 @@ wmctrl -m | grep 'Name: Vetra'
 test ! -d "$HOME/Documents"
 test -d "$HOME/Documentos"
 # Drag the first shortcut into another cell and check that the desktop saved it.
-xdotool mousemove 51 103 mousedown 1
+xdotool mousemove 115 103 mousedown 1
 sleep .3
-xdotool mousemove 151 104
+xdotool mousemove 215 104
 sleep .4
 xdotool mouseup 1
 sleep .4
@@ -112,10 +112,12 @@ xdotool key super+Left
 sleep .35
 read -r sw sh < <(xdotool getdisplaygeometry)
 wid=$(xdotool getactivewindow)
-xdotool getwindowgeometry --shell "$wid" | grep -x "WIDTH=$((sw/2))"
+# Usable width: the screen minus the side dock.
+aw=$(wmctrl -d | awk 'NR==1{split($9,a,"x"); print a[1]}')
+xdotool getwindowgeometry --shell "$wid" | grep -x "WIDTH=$((aw/2))"
 xdotool key super+Up
 sleep .35
-xdotool getwindowgeometry --shell "$wid" | grep -x "WIDTH=$sw"
+xdotool getwindowgeometry --shell "$wid" | grep -x "WIDTH=$aw"
 xdotool key super+Down
 sleep .35
 xdotool windowminimize "$wid"
