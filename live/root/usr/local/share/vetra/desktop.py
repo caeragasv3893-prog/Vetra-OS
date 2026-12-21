@@ -10,6 +10,7 @@ from data import (STATE,DESK,HOME,prefs,modify,read_json,recycled,safely,clipboa
                   recycle,prompt,transfer,paste,pack,unpack)
 from theme import colors
 import lake
+from overview import wallpaper
 from motion import tween
 
 def launch(*args):
@@ -24,7 +25,7 @@ class Desktop(QWidget):
     def __init__(self,names):
         super().__init__(None,Qt.WindowType.FramelessWindowHint|Qt.WindowType.BypassWindowManagerHint)
         self.names=names
-        self.depth=0.
+        self.space=0
         self.surfaces=[]
         self.previous=None
         self.mix=1.
@@ -59,9 +60,7 @@ class Desktop(QWidget):
         previous=self.cfg if hasattr(self,"cfg") else {}
         self.cfg=prefs()
         self.cfg.setdefault("theme","Noite")
-        night=self.cfg["theme"] in ("Noite","Ameixa","Contraste")
-        default="Eclipse.jpg" if night else "Luz.jpg"
-        path=self.cfg.get("wall") or str(Path(__file__).with_name(default))
+        path=wallpaper(self.cfg,self.space)
         if path!=self.last:
             self.previous=self.image if self.last else None
             self.last=path
@@ -109,7 +108,7 @@ class Desktop(QWidget):
         self.cols=max(1,(self.width()-24)//self.dx)
         self.positions={}
         self.reserved=[]
-        self.center_clock=Path(self.last).name==default
+        self.center_clock=Path(self.last).name in ("Eclipse.jpg","Luz.jpg")
         if self.width()>=720:
             height=0
             if self.cfg.get("clock",True):
@@ -147,16 +146,6 @@ class Desktop(QWidget):
         self.positions[key]=(x,y)
         self.rects[key]=cell(x,y)
 
-    def focus_launcher(self,opened):
-        # Cache the low-resolution image above, then only interpolate during the transition.
-        start=self.depth
-        target=1. if opened and not self.cfg.get("still") else 0.
-        def step(t):
-            self.depth=start+(target-start)*t
-            for surface in self.surfaces: surface.update()
-            self.update()
-        tween(self,"_depth",260 if opened else 180,step)
-
     def paintEvent(self,event):
         p=QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -164,13 +153,6 @@ class Desktop(QWidget):
         if self.previous is not None:
             p.setOpacity(1.-self.mix)
             p.drawPixmap((self.width()-self.previous.width())//2,(self.height()-self.previous.height())//2,self.previous)
-            p.setOpacity(1.)
-        if self.depth>0:
-            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            p.setOpacity(self.depth)
-            p.drawPixmap((self.width()-self.image.width())//2,(self.height()-self.image.height())//2,
-                         self.image.width(),self.image.height(),self.soft)
-            p.fillRect(self.rect(),QColor(8,8,18,70))
             p.setOpacity(1.)
         if Path(self.last).name not in ("Seda.jpg","Eclipse.jpg") and self.cfg.get("theme") in ("Noite","Ameixa","Contraste"):
             p.fillRect(self.rect(),QColor(7,15,34,105))

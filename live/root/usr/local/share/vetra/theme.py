@@ -104,6 +104,31 @@ def apply(app,css):
         QComboBox QAbstractItemView::item {{padding:8px;}}
         QFrame#sheet QLineEdit#find {{background:{base};border-radius:14px;}}
         """
+        out+=f"""
+        QLineEdit#omni {{font-size:13pt;background:{base};border-radius:23px;border:1px solid {hover};padding:8px 18px;}}
+        QLineEdit#omni:focus {{border:1px solid {tint};}}
+        QPushButton#shelf {{font-size:10pt;font-weight:500;border-radius:16px;background:transparent;color:{muted};padding:0;}}
+        QPushButton#shelf:hover {{color:{fg};background:{hover};}}
+        QPushButton#shelf:checked {{color:{bg};background:{fg};}}
+        """
+        out+=f"""
+        QFrame#browser {{background:{base};border-radius:16px;}}
+        QListView#fileGrid,QTreeView#fileGrid {{background:{base};padding:8px 0;border:none;}}
+        QFrame#browser QLineEdit,QLineEdit#path {{background:{bg};border:1px solid {hover};border-radius:12px;padding:8px;}}
+        QLineEdit#path {{background:{base};}}
+        QFrame#browser QLineEdit:focus,QLineEdit#path:focus {{border:1px solid {muted};}}
+        QLabel#pageTitle {{font-size:17pt;font-weight:600;color:{fg};}}
+        QLabel#hint {{color:{muted};font-size:9pt;}}
+        QPushButton#newObject {{background:{tint};border-radius:11px;padding:8px;}}
+        QPushButton#newObject:hover {{background:{hover};}}
+        QProgressBar {{border:0;background:{hover};border-radius:2px;}}
+        QProgressBar::chunk {{background:{ink};border-radius:2px;}}
+        """
+        out+=f"""
+        QPushButton#quickSwitch {{text-align:left;padding:8px 10px;border-radius:12px;}}
+        QPushButton#quickSwitch:checked {{background:{fg};color:{bg};}}
+        QPushButton#quickSwitch:checked:hover {{background:{ink};}}
+        """
         app.setStyleSheet(out)
         from art import symbol_names,icon
         from PyQt6.QtWidgets import QAbstractButton

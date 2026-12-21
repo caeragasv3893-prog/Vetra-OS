@@ -96,6 +96,27 @@ xdotool key super+1
 sleep .4
 wmctrl -d | grep '^0  *\*'
 echo VETRA_WM_OK
+# Drag Notes from the second row to the middle workspace on the reference display.
+if [[ $sw == 1920 && $sh == 1080 ]]; then
+    xdotool key ctrl+Escape
+    sleep 2
+    xdotool mousemove 497 821 mousedown 1
+    sleep .25
+    xdotool mousemove 720 580
+    sleep .2
+    xdotool mousemove 958 359
+    sleep .5
+    echo VETRA_CAPTURE drag
+    sleep 2
+    xdotool mouseup 1
+    wait_for focused Notas
+    wmctrl -d | grep '^1  *\*'
+    echo VETRA_DROP_OK
+    xdotool key alt+F4
+    sleep .4
+    xdotool key super+1
+    sleep .6
+fi
 python3 - <<'PY'
 from PyQt6.QtGui import QGuiApplication, QPdfWriter, QPainter
 app=QGuiApplication([])

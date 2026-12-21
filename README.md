@@ -1,12 +1,20 @@
 # Vetra OS
 
-**Vetra OS 0.9.0 Live** arranca diretamente no Vetra Desktop. O gestor de janelas, a barra, o menu Iniciar e as aplicações são desenvolvidos neste repositório. A base usa Linux, pacotes Debian 13, Xorg e Qt 6. A sessão funciona sem KDE, GNOME ou outro ambiente de trabalho pré-instalado.
+**Vetra OS 0.10.0 Live** arranca diretamente no Vetra Desktop. O gestor de janelas, a barra, o menu Iniciar e as aplicações são desenvolvidos neste repositório. A base usa Linux, pacotes Debian 13, Xorg e Qt 6. A sessão funciona sem KDE, GNOME ou outro ambiente de trabalho pré-instalado.
 
-## Órbita
+## Visão geral
 
-O Vetra 0.9 abre com o tema Noite e o fundo Eclipse. Em **Personalizar**, escolhe Pérola para a variante clara Luz. Seda e Giz estão disponíveis na galeria. Os fundos definidos pelo utilizador têm prioridade. Para voltar à seleção automática usa **Definições → Fundo → Usar o fundo do tema**.
+Abre a Visão geral com **Ctrl + Esc** ou o botão Vetra. Arrasta uma aplicação para Pessoal, Trabalho ou Estúdio para a abrir nesse ambiente. Clica numa pré-visualização para mudar de ambiente. Os ícones mostram as aplicações que estão abertas em cada um.
 
-O botão Vetra e o primeiro ícone do dock abrem Aplicações. Os números ao lado do símbolo mudam de ambiente. O canto superior direito reúne os avisos, a rede, o som e o calendário. Em **Personalizar → Aparência → Reduzir movimento** podes desligar as animações de entrada, as transições e a elevação dos ícones.
+Escreve para encontrar aplicações, janelas e ficheiros recentes. Usa as setas e Enter para abrir o resultado escolhido. Page Up e Page Down percorrem as páginas. Esc limpa a pesquisa ou fecha a vista. Os atalhos Ctrl + 1, 2 e 3 funcionam dentro desta vista.
+
+Em Ficheiros, a barra de localização mostra a pasta atual. Ctrl + L permite escrever um caminho. O botão + junto à pesquisa cria uma pasta ou nota. As ações de seleção aparecem no rodapé.
+
+## Aparência
+
+O Vetra 0.10 abre com o tema Noite e o fundo Eclipse. Em **Personalizar**, escolhe Pérola para a variante clara Luz. Seda e Giz estão disponíveis na galeria. Os fundos definidos pelo utilizador têm prioridade. Para voltar à seleção automática usa **Definições → Fundo → Usar o fundo do tema**.
+
+O botão Vetra e o primeiro ícone do dock abrem a Visão geral. Os números ao lado do símbolo mudam de ambiente. O canto superior direito reúne os avisos, a rede, o som e o calendário. Em **Personalizar → Aparência → Reduzir movimento** podes desligar as animações de entrada, as transições e a elevação dos ícones.
 
 As builds de teste desta branch ficam em **Actions → Vetra Live → Artifacts → Vetra-Live-amd64** após aprovação dos testes automáticos. As Releases correspondem à branch principal.
 
@@ -21,7 +29,7 @@ As builds de teste desta branch ficam em **Actions → Vetra Live → Artifacts 
 Também podes transferir `Test-Vetra.ps1` da mesma versão e executar no PowerShell a partir da pasta das transferências.
 
 ```powershell
-.\Test-Vetra.ps1 -Iso .\Vetra-OS-0.9.0-Live-amd64.iso -FullScreen
+.\Test-Vetra.ps1 -Iso .\Vetra-OS-0.10.0-Live-amd64.iso -FullScreen
 ```
 
 O script verifica a soma SHA-256 e cria uma VM sem disco chamada **Vetra Live - Preview**. Se a encontrares já criada por este script, desliga-a antes de mudar de imagem. As outras VMs ficam intactas. A resolução disponível depende do adaptador virtual.

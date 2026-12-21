@@ -7,6 +7,7 @@ from PyQt6.QtSvg import QSvgRenderer
 
 # Pictograms use a 24-unit grid. Application tiles are rendered at multiple scales.
 paths={
+"mute":"M3 10h4l5-5v14l-5-5H3z M16 9l6 6 M16 15l6-6",
 "contrast":"M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 3v18M15 5v14M18 7v10",
 "sun":"M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
 "offline":"M3 3l18 18M2 9l4-2M9 5q6-2 13 3M5 13l4-2M15 10l4 2M8 17l4-2M12 21h.1",
@@ -187,5 +188,11 @@ def icon(name,tile=False):
 def place_icon(symbol):
     if not symbol: return icon("files")
     folder=Path(__file__).with_name("folder.svg").read_text()
-    stamp=f'<path d="{paths[symbol]}" transform="translate(20 27)" fill="none" stroke="#154e9e" stroke-opacity=".72" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>'
+    colors={"writer":("#adcaff","#5579ea"),"photos":("#c7b1ff","#895ada"),
+            "copy":("#c2d3e2","#7891ae"),"media":("#ffa9ba","#eb5887"),
+            "user":("#ffd38b","#eb9240"),"download":("#85e5db","#299b95"),"play":("#aeb6ff","#655ccc")}
+    if symbol in colors:
+        a,b=colors[symbol]
+        folder=folder.replace("#89d6ff",a).replace("#3184ed",b).replace("#ace4ff",a).replace("#2273db",b)
+    stamp=f'<path d="{paths[symbol]}" transform="translate(20 27)" fill="none" stroke="#ffffff" stroke-opacity=".87" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>'
     return render(QSvgRenderer(QByteArray(folder.replace("</svg>",stamp+"</svg>").encode())))

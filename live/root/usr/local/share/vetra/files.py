@@ -1,3 +1,5 @@
+from PyQt6.QtCore import QTimer
+from PyQt6.QtWidgets import QSizePolicy,QButtonGroup
 """Ficheiros — native Qt file browser with per-tab history."""
 import sys
 import subprocess
@@ -25,7 +27,7 @@ from PyQt6.QtGui import QPixmap
 from PyQt6.QtCore import QMimeData
 
 theme.apply(app,STYLE+"""
-QWidget { font: 10pt "Noto Sans"; color: #242831; background: #f7f8fa; }
+QWidget { font: 10pt "Noto Sans"; color: #242831; }
 QTabWidget::pane { border:0; }
 QTabBar::tab { background:transparent; padding: 9px 14px; min-width:118px; max-width:192px; }
 QTabBar::close-button { image:url(/usr/local/share/vetra/close.svg); width:14px; height:14px; }
@@ -99,54 +101,18 @@ class Page(QWidget):
         self.filter.setFilterKeyColumn(0)
         self.filter.setRecursiveFilteringEnabled(False)
         layout=QVBoxLayout(self)
-        layout.setContentsMargins(12,6,12,2)
-        layout.setSpacing(6)
-        top=QHBoxLayout()
-        self.prev=tool("go-previous","","Anterior",lambda:self.step(-1))
-        self.next=tool("go-next","","Seguinte",lambda:self.step(1))
-        top.addWidget(self.prev)
-        top.addWidget(self.next)
-        top.addWidget(tool("go-up","","Subir",lambda:self.go(self.path.parent)))
-        self.address=QLineEdit()
-        self.address.addAction(folder,QLineEdit.ActionPosition.LeadingPosition)
-        self.address.returnPressed.connect(lambda:self.go(Path(self.address.text()).expanduser()))
-        top.addWidget(self.address,3)
-        self.search=QLineEdit()
-        self.search.addAction(glyph("search"),QLineEdit.ActionPosition.LeadingPosition)
-        self.search.setClearButtonEnabled(True)
-        self.search.setPlaceholderText("Pesquisar nesta pasta")
-        self.search.textChanged.connect(self.search_files)
-        self.search.setMinimumWidth(202)
-        top.addWidget(self.search,1)
-        layout.addLayout(top)
-        controls=QHBoxLayout()
-        controls.addWidget(tool("folder-new","Nova pasta","Criar pasta",self.mkdir))
-        controls.addWidget(tool("list-add","Nova nota","Criar nota nesta pasta",lambda:subprocess.Popen(["vetra","notes",str(self.path)])))
-        for glyph_name,action,tip in [("cut","cut","Cortar"),("copy","copy","Copiar"),("paste","paste","Colar"),("notes","rename","Mudar nome"),("trash","trash","Mover para a Reciclagem")]:
-            controls.addWidget(tool(glyph_name,"",tip,lambda a=action:self.perform(a)))
-        controls.addStretch()
-        from PyQt6.QtWidgets import QButtonGroup
-        self.mode=QButtonGroup(self)
-        for n,(ico,text) in enumerate([("view-list-icons","Ícones"),("view-list-details","Detalhes")]):
-            b=tool(ico," "+text,"Mostrar "+text.lower(),lambda i=n:self.stack.setCurrentIndex(i))
-            b.setCheckable(True)
-            b.setObjectName("view")
-            self.mode.addButton(b,n)
-            b.setChecked(n==0)
-            controls.addWidget(b)
-        layout.addLayout(controls)
-        line=QFrame()
-        line.setFixedHeight(1)
-        line.setStyleSheet("background:rgba(138,144,157,48);")
-        layout.addWidget(line)
-        layout.addSpacing(6)
+        layout.setContentsMargins(10,4,5,4)
+        layout.setSpacing(0)
         main=QHBoxLayout()
+        main.setSpacing(16)
         side=QVBoxLayout()
         side.setSpacing(3)
         compact=QApplication.primaryScreen().geometry().height()<740
-        caption=QLabel("Locais")
-        caption.setObjectName("section")
-        side.addWidget(caption)
+        def section(title):
+            caption=QLabel(title)
+            caption.setObjectName("section")
+            side.addWidget(caption)
+        section("Biblioteca")
         self.places={}
         for title,ico,p in [("Início","user-home",HOME),("Ambiente","display",data.DESK),("Documentos","folder-documents",HOME/"Documentos"),
                            ("Transferências","folder-downloads",HOME/"Transferências"),
@@ -154,22 +120,75 @@ class Page(QWidget):
                            ("Vídeos","folder-videos",HOME/"Vídeos"),("Computador","computer",Path("/"))]:
             if p.parent==HOME:
                 p.mkdir(exist_ok=True)
-            self.places[p]=tool(ico,"  "+title,str(p),lambda d=p:self.go(d))
-            self.places[p].setObjectName("place")
-            self.places[p].setMinimumWidth(179)
-            if compact: self.places[p].setStyleSheet("padding:4px 10px;")
-            self.places[p].setIconSize(QSize(18,18))
-            side.addWidget(self.places[p])
-        side.addWidget(tool("trash","  Reciclagem","Reciclagem",lambda:subprocess.Popen(["vetra","trash"])))
+            if p==Path("/"):
+                side.addSpacing(4 if compact else 15)
+                section("Sistema")
+            b=tool(ico,"  "+title,str(p),lambda d=p:self.go(d))
+            b.setObjectName("place")
+            b.setFixedWidth(186)
+            if compact: b.setStyleSheet("padding:4px 10px;")
+            b.setIconSize(QSize(18,18))
+            side.addWidget(b)
+            self.places[p]=b
+        trash=tool("trash","  Reciclagem","Reciclagem",lambda:subprocess.Popen(["vetra","trash"]))
+        trash.setObjectName("place")
+        side.addWidget(trash)
         side.addStretch()
+        if not compact:
+            from PyQt6.QtWidgets import QProgressBar
+            self.capacity=QProgressBar()
+            self.capacity.setRange(0,1000)
+            self.capacity.setFixedSize(176,5)
+            self.capacity.setTextVisible(False)
+            self.space=QLabel()
+            self.space.setObjectName("hint")
+            side.addWidget(self.space)
+            side.addWidget(self.capacity,0,Qt.AlignmentFlag.AlignHCenter)
+            side.addSpacing(18)
+            self.storage()
         main.addLayout(side)
+        sheet=QFrame()
+        sheet.setObjectName("browser")
+        main.addWidget(sheet,1)
+        body=QVBoxLayout(sheet)
+        body.setContentsMargins(16,12,16,8)
+        body.setSpacing(8)
+        heading=QHBoxLayout()
+        self.pageTitle=QLabel()
+        self.pageTitle.setObjectName("pageTitle")
+        self.pageTitle.setTextFormat(Qt.TextFormat.PlainText)
+        self.pageTitle.setMinimumWidth(55)
+        self.pageTitle.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
+        heading.addWidget(self.pageTitle,1)
+        self.search=QLineEdit()
+        self.search.addAction(glyph("search"),QLineEdit.ActionPosition.LeadingPosition)
+        self.search.setClearButtonEnabled(True)
+        self.search.setPlaceholderText("Pesquisar")
+        self.search.textChanged.connect(self.search_files)
+        self.search.setFixedWidth(148 if compact else 182)
+        heading.addWidget(self.search)
+        self.mode=QButtonGroup(self)
+        for n,(ico,text) in enumerate([("view-list-icons","Ícones"),("view-list-details","Detalhes")]):
+            b=tool(ico,"",text,lambda i=n:self.stack.setCurrentIndex(i))
+            b.setAccessibleName(text)
+            b.setCheckable(True)
+            b.setObjectName("view")
+            b.setFixedSize(38,36)
+            self.mode.addButton(b,n)
+            b.setChecked(n==0)
+            heading.addWidget(b)
+        add=tool("add","","Criar",self.createMenu)
+        add.setObjectName("newObject")
+        add.setFixedSize(38,36)
+        heading.addWidget(add)
+        body.addLayout(heading)
         self.stack=QStackedWidget()
         grid=QListView()
         grid.setViewMode(QListView.ViewMode.IconMode)
         grid.setResizeMode(QListView.ResizeMode.Adjust)
         grid.setMovement(QListView.Movement.Static)
-        grid.setIconSize(QSize(72,72))
-        grid.setGridSize(QSize(178,133))
+        grid.setIconSize(QSize(78,78))
+        grid.setGridSize(QSize(176,137))
         grid.setWordWrap(False)
         details=QTreeView()
         details.setRootIsDecorated(False)
@@ -177,6 +196,8 @@ class Page(QWidget):
         details.setSortingEnabled(True)
         self.views=[grid,details]
         grid.setItemDelegate(GridLabels(grid))
+        grid.setObjectName("fileGrid")
+        details.setObjectName("fileGrid")
         grid.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         for view in self.views:
             view.setModel(self.filter)
@@ -192,13 +213,62 @@ class Page(QWidget):
             self.stack.addWidget(view)
         details.setColumnWidth(0,300)
         details.sortByColumn(0,Qt.SortOrder.AscendingOrder)
-        main.addWidget(self.stack,1)
+        body.addWidget(self.stack,1)
         layout.addLayout(main,1)
         self.status=QLabel()
-        self.status.setContentsMargins(2,0,0,0)
-        layout.addWidget(self.status)
+        self.status.setObjectName("hint")
+        self.empty=QLabel(self.stack)
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.empty.setObjectName("hint")
+        self.empty.hide()
+        self.actions=QWidget()
+        controls=QHBoxLayout(self.actions)
+        controls.setContentsMargins(0,0,0,0)
+        controls.setSpacing(4)
+        for symbol,action,tip in [("display","preview","Pré-visualizar"),("cut","cut","Cortar"),("copy","copy","Copiar"),("notes","rename","Mudar nome"),("trash","trash","Mover para a Reciclagem")]:
+            controls.addWidget(tool(symbol,"",tip,lambda a=action:self.perform(a)))
+        row=QHBoxLayout()
+        row.addWidget(self.status)
+        row.addStretch()
+        row.addWidget(self.actions)
+        self.pasteAction=tool("paste","","Colar",lambda:self.perform("paste"))
+        row.addWidget(self.pasteAction)
+        body.addLayout(row)
+        for view in self.views:
+            view.selectionModel().selectionChanged.connect(self.count)
+        self.stack.currentChanged.connect(self.count)
         self.fs.directoryLoaded.connect(lambda _:self.count())
+        self.filter.rowsInserted.connect(lambda *_:QTimer.singleShot(0,self.count))
+        self.filter.rowsRemoved.connect(lambda *_:QTimer.singleShot(0,self.count))
         self.go(path)
+
+    def storage(self):
+        import shutil
+        usage=shutil.disk_usage(HOME)
+        self.capacity.setValue(round(1000*usage.used/usage.total))
+        self.space.setText(f"{usage.free/2**30:.1f} GB livres de {usage.total/2**30:.1f} GB".replace(".",","))
+        self.space.setToolTip(str(HOME))
+
+    def createMenu(self):
+        b=self.sender()
+        menu=QMenu(self)
+        menu.addAction(glyph("folder"),"Nova pasta",self.mkdir)
+        menu.addAction(glyph("notes"),"Nova nota",lambda:subprocess.Popen(["vetra","notes",str(self.path)]))
+        menu.addSeparator()
+        menu.addAction(glyph("paste"),"Colar",lambda:self.perform("paste"))
+        menu.exec(b.mapToGlobal(b.rect().bottomLeft()))
+        menu.deleteLater()
+
+    def updateTitle(self):
+        if self.path:
+            self.pageTitle.setText(self.pageTitle.fontMetrics().elidedText(self.title(),Qt.TextElideMode.ElideMiddle,max(50,self.pageTitle.width()-12)))
+            self.pageTitle.setToolTip(str(self.path))
+
+    def resizeEvent(self,e):
+        super().resizeEvent(e)
+        if hasattr(self,"pageTitle"): QTimer.singleShot(0,self.updateTitle)
+        if hasattr(self,"empty"): self.empty.setGeometry(self.stack.rect())
 
     def selected(self):
         rows=self.stack.currentWidget().selectionModel().selectedIndexes()
@@ -265,7 +335,14 @@ class Page(QWidget):
 
     def count(self):
         n=self.filter.rowCount(self.views[0].rootIndex())
-        self.status.setText(f"{n} itens" if n!=1 else "1 item")
+        selected=len(self.selected())
+        self.actions.setVisible(bool(selected))
+        value=(f"{selected} selecionados" if selected!=1 else "1 selecionado") if selected else (f"{n} itens" if n!=1 else "1 item")
+        self.status.setText(value)
+        self.empty.setGeometry(self.stack.rect())
+        self.empty.setText("Nenhum resultado nesta pasta" if self.search.text() else "Pasta vazia")
+        self.empty.setVisible(n==0)
+        self.empty.raise_()
 
     def search_files(self,query):
         # Keep ancestor directories visible while filtering the active folder.
@@ -284,9 +361,9 @@ class Page(QWidget):
         if record:
             self.history=self.history[:self.cursor+1]+[self.path]
             self.cursor+=1
-        self.prev.setEnabled(self.cursor>0)
-        self.next.setEnabled(self.cursor+1<len(self.history))
-        self.address.setText("~"+str(self.path)[len(str(HOME)):] if self.path.is_relative_to(HOME) else str(self.path))
+        self.updateTitle()
+        if hasattr(self,"space"): self.storage()
+        if tabs.currentWidget()==self: update_path()
         self.filter.directory=str(self.path)
         self.search.clear()
         index=self.filter.mapFromSource(self.fs.setRootPath(str(self.path)))
@@ -323,15 +400,64 @@ strip.setElideMode(Qt.TextElideMode.ElideRight)
 strip.setDrawBase(False)
 strip.currentChanged.connect(tabs.setCurrentIndex)
 header=win.caption.layout()
-header.itemAt(0).widget().hide()
-win.caption.title.hide()
-header.insertWidget(0,strip)
-win.content(tabs)
+win.caption.setFixedHeight(53)
+win.caption.title.setFixedWidth(98)
+host=QWidget()
+column=QVBoxLayout(host)
+column.setContentsMargins(0,0,0,0)
+column.addWidget(strip)
+column.addWidget(tabs,1)
+win.content(host)
+def update_path(*_):
+    page=tabs.currentWidget()
+    if page is None or page.path is None: return
+    prev.setEnabled(page.cursor>0)
+    forward.setEnabled(page.cursor+1<len(page.history))
+    up.setEnabled(page.path!=Path("/"))
+    parts=page.path.relative_to(HOME).parts if page.path.is_relative_to(HOME) else page.path.parts[1:]
+    root="Pasta pessoal" if page.path.is_relative_to(HOME) else "Computador"
+    address.setText(str(page.path) if address.hasFocus() else "   ›   ".join((root,*parts)))
+    address.setToolTip(str(page.path))
+    address.setCursorPosition(len(address.text()))
+    QTimer.singleShot(0,page.updateTitle)
+tabs.currentChanged.connect(update_path)
+prev=tool("back","","Anterior",lambda:tabs.currentWidget().step(-1))
+forward=tool("next","","Seguinte",lambda:tabs.currentWidget().step(1))
+up=tool("up","","Subir",lambda:tabs.currentWidget().go(tabs.currentWidget().path.parent))
+class Location(QLineEdit):
+    def focusInEvent(self,e):
+        page=tabs.currentWidget()
+        if page: self.setText(str(page.path))
+        super().focusInEvent(e)
+
+    def focusOutEvent(self,e):
+        super().focusOutEvent(e)
+        update_path()
+
+address=Location()
+address.setObjectName("path")
+address.setMinimumWidth(100)
+address.addAction(glyph("folder"),QLineEdit.ActionPosition.LeadingPosition)
+def navigate():
+    page=tabs.currentWidget()
+    page.go(Path(address.text()).expanduser())
+    page.stack.currentWidget().setFocus()
+address.returnPressed.connect(navigate)
+
+def focus_path():
+    address.setFocus()
+    address.selectAll()
+for i,b in enumerate((prev,forward,up,address)):
+    header.insertWidget(3+i,b,1 if b==address else 0)
+header.insertSpacing(3,60)
+header.insertSpacing(8,22)
 def new_tab(path=HOME):
     p=Page(path)
     index=tabs.addWidget(p)
     strip.addTab(folder,p.title())
     strip.setCurrentIndex(index)
+    strip.setVisible(strip.count()>1)
+    update_path()
     from PyQt6.QtWidgets import QTabBar
     close=QPushButton(glyph("close"),"")
     close.setFixedSize(23,23)
@@ -346,20 +472,21 @@ def close_tab(i):
         page=tabs.widget(i)
         tabs.removeWidget(page)
         strip.removeTab(i)
+        strip.setVisible(strip.count()>1)
         tabs.setCurrentIndex(strip.currentIndex())
         page.deleteLater()
-header.insertWidget(1,tool("list-add","","Novo separador   Ctrl+T",new_tab))
+header.insertWidget(3,tool("list-add","","Novo separador   Ctrl+T",new_tab))
 initial=Path(sys.argv[1]) if len(sys.argv)>1 and sys.argv[1]!="--search" else HOME
 new_tab(initial if initial.is_dir() else HOME)
 for key,fn in [("Ctrl+T",new_tab),("Ctrl+W",lambda:close_tab(tabs.currentIndex())),
                ("Ctrl+Tab",lambda:strip.setCurrentIndex((strip.currentIndex()+1)%strip.count())),
-               ("Ctrl+L",lambda:tabs.currentWidget().address.setFocus()),
+               ("Ctrl+L",focus_path),
                ("Ctrl+F",lambda:tabs.currentWidget().search.setFocus()),
                ("Alt+Left",lambda:tabs.currentWidget().step(-1)),
                ("Alt+Right",lambda:tabs.currentWidget().step(1))]:
     QShortcut(QKeySequence(key),win,activated=fn)
 s=app.primaryScreen().availableGeometry()
-win.resize(min(1024,s.width()-50),min(660,s.height()-48))
+win.resize(min(1040,s.width()-50),min(652,s.height()-48))
 win.show()
 if len(sys.argv)>1 and sys.argv[1]=="--search":
     tabs.currentWidget().search.setText(sys.argv[2] if len(sys.argv)>2 else "")
