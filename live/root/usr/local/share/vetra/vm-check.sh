@@ -134,6 +134,61 @@ xdotool key super+1
 sleep .4
 wmctrl -d | grep '^0  *\*'
 echo VETRA_WM_OK
+# Check the mapped X11 surface in the disposable guest. Moving across children
+# must neither remap the window nor leave a large input shape over the desktop.
+python3 - <<'PYTEST'
+import time
+from Xlib import X,display,error
+from Xlib.ext import shape
+d=display.Display()
+root=d.screen().root
+title=d.intern_atom("_NET_WM_NAME")
+def locate():
+    for w in root.query_tree().children:
+        try:
+            p=w.get_full_property(title,X.AnyPropertyType)
+            if p and bytes(p.value).decode("utf8","replace")=="Vetra · Foco e tarefas":
+                return w
+        except error.XError:pass
+def wait(check):
+    end=time.monotonic()+4
+    while time.monotonic()<end:
+        result=check()
+        if result:return result
+        time.sleep(.04)
+    raise AssertionError("Timeout waiting for the top panel")
+win=wait(locate)
+def geometry():
+    g=win.get_geometry()
+    assert win.get_attributes().map_state==X.IsViewable
+    return (g.x,g.y,g.width,g.height)
+fixed=geometry()
+cx=fixed[0]+fixed[2]//2
+def height():
+    assert geometry()==fixed
+    return win.shape_query_extents().bounding_shape_extents_height
+def point(x,y):
+    root.warp_pointer(x,y)
+    d.sync()
+point(195,241)
+wait(lambda:height()<=36)
+for _ in range(3):
+    point(cx,15)
+    wait(lambda:height()>115)
+    point(cx+40,65)
+    time.sleep(.26)
+    assert height()>115
+    point(195,241)
+    time.sleep(.065)
+    point(cx,15)
+    time.sleep(.23)
+    assert height()>115
+    point(195,241)
+    wait(lambda:height()<=36)
+    time.sleep(.12)
+assert height()<=36
+print("VETRA_TOP_PANEL_OK",fixed)
+PYTEST
 # Regressions that previously passed the app-launch smoke without saving a note.
 note="$HOME/Documentos/ci-note.txt"
 printf 'Vetra' > "$note"

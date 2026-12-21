@@ -71,10 +71,15 @@ class StatusCluster(QPushButton):
         self.expanded = False
         self.setToolTip("Controlos rápidos")
 
+    def setExpanded(self,value):
+        if self.expanded==value:return
+        self.expanded=value
+        self.update()
+
     def paintEvent(self, _):
         p = prepare(self)
         r = QRectF(self.rect()).adjusted(1,1,-1,-1)
-        fg = self.palette().windowText().color()
+        fg = QColor("#f4f4f5")
         # No permanent enclosure on the desktop strip; only interaction feedback.
         if self.expanded:
             p.setPen(NOP)
@@ -114,7 +119,7 @@ class StripClock(QPushButton):
     def paintEvent(self,_):
         p=prepare(self)
         contour(p,self,QRectF(self.rect()).adjusted(1,1,-1,-1))
-        fg=self.palette().windowText().color()
+        fg=QColor("#f4f4f5")
         p.setPen(tint(fg,185))
         font(p,8.5)
         p.drawText(QRectF(0,0,47,self.height()), A.AlignCenter,self._value[0])

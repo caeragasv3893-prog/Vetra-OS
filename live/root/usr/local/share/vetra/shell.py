@@ -4,7 +4,7 @@ import subprocess as sp
 import sys
 import time
 from pathlib import Path
-from functools import partial
+from functools import partial,lru_cache
 from datetime import datetime
 from art import icon
 from window import rounded
@@ -22,7 +22,7 @@ from PyQt6.QtGui import QRegion,QPainterPath
 from edge import VolumeEdge
 from daypane import DayPane
 from PyQt6.QtWidgets import QBoxLayout
-from notifications import Bell,Delivery
+from notifications import Bell,Delivery,quiet
 from notification_menu import NotificationMenu
 from session_visibility import Visibility
 from switcher import Switcher
@@ -66,6 +66,7 @@ QSlider::handle:horizontal { background:white; border:1px solid #b4bcc9; width:1
 theme.apply(APP,CSS)
 D = display.Display()
 ROOT = D.screen().root
+@lru_cache(None)
 def atom(name):
     return D.intern_atom(name)
 
@@ -111,13 +112,20 @@ class Sheet(QWidget):
         paint_material(p,self,desk,theme.colors(desk.cfg)[0],"sheet",24)
         p.end()
 
+    def mousePressEvent(self,event):
+        # A click on a popup's own trigger should close it, not replay and reopen.
+        trigger=getattr(self,"trigger",None)
+        if trigger is not None and trigger.rect().contains(trigger.mapFromGlobal(event.globalPosition().toPoint())):
+            self.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)
+        super().mousePressEvent(event)
+
     def launch(self, cmd):
         self.hide()
         run(*cmd)
 
     def present(self, rect, middle=False):
         self.adjustSize()
-        rounded(self,30)
+        rounded(self,24)
         x = rect.center().x()-self.width()//2 if middle else rect.right()-self.width()-10
         y=min(rect.center().y()-self.height()//2,rect.bottom()-self.height()-102) if middle else rect.top()+50
         target=QPoint(max(rect.x(),x),max(rect.y(),min(y,rect.bottom()-self.height()-4)))
@@ -547,6 +555,7 @@ class Quick(Sheet):
         if key=="dark":
             modify(theme="Pérola" if QColor(theme.colors(cfg)[0]).lightness()<128 else "Noite")
             APP.refresh_theme()
+        elif key=="quiet": modify(quiet=not quiet(cfg),quiet_until=0)
         else: modify(**{key:not cfg.get(key)})
         self.paint_tiles()
         desk.refresh()
@@ -554,7 +563,7 @@ class Quick(Sheet):
     def paint_tiles(self):
         cfg=prefs()
         for key,b in self.tiles.items():
-            b.setChecked(bool(QColor(theme.colors(cfg)[0]).lightness()<128 if key=="dark" else cfg.get(key)))
+            b.setChecked(bool(QColor(theme.colors(cfg)[0]).lightness()<128 if key=="dark" else quiet(cfg) if key=="quiet" else cfg.get(key)))
             b.update()
         self.update()
 
@@ -615,10 +624,12 @@ class Quick(Sheet):
         self.mute.setEnabled(False)
         self.paint_tiles()
         super().present(rect)
+        if hasattr(self,"trigger"): self.trigger.setExpanded(True)
         self.refreshDevices()
 
     def hideEvent(self,event):
         self.generation+=1
+        if hasattr(self,"trigger"): self.trigger.setExpanded(False)
         super().hideEvent(event)
 
 FLAGS=(Qt.WindowType.FramelessWindowHint | Qt.WindowType.BypassWindowManagerHint |
@@ -629,7 +640,7 @@ class Island(QWidget):
         super().__init__(None,FLAGS)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setFixedHeight(height)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.row=QHBoxLayout(self)
         self.row.setSpacing(2)
         self.row.setContentsMargins(9,0,9,0)
@@ -642,10 +653,7 @@ class Island(QWidget):
         p=QPainter(self)
         role=self.property("vetraMaterialRole") or ("dock" if self.height()>40 else "top")
         if role=="top":
-            p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor("#000000"))
-            r=QRectF(self.rect()).adjusted(0,3,0,-3)
-            p.drawRoundedRect(r,17,17)
+            p.fillRect(event.rect(),Qt.GlobalColor.black)
         else:
             paint_material(p,self,desk,theme.colors(desk.cfg)[0],role,self.materialRadius())
         p.end()
@@ -666,19 +674,12 @@ class Space(QPushButton):
         self.number=n
         self.amount=0.
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-    def mark(self,active):
-        old=self.amount
-        def step(t):
-            self.amount=old+(float(active)-old)*t
-            self.setFixedWidth(30+round(73*self.amount))
-            self.update()
-        tween(self,"_marker",255,step)
     def paintEvent(self,e):
         from PyQt6.QtGui import QFont
         p=QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r=QRectF(self.rect()).adjusted(1.0,2.0,-1.0,-2.0)
-        ink=self.palette().windowText().color()
+        ink=QColor("#f4f4f5")
         base=QColor(ink)
         base.setAlpha(int(11+24*self.amount) if self.underMouse() else int(20*self.amount))
         p.setPen(Qt.PenStyle.NoPen)
@@ -742,6 +743,7 @@ class Panel(Island):
         actions.addWidget(full)
         self.calendar.body.addLayout(actions)
         self.brand=Island()
+        self.brand.setFixedWidth(185)
         self.spaces=[]
         self.workspace=None
         for group in (self.brand,):
@@ -785,7 +787,11 @@ class Panel(Island):
         self.delivery=Delivery(self.alerts,self.notificationMenu.present,self.visibility.obscured,self.notificationMenu.isVisible)
         self.switcher=Switcher(D,ROOT,atom,self.visibility.obscured)
         def privacy():
-            if self.delivery.privacy():
+            hidden=self.delivery.privacy()
+            if hasattr(self,"notch") and self.notch.isHidden()!=hidden:
+                self.notch.syncPrivacy(hidden)
+            if hidden:
+                if hasattr(self,"volume_edge"):self.volume_edge.dismiss()
                 self.notificationMenu.dismissPrivate()
                 if self.peek.pending or self.peek.isVisible(): self.peek.dismiss()
                 if self.switcher.isVisible(): self.switcher.sync()
@@ -803,8 +809,11 @@ class Panel(Island):
         self.clock=StripClock()
         self.clock.clicked.connect(lambda:self.toggle(self.calendar))
         tray.addWidget(self.clock)
+        self.quick.trigger=self.network
+        self.calendar.trigger=self.clock
         self.notch=Notch(FLAGS,self.visibility.obscured,lambda cmd:run(*cmd))
-        self.volume_edge=VolumeEdge(FLAGS,self.visibility.obscured)
+        self.volume_edge=VolumeEdge(FLAGS,self.visibility.obscured,self.quick.io)
+        self.volume_edge.levelChanged.connect(self.syncVolume)
         desk.surfaces=[self,self.notch,self.brand,self.tray,self.quick,self.calendar,self.launcher,self.notificationMenu]
         self.groups={}
         self.tick()
@@ -838,6 +847,8 @@ class Panel(Island):
 
     def toggle(self,sheet):
         self.peek.dismiss()
+        self.volume_edge.dismiss()
+        if self.notch.open:self.notch.expand(False)
         if sheet.isVisible():
             sheet.close()
         else:
@@ -854,12 +865,36 @@ class Panel(Island):
             self.win.change_property(atom("_NET_WM_STRUT"),Xatom.CARDINAL,32,[insets[2],0,insets[0],0])
             ROOT.change_property(atom("_VETRA_PANEL_INSETS"),Xatom.CARDINAL,32,insets)
             D.flush()
+        self.peek.dismiss()
+        self.volume_edge.dismiss()
+        for popup in (self.quick,self.calendar,self.notificationMenu):
+            if popup.isVisible():popup.hide()
+        self.notch.fit()
+        self.notch.tick()
         self.align()
+
+    def markSpace(self,current,initial):
+        # All three widths share a clock and a constant 73-pixel budget.
+        # A reversal interpolates from the exact current proportions.
+        start=[b.amount for b in self.spaces]
+        def frame(t):
+            previous=0
+            total=0.
+            for n,b in enumerate(self.spaces):
+                b.amount=start[n]*(1-t)+float(n==current)*t
+                total+=b.amount
+                boundary=round(73*total)
+                width=30+boundary-previous
+                if width!=b.width(): b.setFixedWidth(width)
+                previous=boundary
+                b.update()
+        if initial: frame(1.)
+        else: tween(self.brand,"_marker",235,frame)
 
     def align(self):
         r=APP.primaryScreen().geometry()
         self.tray.adjustSize()
-        self.brand.adjustSize()
+        self.brand.row.activate()
         self.brand.move(r.left()+70,r.top()+3)
         self.tray.move(r.right()-self.tray.width()-5,r.top()+3)
         items=[self.row.itemAt(i).widget() for i in range(self.row.count())]
@@ -890,7 +925,7 @@ class Panel(Island):
         self.clearMask()
 
     def hover(self,item):
-        if hasattr(self,"visibility") and self.visibility.obscured(): return
+        if hasattr(self,"visibility") and (self.visibility.obscured() or APP.activePopupWidget()):item=None
         items=[self.row.itemAt(i).widget() for i in range(self.row.count())]
         icons=[w for w in items if isinstance(w,DockItem) and not w.isHidden()]
         index=icons.index(item) if item in icons else -3
@@ -940,6 +975,16 @@ class Panel(Island):
             n=(windows.index(self.active)+1)%len(windows) if self.active in windows else 0
             run("wmctrl","-ia",hex(windows[n]))
 
+    def syncVolume(self,level,muted):
+        self._audio_state("mute" if muted else "audio")
+        q=self.quick
+        if not q.isVisible() or q.vol.isSliderDown() or "volume" in q.io.active:return
+        q.vol.blockSignals(True)
+        q.vol.setMaximum(max(100,level))
+        q.vol.setValue(level)
+        q.vol.blockSignals(False)
+        if q.muted!=muted:q.muteState("yes" if muted else "no")
+
     def _audio_state(self,kind):
         if self.network.sound!=kind:
             self.network.sound=kind
@@ -952,32 +997,34 @@ class Panel(Island):
     def tick(self):
         self.hotkey()
         self.privacy()
+        if self.quick.isVisible():
+            mute=self.quick.tiles["quiet"]
+            active=bool(quiet(prefs()))
+            if mute.isChecked()!=active:mute.setChecked(active)
         shadows=[]
         if time.monotonic()>=self.next_status:
             self.next_status=time.monotonic()+3
             interfaces=[p.parent.name for p in Path("/sys/class/net").glob("*/operstate") if p.parent.name!="lo" and self.link_up(p)]
             kind="net" if any((Path("/sys/class/net")/i/"wireless").is_dir() for i in interfaces) else ("ethernet" if interfaces else "offline")
-            self.network.network=kind
+            if self.network.network!=kind:
+                self.network.network=kind
+                self.network.update()
             self.network.setToolTip(("Rede: "+", ".join(interfaces) if interfaces else "Sem ligação à rede")+" · Controlos rápidos")
-            self.network.update()
         if time.monotonic()>=self.next_audio and not self.quick.isVisible():
             self.next_audio=time.monotonic()+12
             self.quick.io.query(("pactl","get-sink-mute","@DEFAULT_SINK@"),lambda text:self._audio_state(("mute" if text.lower().strip().endswith("yes") else "audio") if text.strip() else None))
-        if self.network.expanded!=self.quick.isVisible():
-            self.network.expanded=self.quick.isVisible()
-            self.network.update()
         now=datetime.now()
         month="jan fev mar abr mai jun jul ago set out nov dez".split()[now.month-1]
         self.clock.setTime(f"{now.day} {month}",now.strftime("%H:%M"))
         prop=ROOT.get_full_property(atom("_NET_CURRENT_DESKTOP"),Xatom.CARDINAL)
         current=prop.value[0] if prop is not None and len(prop.value) else 0
         if current!=self.workspace:
+            self.markSpace(current,self.workspace is None)
             self.workspace=current
             if current in (0,1,2) and desk.space!=current:
                 desk.space=current
                 desk.refresh()
-            for n,b in enumerate(self.spaces):
-                b.mark(n==current)
+
         self.groups={}
         self.windowInfo={}
         prop=ROOT.get_full_property(atom("_NET_ACTIVE_WINDOW"),Xatom.WINDOW)
@@ -1011,9 +1058,12 @@ class Panel(Island):
         if shadows!=desk.shadows:
             desk.shadows=shadows
             desk.update()
+        changed=False
         for i,b in list(self.extra.items()):
             if i not in self.groups:
                 self.peek.forget(b)
+                b.hide()
+                changed=True
                 self.row.removeWidget(b)
                 b.deleteLater()
                 del self.extra[i]
@@ -1021,16 +1071,15 @@ class Panel(Island):
             if i not in self.pins and i not in self.extra:
                 b=DockItem(i,NAMES.get(i,i),partial(self.activate,i))
                 b.groupKey=i
+                changed=True
                 self.extra[i]=b
                 self.row.insertWidget(self.row.indexOf(self.overflow),b)
         for i,b in {**self.pins,**self.extra}.items():
             for name,val in (("opened",i in self.groups),("active",self.active in self.groups.get(i,[]))):
                 if b.property(name)!=val:
                     b.setProperty(name,val)
-                    b.style().unpolish(b)
-                    b.style().polish(b)
                     b.update()
-        self.align()
+        if changed:self.align()
         if self.peek.isVisible(): self.peek.refresh()
 
 if __name__=="__main__":

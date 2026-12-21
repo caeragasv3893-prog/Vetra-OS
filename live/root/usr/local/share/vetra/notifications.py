@@ -5,7 +5,7 @@ from PyQt6.QtCore import Qt, QTimer, QSize, QRectF, QDate, QLocale, QEvent
 from PyQt6.QtGui import QPainter,QColor,QPen,QFont,QFontMetrics,QKeySequence,QShortcut
 from PyQt6.QtWidgets import (QApplication,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QFrame,
     QPushButton,QListWidget,QListWidgetItem,QToolButton,QMenu,QPlainTextEdit,QStyledItemDelegate,QStyle)
-from art import icon
+from art import icon,cached_icon
 from data import prefs,modify
 from inbox import local
 from window import rounded
@@ -241,7 +241,8 @@ class Bell(QToolButton):
         super().__init__()
         self.setObjectName("vetraNotificationBell"); self.count=0; self.muted=False
         self.setFixedSize(30,30); self.setIconSize(QSize(17,17))
-        self.setIcon(icon("events")); self.clicked.connect(openCenter)
+        self.setStyleSheet("QToolButton{padding:0;background:transparent;color:#f4f4f5} QToolButton:hover{background:#252528}")
+        self.setIcon(cached_icon("events",False,"#f4f4f5")); self.clicked.connect(openCenter)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus); self.state(0,False)
     def state(self,count,muted):
         self.count,self.muted=count,muted
@@ -251,7 +252,7 @@ class Bell(QToolButton):
         super().paintEvent(e)
         if self.count:
             p=QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            p.setPen(QPen(self.palette().window().color(),1)); p.setBrush(self.palette().windowText())
+            p.setPen(QPen(QColor("#000000"),1)); p.setBrush(QColor("#f4f4f5"))
             p.drawEllipse(QRectF(19.2,4.2,5.6,5.6)); p.end()
 
 class Toast(QWidget):

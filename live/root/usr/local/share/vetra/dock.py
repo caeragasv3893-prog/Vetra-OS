@@ -53,7 +53,7 @@ class DockItem(QToolButton):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        ink = self.palette().windowText().color()
+        ink = QColor("#f4f4f5")
         dark = ink.lightness() > 130
         w, h = self.width(), self.height()
         pressed = self.isDown()
@@ -195,10 +195,11 @@ class DockPeek(QWidget):
         self.closeTimer.stop()
         self.pending = item
         if item is None:
-            self.closeTimer.start(190)
+            if self.isVisible(): self.closeTimer.start(190)
         elif item is not self.anchor or not self.isVisible():
-            if self.isVisible(): self.dismiss(keep_pending=True)
-            self.openTimer.start(290)
+            # Keep the existing preview until the pointer settles on the next
+            # icon. Fast travel down the rail should not flash empty windows.
+            self.openTimer.start(105 if self.isVisible() else 270)
 
     def maybeClose(self):
         pt=QCursor.pos()
@@ -229,7 +230,9 @@ class DockPeek(QWidget):
         if item in (self.anchor,self.pending): self.dismiss()
 
     def present(self):
-        if not self.pending or not self.pending.isVisible(): return
+        if not self.pending or not self.pending.isVisible():
+            self.dismiss()
+            return
         self.anchor=self.pending
         self.page=0
         self.refresh(True)
@@ -250,7 +253,7 @@ class DockPeek(QWidget):
         records = self.panel.peekRecords(self.anchor)
         ids = tuple((r["wid"],r["title"],r["viewable"],r["wid"]==self.panel.active) for r in records)
         screen = self.anchor.screen().geometry()
-        cap = min(3,max(1,(screen.width()-42)//182))
+        cap = min(3,max(1,(screen.width()-self.panel.width()-34)//182))
         pages = max(1,(len(records)+cap-1)//cap)
         self.page=max(0,min(self.page,pages-1))
         sig=(self.anchor.key,ids,self.page,cap)
@@ -273,7 +276,8 @@ class DockPeek(QWidget):
         top=max(screen.y()+4,min(a.y()-self.height()//2,screen.bottom()-self.height()-3))
         self.move(self.panel.x()+self.panel.width()+6,top)
         rounded(self,13 if records else 9)
-        self.show(); self.raise_()
+        if not self.isVisible():self.show()
+        self.raise_()
 
     def paintEvent(self,event):
         p=QPainter(self)
