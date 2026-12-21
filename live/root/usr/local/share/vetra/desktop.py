@@ -60,7 +60,7 @@ class Desktop(QWidget):
         self.cfg=prefs()
         self.cfg.setdefault("theme","Noite")
         night=self.cfg["theme"] in ("Noite","Ameixa","Contraste")
-        default="Seda.jpg" if night else "Giz.jpg"
+        default="Eclipse.jpg" if night else "Luz.jpg"
         path=self.cfg.get("wall") or str(Path(__file__).with_name(default))
         if path!=self.last:
             self.previous=self.image if self.last else None
@@ -94,7 +94,7 @@ class Desktop(QWidget):
         self.cpu=(total,idle,ram)
         self.graph=self.graph[1:]+[max(0,min(1,cpu))]
         self.entries={}
-        for name in self.cfg.get("links",[]):
+        for name in self.cfg.get("links",["computer","trash","web","notes"]):
             if name=="computer": self.entries[name]=("Computador","display",["files","/"])
             elif name in self.names: self.entries[name]=(self.names[name],name,[name])
         for path in sorted(DESK.iterdir(),key=lambda x:x.name.casefold()):
@@ -109,10 +109,16 @@ class Desktop(QWidget):
         self.cols=max(1,(self.width()-24)//self.dx)
         self.positions={}
         self.reserved=[]
+        self.center_clock=Path(self.last).name==default
         if self.width()>=720:
             height=0
-            if self.cfg.get("clock",False): height+=163
-            if self.cfg.get("stats",False): height+=128
+            if self.cfg.get("clock",True):
+                if self.center_clock:
+                    clock=QRect(0,0,320,154)
+                    clock.moveCenter(self.rect().center())
+                    self.reserved.append(clock)
+                else: height+=163
+            if self.cfg.get("stats",True): height+=117
             if self.cfg.get("calendar"): height+=94
             if self.events and self.cfg.get("alerts",True) and not self.cfg.get("quiet"): height+=85
             if height:
@@ -216,7 +222,7 @@ class Desktop(QWidget):
         dark=self.cfg.get("theme") in ("Noite","Ameixa","Contraste")
         fg=QColor("#f5f8ff" if dark else "#1a273f")
         sub=QColor("#d3dae9" if dark else "#45536a")
-        accent=QColor("#c4b5ff" if dark else colors(self.cfg)[5])
+        accent=QColor("#c0d8ff" if dark else colors(self.cfg)[5])
         def card(name,h):
             nonlocal y
             r=QRect(x,y,235,h)
@@ -225,9 +231,9 @@ class Desktop(QWidget):
             for i in range(10,0,-2):
                 p.setBrush(QColor(16,54,77,5))
                 p.drawRoundedRect(r.adjusted(-i,4-i,i,4+i),16+i,16+i)
-            p.setPen(QPen(QColor(255,255,255,48 if dark else 166),1))
-            p.setBrush(QColor(24,24,34,214) if dark else QColor(250,254,255,211))
-            p.drawRoundedRect(r,16,16)
+            p.setPen(QPen(QColor(255,255,255,32 if dark else 166),1))
+            p.setBrush(QColor(17,19,24,171) if dark else QColor(250,254,255,211))
+            p.drawRoundedRect(r,20,20)
             y+=h+9
             return r.y()
         def text(value,a,b,size=9,col=fg):
@@ -235,17 +241,23 @@ class Desktop(QWidget):
             p.setFont(QFont("Noto Sans",size))
             p.drawText(x+a,b,str(value))
         now=datetime.now()
-        if self.cfg.get("clock",False):
-            rect=QRect(x,y,235,154)
-            card("agenda",154)
+        if self.cfg.get("clock",True):
+            native=self.center_clock
+            rect=QRect(0,0,320,154)
+            rect.moveCenter(self.rect().center())
+            if not native:
+                rect.moveTopLeft(QPoint(x,y))
+                rect.setWidth(235)
+                card("agenda",154)
+            self.widget_rects["agenda"]=rect
             p.setPen(fg)
             font=QFont("Noto Sans")
-            font.setWeight(QFont.Weight.Light)
-            font.setPixelSize(61)
-            font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing,-3)
+            font.setWeight(QFont.Weight.Medium)
+            font.setPixelSize(76 if native else 58)
+            font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing,-4)
             p.setFont(font)
             p.drawText(rect.adjusted(0,0,0,-36),Qt.AlignmentFlag.AlignCenter,now.strftime("%H:%M"))
-            font.setPixelSize(13)
+            font.setPixelSize(15 if native else 13)
             font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing,.45)
             font.setWeight(QFont.Weight.Normal)
             p.setFont(font)
@@ -253,25 +265,26 @@ class Desktop(QWidget):
             date=QLocale("pt_PT").toString(QDate.currentDate(),"dddd, d 'de' MMMM").capitalize()
             p.drawText(rect.adjusted(0,91,0,-15),Qt.AlignmentFlag.AlignCenter,date)
             p.setPen(Qt.PenStyle.NoPen)
-            for i in range(12):
-                p.setBrush(accent if i==now.second//5 else QColor(145,144,177,116))
-                p.drawEllipse(rect.center().x()-57+i*10,rect.bottom()-13,5,3)
-        if self.cfg.get("stats",False):
-            t=card("monitor",119)
-            text("Processador",16,t+24,9,sub)
-            text(f"{self.graph[-1]:.0%}",170,t+25,11)
-            points=QPainterPath()
-            for i,v in enumerate(self.graph):
-                (points.moveTo if i==0 else points.lineTo)(x+17+i*4.55,t+65-31*v)
-            p.setPen(QPen(accent,1.8))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawPath(points)
-            text("Memória",16,t+90,9,sub)
-            text(f"{self.cpu[2]:.0%}",170,t+90,11)
-            p.setPen(Qt.PenStyle.NoPen)
-            for width,color in [(201,"#475060" if dark else "#d7e1ed"),(int(201*self.cpu[2]),accent)]:
-                p.setBrush(QColor(color))
-                p.drawRoundedRect(x+17,t+101,width,5,2,2)
+        if self.cfg.get("stats",True):
+            t=card("monitor",108)
+            for i,(name,metric,key) in enumerate([("Processador",self.graph[-1],"devices"),("Memória",self.cpu[2],"monitor")]):
+                top=t+14+i*46
+                p.drawPixmap(x+16,top+2,icon(key).pixmap(18,18))
+                text(name,44,top+16,10,sub)
+                value=f"{metric:.0%}"
+                text(value,216-p.fontMetrics().horizontalAdvance(value),top+16,10)
+                p.setPen(Qt.PenStyle.NoPen)
+                if i==0:
+                    trace=QPainterPath()
+                    for n,v in enumerate(self.graph):
+                        (trace.moveTo if n==0 else trace.lineTo)(x+44+173*n/(len(self.graph)-1),top+34-13*v)
+                    p.setPen(QPen(accent,1.7))
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawPath(trace)
+                else:
+                    for w,c in [(173,"#414450" if dark else "#d7d9de"),(max(4,int(173*metric)),accent)]:
+                        p.setBrush(QColor(c))
+                        p.drawRoundedRect(x+44,top+26,w,4,2,2)
         if self.cfg.get("calendar",False):
             t=card("agenda-list",85)
             text("Hoje",16,t+25,11)

@@ -93,6 +93,16 @@ def tile_art(name,ink):
         return f'<path d="{d}" fill="none" stroke="{c}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>'
     if name=="grid":
         return ''.join(circle(x,y,2.4,ink) for x in (11,20,29) for y in (11,20,29))
+    if name=="tasks":
+        return ('<rect x="4" y="7" width="25" height="20" rx="4" fill="#809ccc"/>'
+                '<rect x="11" y="14" width="25" height="20" rx="4" fill="#f3f6ff" stroke="#6884b1"/>')
+    if name=="display":
+        return (grad('screen','#8acbff','#484bc7')+line('M20 30V36M13 36H27','#c2c7d4',2.6)+
+                '<rect x="1" y="4" width="38" height="27" rx="4" fill="url(#screen)" stroke="#d4dbe8" stroke-width="1.5"/>'+
+                path('M2 25Q15 25 22 17T38 8V26Q38 30 35 30H5Q2 30 2 25','#333b85'))
+    if name=="trash":
+        return (grad('bin','#f0f3f6','#8c9aac')+path('M6 9H34L31 35Q31 38 26 38H14Q9 38 9 35Z','url(#bin)')+
+            line('M5 8H35M15 4H25','#e3e7ed',3.3)+line('M14 15L15 31M20 15V31M26 15L25 31','#78889f',1.8))
     if name=="web":
         return (grad('sky','#60d8ff','#3648dc')+circle(20,20,18.6,'url(#sky)')+
             path('M7 23L32 8L24 33L17 24Z','#d4e6ff')+

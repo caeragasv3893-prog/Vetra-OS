@@ -2,11 +2,11 @@
 
 **Vetra OS 0.9.0 Live** arranca diretamente no Vetra Desktop. O gestor de janelas, a barra, o menu Iniciar e as aplicações são desenvolvidos neste repositório. A base usa Linux, pacotes Debian 13, Xorg e Qt 6. A sessão funciona sem KDE, GNOME ou outro ambiente de trabalho pré-instalado.
 
-## Seda
+## Órbita
 
-O Vetra 0.9 abre com o tema Noite e o fundo Seda. O ambiente começa livre de atalhos e widgets. Usa o botão direito para criar atalhos ou abre Personalizar para ativar os widgets. Em **Personalizar**, escolhe Pérola para a variante clara Giz. Os fundos definidos pelo utilizador têm prioridade. Para voltar à seleção automática usa **Definições → Fundo → Usar o fundo do tema**.
+O Vetra 0.9 abre com o tema Noite e o fundo Eclipse. Em **Personalizar**, escolhe Pérola para a variante clara Luz. Seda e Giz estão disponíveis na galeria. Os fundos definidos pelo utilizador têm prioridade. Para voltar à seleção automática usa **Definições → Fundo → Usar o fundo do tema**.
 
-O botão Vetra e o primeiro ícone do dock abrem Aplicações. Os indicadores ao lado do símbolo mudam de ambiente. O canto superior direito reúne os avisos, a rede, o som e o calendário. Em **Personalizar → Aparência → Reduzir movimento** podes desligar as animações de entrada, os reflexos e a elevação dos ícones.
+O botão Vetra e o primeiro ícone do dock abrem Aplicações. Os números ao lado do símbolo mudam de ambiente. O canto superior direito reúne os avisos, a rede, o som e o calendário. Em **Personalizar → Aparência → Reduzir movimento** podes desligar as animações de entrada, as transições e a elevação dos ícones.
 
 As builds de teste desta branch ficam em **Actions → Vetra Live → Artifacts → Vetra-Live-amd64** após aprovação dos testes automáticos. As Releases correspondem à branch principal.
 

@@ -44,6 +44,7 @@ QLabel { padding:5px; color:#536073; }
 """)
 def tool(icon,text,tip,handler):
     b=QPushButton(glyph(icon),text)
+    b.setIconSize(QSize(18,18))
     b.setToolTip(tip)
     b.clicked.connect(lambda:handler())
     return b
@@ -107,7 +108,7 @@ class Page(QWidget):
         top.addWidget(self.next)
         top.addWidget(tool("go-up","","Subir",lambda:self.go(self.path.parent)))
         self.address=QLineEdit()
-        self.address.addAction(glyph("home"),QLineEdit.ActionPosition.LeadingPosition)
+        self.address.addAction(folder,QLineEdit.ActionPosition.LeadingPosition)
         self.address.returnPressed.connect(lambda:self.go(Path(self.address.text()).expanduser()))
         top.addWidget(self.address,3)
         self.search=QLineEdit()
@@ -124,8 +125,15 @@ class Page(QWidget):
         for glyph_name,action,tip in [("cut","cut","Cortar"),("copy","copy","Copiar"),("paste","paste","Colar"),("notes","rename","Mudar nome"),("trash","trash","Mover para a Reciclagem")]:
             controls.addWidget(tool(glyph_name,"",tip,lambda a=action:self.perform(a)))
         controls.addStretch()
-        controls.addWidget(tool("view-list-icons","Ícones","Mostrar ícones",lambda:self.stack.setCurrentIndex(0)))
-        controls.addWidget(tool("view-list-details","Detalhes","Mostrar detalhes",lambda:self.stack.setCurrentIndex(1)))
+        from PyQt6.QtWidgets import QButtonGroup
+        self.mode=QButtonGroup(self)
+        for n,(ico,text) in enumerate([("view-list-icons","Ícones"),("view-list-details","Detalhes")]):
+            b=tool(ico," "+text,"Mostrar "+text.lower(),lambda i=n:self.stack.setCurrentIndex(i))
+            b.setCheckable(True)
+            b.setObjectName("view")
+            self.mode.addButton(b,n)
+            b.setChecked(n==0)
+            controls.addWidget(b)
         layout.addLayout(controls)
         line=QFrame()
         line.setFixedHeight(1)
@@ -152,8 +160,8 @@ class Page(QWidget):
             if compact: self.places[p].setStyleSheet("padding:4px 10px;")
             self.places[p].setIconSize(QSize(18,18))
             side.addWidget(self.places[p])
-        side.addStretch()
         side.addWidget(tool("trash","  Reciclagem","Reciclagem",lambda:subprocess.Popen(["vetra","trash"])))
+        side.addStretch()
         main.addLayout(side)
         self.stack=QStackedWidget()
         grid=QListView()
@@ -187,7 +195,7 @@ class Page(QWidget):
         main.addWidget(self.stack,1)
         layout.addLayout(main,1)
         self.status=QLabel()
-        self.status.setContentsMargins(186,0,0,0)
+        self.status.setContentsMargins(2,0,0,0)
         layout.addWidget(self.status)
         self.fs.directoryLoaded.connect(lambda _:self.count())
         self.go(path)
@@ -278,7 +286,7 @@ class Page(QWidget):
             self.cursor+=1
         self.prev.setEnabled(self.cursor>0)
         self.next.setEnabled(self.cursor+1<len(self.history))
-        self.address.setText(str(self.path))
+        self.address.setText("~"+str(self.path)[len(str(HOME)):] if self.path.is_relative_to(HOME) else str(self.path))
         self.filter.directory=str(self.path)
         self.search.clear()
         index=self.filter.mapFromSource(self.fs.setRootPath(str(self.path)))

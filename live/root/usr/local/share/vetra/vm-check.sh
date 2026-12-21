@@ -18,8 +18,6 @@ wait_for test -f "$XDG_RUNTIME_DIR/vetra-ready"
 wmctrl -m | grep 'Name: Vetra'
 test ! -d "$HOME/Documents"
 test -d "$HOME/Documentos"
-python3 -c 'from data import modify; modify(links=["computer"])'
-sleep 1.4
 # Drag the first shortcut into another cell and check that the desktop saved it.
 xdotool mousemove 51 103 mousedown 1
 sleep .3
@@ -30,7 +28,7 @@ sleep .4
 python3 - <<'PY'
 from data import *
 assert prefs().get("positions",{}).get("computer")==[1,0],prefs()
-modify(positions={},links=[])
+modify(positions={})
 p=DESK/"teste.txt"
 p.write_text("Vetra")
 preserve(p)
@@ -118,6 +116,10 @@ for pair in calc:Calculadora settings:Definições monitor:Monitor photos:Imagen
     app_pid=$!
     wait_for focused "$title"
     sleep .65
+    if [[ $name == settings || $name == personal ]]; then
+        echo "VETRA_CAPTURE $name"
+        sleep 3
+    fi
     if [[ $name == calc ]]; then
         xdotool key 2 3 Return
         wait_for focused "23"

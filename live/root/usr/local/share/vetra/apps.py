@@ -350,7 +350,8 @@ def viewer():
 def settings():
     layout=row()
     nav=QListWidget()
-    nav.setFixedWidth(174)
+    nav.setFixedWidth(186)
+    nav.setObjectName("sidebar")
     nav.setIconSize(QSize(18,18))
     stack=QStackedWidget()
     layout.addWidget(nav)
@@ -363,7 +364,8 @@ def settings():
         w=QWidget()
         stack.addWidget(w)
         box=QVBoxLayout(w)
-        box.setSpacing(14)
+        box.setContentsMargins(28,6,14,12)
+        box.setSpacing(15)
         box.addWidget(label(title,"title"))
         return box
     box=section("Ecrã")
@@ -386,9 +388,13 @@ def settings():
         modes.setCurrentText(current.get(dev,""))
     output.currentTextChanged.connect(select)
     output.addItems(list(devices))
+    box.addWidget(label("Monitor"))
     box.addWidget(output)
     box.addWidget(label("Resolução da máquina virtual"))
     box.addWidget(modes)
+    if not devices:
+        output.setPlaceholderText("Sem monitor detetado")
+        modes.setPlaceholderText("Indisponível")
     def apply():
         dev=output.currentText()
         mode=modes.currentText()
@@ -396,13 +402,30 @@ def settings():
         result=run("xrandr","--output",dev,"--mode",mode)
         if result: warn(result)
         else: current[dev]=mode
-    box.addWidget(button("Aplicar resolução",apply,primary=True))
+    actions=row(box)
+    actions.addStretch()
+    actions.addWidget(button("Aplicar resolução",apply,primary=True))
     box.addStretch()
     box=section("Fundo do ambiente de trabalho")
     def wall(file=None):
         if not file: file=QFileDialog.getOpenFileName(win,"Fundo",str(HOME),"Imagens (*.jpg *.png *.jpeg)")[0]
         if file and not QPixmap(str(file)).isNull():
             data.modify(wall=str(file))
+    preview=QLabel()
+    preview.setAlignment(Qt.AlignmentFlag.AlignLeft)
+    def refresh_preview():
+        cfg=data.prefs()
+        standard="Eclipse.jpg" if cfg.get("theme","Noite") in ("Noite","Ameixa","Contraste") else "Luz.jpg"
+        path=cfg.get("wall") or str(Path(__file__).with_name(standard))
+        if path!=preview.property("wall"):
+            preview.setProperty("wall",path)
+            pic=QPixmap(path)
+            if not pic.isNull(): preview.setPixmap(pic.scaledToHeight(170,Qt.TransformationMode.SmoothTransformation))
+    refresh_preview()
+    timer=QTimer(preview)
+    timer.timeout.connect(refresh_preview)
+    timer.start(1000)
+    box.addWidget(preview)
     box.addWidget(button("Escolher imagem",wall,"photos"))
     box.addWidget(button("Galeria de fundos",lambda:sp.Popen(["vetra","personal","wall"]),"photos"))
     box.addWidget(button("Usar o fundo do tema",lambda:data.modify(wall=None),"updates"))

@@ -39,7 +39,21 @@ for _ in range(60):
     time.sleep(.25)
 s.sendall(b"screendump quick.ppm\n")
 time.sleep(1)
+pending={"settings","personal"}
+deadline=time.monotonic()+80
+while pending and time.monotonic()<deadline:
+    log=Path("evidence/serial.log").read_bytes()
+    if any(v in log for v in [b"Traceback",b"VETRA_VM_FAILED",b"VETRA_SUITE_OK"]): break
+    for name in list(pending):
+        if ("VETRA_CAPTURE "+name).encode() in log:
+            s.sendall(f"screendump {name}.ppm\n".encode())
+            pending.remove(name)
+            time.sleep(.6)
+    time.sleep(.2)
 PY
+for pic in settings personal; do
+    if [[ -s "$pic.ppm" ]]; then convert "$pic.ppm" -quality 95 "evidence/$pic.jpg"; fi
+done
 for n in $(seq 1 95); do
     grep -qE 'VETRA_SUITE_OK|VETRA_VM_FAILED|Traceback' evidence/serial.log && break
     sleep 2

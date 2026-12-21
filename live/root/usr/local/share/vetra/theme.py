@@ -64,18 +64,18 @@ def apply(app,css):
         """
         ink="#d5e0f0" if QColor(bg).lightness()<128 else ac
         out+=f"""
-        QFrame#sheet {{border:1px solid {hover};border-radius:24px;background:{bg};}}
+        QFrame#sheet {{border:0;background:transparent;}}
         QPushButton#digit {{background:{base};color:{fg};}}
         QPushButton#digit:hover {{background:{hover};}}
         QPushButton#digit:pressed {{background:{tint};}}
         QComboBox::drop-down {{border:0;width:28px;}}
         QWidget#caption QLabel {{font-weight:600;color:{fg};background:transparent;}}
-        QLabel#title {{font-size:18pt;font-weight:500;}}
+        QLabel#title {{font-size:17pt;font-weight:600;}}
         QPushButton#primary {{background:{fg};color:{bg};padding:9px 15px;border-radius:12px;font-weight:600;}}
         QPushButton#primary:hover {{background:{ink};color:{bg};}}
         QPushButton#close:hover {{background:#c54a63;}}
         QPushButton[here="true"] {{color:{ink};background:{tint};}}
-        QPushButton#place {{text-align:left;padding:10px 12px;border-radius:12px;}}
+        QPushButton#place {{text-align:left;padding:10px 12px;border-radius:10px;}}
         QTabBar::tab:selected {{background:{base};color:{fg};border-radius:12px;}}
         QListWidget::item {{padding:8px;border-radius:9px;}}
         QListWidget::item:selected {{background:{tint};color:{fg};}}
@@ -86,9 +86,23 @@ def apply(app,css):
         QSlider::handle:horizontal {{background:{fg};border:1px solid {hover};width:16px;margin:-6px 0;border-radius:9px;}}
         QToolButton#appTile {{background:transparent;border-radius:14px;font-size:9pt;}}
         QToolButton#appTile:hover {{background:{tint};}}
-        QLineEdit#find {{background:transparent;border:none;font-size:13pt;padding:8px 0;}}
-        QLineEdit#find:focus {{border:none;}}
+        QLineEdit#find {{background:{base};border:1px solid {hover};border-radius:13px;font-size:11pt;padding:11px 13px;}}
+        QLineEdit#find:focus {{border-color:{tint};}}
         QLabel#section {{color:{muted};font-weight:500;font-size:10pt;}}
+        """
+        out+=f"""
+        QListWidget#sidebar {{background:transparent;border:0;padding:0;outline:0;}}
+        QListWidget#sidebar::item {{border-radius:10px;padding:12px 10px;}}
+        QListWidget#sidebar::item:hover {{background:{hover};}}
+        QListWidget#sidebar::item:selected {{background:{tint};color:{fg};font-weight:600;}}
+        QPushButton:disabled {{color:{muted};}}
+        QPushButton#view:checked {{background:{tint};color:{fg};}}
+        QPushButton#view {{border-radius:9px;padding:7px 10px;}}
+        QFrame#hairline {{background:{hover};border:0;}}
+        QComboBox {{padding:10px 16px;background:{base};}}
+        QComboBox QAbstractItemView {{background:{bg};color:{fg};padding:5px;outline:0;}}
+        QComboBox QAbstractItemView::item {{padding:8px;}}
+        QFrame#sheet QLineEdit#find {{background:{base};border-radius:14px;}}
         """
         app.setStyleSheet(out)
         from art import symbol_names,icon

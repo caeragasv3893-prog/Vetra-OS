@@ -13,48 +13,125 @@ from theme import THEMES,ACCENTS
 
 def cards(group=column):
     nav=QListWidget()
-    nav.setFixedWidth(174)
-    nav.setStyleSheet("QListWidget::item{padding:10px;border-radius:8px;}")
+    nav.setFixedWidth(186)
+    nav.setObjectName("sidebar")
+    nav.setIconSize(QSize(18,18))
     stack=QStackedWidget()
     h=row(group)
     h.addWidget(nav)
     h.addWidget(stack,1)
     def section(title,key):
-        nav.addItem(QListWidgetItem(icon(key),title))
+        nav.addItem(QListWidgetItem(icon(key),"  "+title))
         page=QWidget()
         panel=QVBoxLayout(page)
-        panel.setSpacing(12)
+        panel.setContentsMargins(23,6,8,8)
+        panel.setSpacing(9)
         panel.addWidget(label(title,"title"))
         stack.addWidget(page)
         return panel
     nav.currentRowChanged.connect(stack.setCurrentIndex)
     return nav,section
 
+class PreferenceSwitch(QCheckBox):
+    def __init__(self,title,key,default):
+        super().__init__(title)
+        self.setFixedHeight(34)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setChecked(bool(prefs().get(key,default)))
+        self.position=float(self.isChecked())
+        self.toggled.connect(lambda v:modify(**{key:v}))
+        self.toggled.connect(self.slide)
+
+    def hitButton(self,pos):
+        return self.rect().contains(pos)
+
+    def slide(self,on):
+        from motion import tween
+        start=self.position
+        def step(t):
+            self.position=start+(float(on)-start)*t
+            self.update()
+        tween(self,"_switch",170,step)
+
+    def paintEvent(self,e):
+        from PyQt6.QtGui import QPainter,QColor
+        import theme
+        bg,base,fg,hover,tint,ac,muted=theme.colors()
+        p=QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self.underMouse() or self.hasFocus():
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(hover))
+            p.drawRoundedRect(self.rect(),9,9)
+        p.setPen(QColor(fg))
+        p.drawText(self.rect().adjusted(7,0,-55,0),Qt.AlignmentFlag.AlignVCenter,self.text())
+        p.setPen(Qt.PenStyle.NoPen)
+        x=self.width()-47
+        p.setBrush(QColor(ac if self.isChecked() else ("#52545b" if QColor(bg).lightness()<128 else "#aaafb7")))
+        p.drawRoundedRect(x,6,38,22,11,11)
+        p.setBrush(QColor("#ffffff"))
+        p.drawEllipse(x+3+round(16*self.position),9,16,16)
+        p.end()
+
 def toggle(box,title,key,default):
-    b=QCheckBox(title)
-    b.setChecked(bool(prefs().get(key,default)))
-    b.toggled.connect(lambda v:modify(**{key:v}))
-    box.addWidget(b)
+    box.addWidget(PreferenceSwitch(title,key,default))
+
+class Swatch(QPushButton):
+    """Live colour samples for the six appearance presets."""
+    def __init__(self,title,palette):
+        super().__init__(title)
+        self.sample=palette
+        self.setFixedHeight(74)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setCheckable(True)
+        self.setChecked(prefs().get("theme","Noite")==title)
+        self.clicked.connect(lambda:modify(theme=title,accent=None))
+
+    def paintEvent(self,e):
+        import theme
+        from PyQt6.QtGui import QPainter,QColor,QPen
+        from PyQt6.QtCore import QRectF
+        p=QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        bg,base,fg,hover,tint,ac,muted=self.sample
+        w=self.width()
+        selected=self.isChecked()
+        p.setPen(QPen(QColor(theme.colors()[2] if selected or self.hasFocus() else theme.colors()[6] if self.underMouse() else theme.colors()[3]),2 if selected else 1))
+        p.setBrush(QColor(base))
+        p.drawRoundedRect(QRectF(1,1,w-2,72),12,12)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(tint))
+        p.drawRoundedRect(9,9,38,56,6,6)
+        for i in range(3):
+            p.setBrush(QColor(ac if not i else muted))
+            p.drawRoundedRect(15,18+i*11,26-i*5,4,2,2)
+        p.setPen(QColor(fg))
+        p.drawText(56,29,self.text())
+        p.setPen(Qt.PenStyle.NoPen)
+        for i,c in enumerate([ac,muted,hover]):
+            p.setBrush(QColor(c))
+            p.drawEllipse(56+i*16,43,12,12)
+        p.end()
 
 def personal():
     nav,section=cards()
     panel=section("Aparência","theme")
     grid=QGridLayout()
     panel.addLayout(grid)
-    for i,(title,(bg,base,fg,hover,tint,ac,muted)) in enumerate(THEMES.items()):
-        def settheme(t=title):
-            modify(theme=t,accent=None)
-        b=button(title,settheme)
-        b.setFixedHeight(78)
-        b.setStyleSheet(f"QPushButton{{background:{bg};color:{fg};border:1px solid {muted};border-bottom:7px solid {ac};border-radius:11px;font-size:11pt;}}QPushButton:hover{{border:2px solid {ac};}}")
+    from PyQt6.QtWidgets import QButtonGroup
+    group=QButtonGroup(win)
+    grid.setSpacing(9)
+    for i,(title,palette) in enumerate(THEMES.items()):
+        b=Swatch(title,palette)
+        group.addButton(b)
         grid.addWidget(b,i//3,i%3)
     panel.addWidget(label("Cor de destaque"))
     bar=row(panel)
     for color in ACCENTS:
         b=button("",lambda c=color:modify(accent=c))
-        b.setFixedSize(38,38)
+        b.setFixedSize(30,30)
         b.setToolTip(color)
-        b.setStyleSheet(f"background:{color};border-radius:19px;")
+        b.setStyleSheet(f"QPushButton{{background:{color};border-radius:15px;}} QPushButton:hover,QPushButton:focus{{border:2px solid palette(window-text);}}")
         bar.addWidget(b)
     bar.addStretch()
     toggle(panel,"Texto maior","large",False)
@@ -102,7 +179,7 @@ def personal():
         align.addWidget(button(title,lambda k=key:modify(align=k),primary=True))
     panel.addStretch()
     panel=section("Widgets","monitor")
-    for title,key,initial in [("Relógio","clock",False),("Desempenho","stats",False),("Calendário","calendar",False),
+    for title,key,initial in [("Relógio","clock",True),("Desempenho","stats",True),("Calendário","calendar",False),
                               ("Notificações","alerts",True),("Não incomodar","quiet",False)]:
         toggle(panel,title,key,initial)
     panel.addStretch()
