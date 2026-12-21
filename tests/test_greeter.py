@@ -99,11 +99,12 @@ class Gates(unittest.TestCase):
             self.w.resize(width,height);self.app.processEvents()
             self.assertTrue(self.w.rect().contains(self.w.card.geometry()))
             self.assertGreater(self.w.entry.width(),230)
-    def test_split_layout_never_overlaps_the_form(self):
+    def test_native_wallpaper_covers_both_field_and_clock(self):
         self.make()
         for width,height in [(640,480),(800,600),(1280,800),(1920,1080)]:
             self.w.resize(width,height);self.app.processEvents()
-            self.assertFalse(self.w.artbox().intersects(self.w.card.geometry()))
+            self.assertEqual(self.w.artbox(),self.w.rect())
+            self.assertTrue(self.w.artbox().contains(self.w.card.geometry()))
             self.assertTrue(self.w.artbox().contains(self.w.clock.geometry()))
             self.assertTrue(self.w.artbox().contains(self.w.date.geometry()))
 
@@ -114,7 +115,8 @@ class Gates(unittest.TestCase):
         self.assertTrue(self.w.rect().contains(self.w.card.geometry()))
         self.assertTrue(self.w.action.isVisible())
         self.assertTrue(self.w.back.isVisible())
-        self.assertFalse(self.w.card.geometry().intersects(self.w.artbox()))
+        self.assertTrue(self.w.artbox().contains(self.w.card.geometry()))
+        self.assertFalse(self.w.card.geometry().intersects(self.w.mark.geometry()))
 
     def test_lock_has_its_own_full_seat_and_no_extra_dismissal(self):
         self.make(True,"teste")
@@ -144,6 +146,42 @@ class Gates(unittest.TestCase):
             self.assertGreaterEqual(self.w.card.height(),self.w.action.y()+self.w.action.height())
             self.assertEqual(self.b.starts,0)
             self.w.close()
+
+    def test_arrival_does_not_swallow_or_delay_keys(self):
+        self.make();self.w.activateWindow();self.w.raise_();self.w.entry.setFocus()
+        self.w.transition("arrival")
+        QTest.keyClicks(self.w.entry,"conta")
+        self.assertEqual(self.w.entry.text(),"conta")
+        QTest.keyClick(self.w.entry,Qt.Key.Key_Return)
+        self.b.emit("show-prompt","Password:","secret")
+        QTest.keyClicks(self.w.entry,"senha-apenas-fixture")
+        self.assertEqual(self.w.entry.text(),"senha-apenas-fixture")
+        self.assertEqual(self.w.entry.echoMode(),QLineEdit.EchoMode.Password)
+        QTest.keyClick(self.w.entry,Qt.Key.Key_Return)
+        self.assertEqual(self.b.responses,1);self.assertEqual(self.w.entry.text(),"")
+
+    def test_reduced_motion_settles_without_touching_conversation(self):
+        self.make();self.w.transition("arrival")
+        self.assertIsNotNone(self.w.motion)
+        self.w.set_reduced(True)
+        self.assertTrue(self.w.motion_toggle.isChecked())
+        self.assertEqual(self.w.progress,1.)
+        self.enter("conta");self.b.emit("show-prompt","Password:","secret")
+        self.assertEqual(self.w.progress,1.)
+        self.assertIsNone(self.w.motion)
+        self.w.motion_toggle.click()
+        self.assertFalse(self.w.reduced);self.assertEqual(self.w.phase,"prompt")
+
+    def test_inline_arrow_is_a_real_named_keyboard_action(self):
+        self.make();self.w.entry.setText("conta")
+        QTest.keyClick(self.w.action,Qt.Key.Key_Return)
+        self.assertEqual(self.b.accounts,["conta"])
+        self.b.emit("show-prompt","Password:","secret")
+        self.assertEqual(self.w.action.accessibleName(),"Entrar")
+        self.enter("tentativa");self.b.emit("authentication-complete")
+        self.assertEqual(self.w.action.accessibleName(),"Tentar novamente")
+        QTest.keyClick(self.w.action,Qt.Key.Key_Return)
+        self.assertEqual(self.b.accounts,["conta","conta"]);self.assertEqual(self.b.starts,0)
 
     def test_seat_fills_screen_even_without_a_window_manager(self):
         self.make()

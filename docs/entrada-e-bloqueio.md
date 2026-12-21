@@ -17,3 +17,15 @@ A política candidata não usa um marcador de QA. Só a instalação local Light
 
 
 Integração: [LightDM](https://github.com/canonical/lightdm), [light-locker](https://github.com/the-cavalry/light-locker), [pacote Debian](https://packages.debian.org/trixie/lightdm). A greeter e a composição visual são do Vetra.
+
+## Controlos no ecrã de entrada
+
+O fundo é o wallpaper Seda instalado com o sistema, nunca a imagem de outra sessão. O campo de entrada recebe o foco imediatamente. A identificação é manual: não se revela uma lista de contas. No bloqueio, a conta sugerida vem do LightDM; não equivale a autenticação e não dispensa o PAM.
+
+- Usa **Enter** ou a seta do campo para continuar; após uma recusa, **Enter** na ação de repetir. No início de sessão podes escolher outra conta. Questões adicionais de PAM são apresentadas como texto, sem assumir que toda a pergunta pede uma palavra-passe.
+- **F8** ou o botão de movimento muda de imediato a animação do greeter atual. Para a tornar reduzida por omissão para todo o sistema, o administrador pode criar `/etc/vetra/reduce-motion`. Não se abre a pasta pessoal de nenhuma conta antes de autenticar.
+- A distribuição do teclado é lida do X11 pelo LightDM. O seletor oferece apenas disposições disponíveis e verifica o resultado após a alteração. O aviso **Caps Lock ativado** só aparece num campo de segredo quando o servidor gráfico confirma o estado.
+- No início de sessão, o menu de energia só mostra ações permitidas pelo LightDM. Reiniciar e desligar exigem uma segunda confirmação, com **Cancelar** selecionado por omissão. O bloqueio não expõe estes atalhos de energia.
+- Não se desenha uma transição fictícia para o desktop. Só o LightDM abre ou retoma uma sessão depois do resultado da autenticação.
+
+No bloqueio, a hora do sistema é composta em vetor por trás do relevo do Seda e a data acima. Em ecrãs largos o calendário mostra **apenas o mês civil**: não consulta eventos, mensagens, multimédia nem informação da sessão. O formulário continua logo disponível, mesmo com movimento reduzido.

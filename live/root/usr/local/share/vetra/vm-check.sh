@@ -233,6 +233,12 @@ QT_QPA_PLATFORM=offscreen python3 tests/notification_ui_smoke.py
 # Real application data fixture runs in a newly created HOME; no user documents.
 python3 tests/native_apps_smoke.py
 echo VETRA_NATIVE_APPS_OK
+# Native Explorer workflow and search/transfer invariants on private fixtures.
+VETRA_SRC=/usr/local/share/vetra python3 tests/test_file_search.py
+PYTHONPATH=/usr/local/share/vetra python3 tests/test_file_ops.py
+VETRA_SRC=/usr/local/share/vetra python3 tests/explorer_workflow_smoke.py
+VETRA_SRC=/usr/local/share/vetra python3 tests/file_commands_ui_probe.py
+echo VETRA_EXPLORER_OK
 test -f /run/vetra-persistent
 echo VETRA_PERSIST_OK > "$HOME/Documentos/ci-check.txt"
 sync

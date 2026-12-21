@@ -8,7 +8,7 @@ python3 python3-pyqt6 python3-xlib python3-pyqt6.qtsvg python3-pyqt6.qtwebengine
 wmctrl xdotool procps less nano bash-completion xz-utils unzip
 python3-openpyxl python3-docx python3-xlsxwriter python3-lxml python3-typing-extensions
 ffmpeg openssh-client freerdp3-x11 restic usbutils pciutils bluez cups-client ufw
-python3-dbus python3-gi gir1.2-glib-2.0
+python3-dbus python3-gi gir1.2-glib-2.0 libglib2.0-bin
 picom
 brightnessctl power-profiles-daemon
 lightdm light-locker lightdm-gtk-greeter gir1.2-lightdm-1

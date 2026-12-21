@@ -19,13 +19,24 @@ rm -f "$root/etc/os-release"
 cp -a live/root/. "$root/"
 # Ship the native test gate alongside the CI-only guest checks.
 mkdir -p "$root/usr/local/share/vetra/tests"
-cp live/tests/dock_preview_smoke.py live/tests/native_apps_smoke.py live/tests/notification_bus_smoke.py live/tests/notification_ui_smoke.py live/tests/notification_panel_x11.py tools/test_vector_icons.py tools/test-desktop-refresh.py tools/test_preferences.py "$root/usr/local/share/vetra/tests/"
+cp live/tests/dock_preview_smoke.py live/tests/native_apps_smoke.py live/tests/notification_bus_smoke.py live/tests/notification_ui_smoke.py live/tests/notification_panel_x11.py live/tests/explorer_workflow_smoke.py live/tests/test_file_search.py tests/test_file_ops.py tests/file_commands_ui_probe.py tools/test_vector_icons.py tools/test-desktop-refresh.py tools/test_preferences.py "$root/usr/local/share/vetra/tests/"
 find "$root/usr/local/bin" -type f -exec chmod 755 {} +
 chmod 0755 "$root/usr/local/sbin/vetra-enable-login"
 mkdir -p "$root/home/vetra"/{"Ambiente de Trabalho",Transferências,Modelos,Público,Documentos,Música,Imagens,Vídeos}
 chown -R 1000:1000 "$root/home/vetra"
 chroot "$root" /usr/bin/python3 -m compileall -q /usr/local/share/vetra
 chroot "$root" /usr/bin/python3 /usr/local/share/vetra/atlas.py
+# Check dependencies in the actual final rootfs, not the runner. This does
+# not replace the real guest login/lock and freedesktop notification gates.
+for pair in libglib2.0-bin:gdbus systemd:loginctl systemd:systemd-detect-virt light-locker:light-locker; do
+    pkg=${pair%:*}; path=/usr/bin/${pair#*:}
+    if [[ ! -x "$root$path" ]] || ! chroot "$root" /usr/bin/dpkg-query -L "$pkg" | grep -Fx "$path" >/dev/null; then
+        printf 'Missing session dependency in guest: %s (%s)\n' "$path" "$pkg" >&2; exit 1
+    fi
+done
+chroot "$root" /usr/bin/gdbus help >/dev/null
+chroot "$root" /usr/bin/loginctl --version >/dev/null
+chroot "$root" /usr/bin/systemd-detect-virt --version >/dev/null
 chroot "$root" /usr/bin/dpkg-query -W > out/packages.txt
 if grep -Eq '^(plasma-|kwin-|kde-|sddm|libkf[56]|dolphin|konsole|breeze|xfce4|gnome-shell|openbox)' out/packages.txt; then
     echo "Unexpected desktop dependency" >&2

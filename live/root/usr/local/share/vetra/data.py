@@ -67,8 +67,7 @@ def prompt(owner,folder,kind,old=None):
     if old==target: return
     if os.path.lexists(target): raise ValueError("O nome já está a ser usado.")
     if old:
-        protect(old)
-        old.rename(target)
+        commands().run("rename",[old],name=value)
     elif kind=="folder": target.mkdir()
     else: target.touch(exist_ok=False)
     return target
@@ -83,59 +82,64 @@ def protect(p):
 def clipboard(paths,move=False):
     if not paths: return
     mime=QMimeData()
-    mime.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])
-    if move: mime.setData("application/x-vetra-move",b"1")
+    urls=[QUrl.fromLocalFile(str(p)) for p in paths]
+    mime.setUrls(urls)
+    mime.setData("x-special/gnome-copied-files",b"\n".join([b"cut" if move else b"copy"]+[bytes(u.toEncoded()) for u in urls]))
+    if move:
+        mime.setData("application/x-vetra-move",b"1")
+        mime.setData("application/x-kde-cutselection",b"1")
     QApplication.clipboard().setMimeData(mime)
 
+def commands():
+    global _commands
+    if "_commands" not in globals():
+        from file_ops import Commands
+        _commands=Commands(HOME,TRASH,DESK)
+    return _commands
+
+def clip_items():
+    mime=QApplication.clipboard().mimeData()
+    if not mime:return [],False
+    gnome=bytes(mime.data("x-special/gnome-copied-files"))
+    if len(gnome)>4*1024*1024:raise ValueError("Seleção demasiado grande.")
+    foreign=gnome.splitlines() if gnome else []
+    if foreign and foreign[0] not in (b"copy",b"cut"):raise ValueError("Área de transferência inválida.")
+    urls=mime.urls() if mime.hasUrls() else [QUrl.fromEncoded(u) for u in foreign[1:] if u]
+    if not urls:return [],False
+    if not urls or any(not u.isLocalFile() or u.host() not in ("","localhost") for u in urls):
+        raise ValueError("Só se podem colar ficheiros locais.")
+    paths=[Path(u.toLocalFile()) for u in urls]
+    if any(not p.is_absolute() for p in paths):raise ValueError("Caminho inválido na área de transferência.")
+    move=bytes(mime.data("application/x-vetra-move"))==b"1" or bytes(mime.data("application/x-kde-cutselection"))==b"1"
+    if foreign and foreign[0]==b"cut":
+        # A conflicting secondary format must never turn a copy into a move.
+        if [QUrl.fromEncoded(u) for u in foreign[1:] if u]!=urls:raise ValueError("Seleção ambígua na área de transferência.")
+        move=True
+    return paths,move
+
 def transfer(paths,folder,move=False):
-    folder=folder.resolve()
-    if not folder.is_relative_to(HOME): raise ValueError("Escolhe uma pasta pessoal de destino.")
-    for p in paths:
-        if not p.is_absolute() or not p.name: raise ValueError("Caminho inválido.")
-        if p.is_dir() and folder.is_relative_to(p.resolve()): raise ValueError("Não podes copiar uma pasta para dentro de si própria.")
-        if move and p.parent==folder: continue
-        target=unique(folder/p.name)
-        if move:
-            protect(p)
-            p.rename(target)
-        elif p.is_symlink(): raise ValueError("Escolhe o ficheiro original.")
-        elif p.is_dir(): shutil.copytree(p,target,symlinks=True)
-        elif p.is_file(): shutil.copy2(p,target)
-        else: raise ValueError("Este item não é um ficheiro normal.")
+    return commands().run("move" if move else "copy",paths,folder)
 
 def paste(folder):
-    mime=QApplication.clipboard().mimeData()
-    if not mime or not mime.hasUrls(): return
-    paths=[Path(u.toLocalFile()) for u in mime.urls() if u.isLocalFile()]
-    move=mime.hasFormat("application/x-vetra-move")
-    transfer(paths,folder,move)
-    if move: QApplication.clipboard().clear()
+    paths,move=clip_items()
+    if not paths:return
+    result=transfer(paths,folder,move)
+    if move and result and clip_items()==(paths,move):QApplication.clipboard().clear()
+    return result
 
 def recycle(paths):
-    for p in paths:
-        protect(p)
-        dest=TRASH/uuid.uuid4().hex
-        dest.mkdir()
-        write_json(dest/"source.json",{"path":str(p),"time":time.time()})
-        p.rename(dest/"item")
-    if paths: notify("Item movido para a Reciclagem" if len(paths)==1 else f"{len(paths)} itens movidos para a Reciclagem",
-                     "Ficheiros",paths[0].name if len(paths)==1 else "")
+    if not paths:return []
+    results=commands().run("trash",paths)
+    notify("Item movido para a Reciclagem" if len(results)==1 else f"{len(results)} itens movidos para a Reciclagem",
+           "Ficheiros",paths[0].name if len(results)==1 else "")
+    return results
 
-def recycled():
-    out=[]
-    for p in TRASH.iterdir():
-        record=read_json(p/"source.json",{})
-        if "path" in record and os.path.lexists(p/"item"): out.append((record["time"],Path(record["path"]),p))
-    return sorted(out,reverse=True)
+def recycled():return commands().recycled()
 
 def restore(p):
-    original=Path(read_json(p/"source.json",{})["path"])
-    protect(original)
-    target=unique(original if original.parent.is_dir() else DESK/original.name)
-    (p/"item").rename(target)
-    (p/"source.json").unlink()
-    p.rmdir()
+    target=commands().restore(p)
     notify("Item restaurado","Ficheiros",target.name)
+    return target
 
 def preserve(path):
     if not path or not path.is_file() or path.is_symlink() or path.stat().st_size>30_000_000: return
@@ -145,12 +149,8 @@ def preserve(path):
     write_json(where/"info.json",{"path":str(path),"time":time.time()})
 
 def pack(paths):
-    if not paths: return
-    target=unique(paths[0].parent/(paths[0].stem+".zip"))
-    with zipfile.ZipFile(target,"x",compression=zipfile.ZIP_DEFLATED) as z:
-        for p in paths:
-            for f in ([p]+list(p.rglob("*")) if p.is_dir() else [p]):
-                if not f.is_symlink() and (f.is_dir() or f.is_file()): z.write(f,f.relative_to(p.parent))
+    if not paths:return
+    target,=commands().run("zip",paths)
     notify("Arquivo ZIP criado","Arquivo",target.name)
     return target
 

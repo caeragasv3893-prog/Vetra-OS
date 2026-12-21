@@ -111,6 +111,35 @@ def report(stage):
     print(json.dumps({"stage":stage},ensure_ascii=False),flush=True)
 
 
+def verify_blank_disk(handle, disk, progress=None):
+    """Read every byte from the already identity-checked, read-only disk descriptor."""
+    size=disk["bytes"]
+    serial=disk["id"].partition(":")[0]
+    if size<512 or not re.fullmatch(r"[a-f0-9]{32}",serial):
+        raise Refused("Não foi possível verificar o tamanho ou a marca do disco.")
+    marker=(MAGIC+serial.encode("ascii")+b"\n").ljust(512,b"\0")
+    # Starting at zero avoids a recurring 512-byte misalignment. Compare complete
+    # native bytes buffers in C; no sparse-file assumptions or metadata shortcuts.
+    zero=bytes(4*1024*1024)
+    offset=0; next_percent=25
+    handle.seek(0)
+    while offset<size:
+        count=min(len(zero),size-offset)
+        chunk=handle.read(count)
+        if len(chunk)!=count:
+            raise Refused("Leitura incompleta do disco. Não foi modificado.")
+        if offset==0:
+            clean=chunk[:512]==marker and chunk[512:]==zero[:count-512]
+        else:
+            clean=chunk==(zero if count==len(zero) else zero[:count])
+        if not clean:
+            raise Refused("O disco contém dados ou a sua marca mudou. Não foi modificado.")
+        offset+=count
+        if progress and offset*100>=size*next_percent:
+            progress(offset*100//size)
+            next_percent=(offset*100//size//25+1)*25
+
+
 def install(request):
     user=request.get("username",""); password=request.get("password","")
     credentials(user,password)
@@ -135,8 +164,7 @@ def install(request):
         for name in ("sfdisk","udevadm","mkfs.fat","mkfs.ext4","unsquashfs","grub-install","update-grub","chroot","mount","umount"):
             if shutil.which(name,path=FIXED_ENV["PATH"]) is None: raise Refused("A ISO não inclui "+name+".")
         report("A verificar que todo o disco está vazio")
-        if sp.run(["cmp","--silent","--bytes",str(d["bytes"]-512),"--ignore-initial=512:0",dev,"/dev/zero"],env=FIXED_ENV,cwd="/").returncode:
-            raise Refused("O disco contém dados além da marca Vetra. Não foi modificado.")
+        verify_blank_disk(handle,d,lambda percent:print(json.dumps({"scan_percent":percent}),flush=True))
         target(request)
         report("A preparar o disco virtual")
         run(["sfdisk","--lock=yes","--wipe","never","--wipe-partitions","never",dev],

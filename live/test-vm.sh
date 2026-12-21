@@ -81,6 +81,7 @@ done
 tail -100 evidence/serial.log
 grep -q VETRA_SUITE_OK evidence/serial.log
 grep -q VETRA_NOTIFICATION_PANEL_OK evidence/serial.log
+grep -q VETRA_EXPLORER_OK evidence/serial.log
 grep -q VETRA_FILES_READY evidence/serial.log
 grep -q VETRA_DESKTOP_READY evidence/serial.log
 qemu-img convert -f vdi -O raw test-data.vdi test-data.raw

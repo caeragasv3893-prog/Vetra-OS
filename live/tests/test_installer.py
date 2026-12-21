@@ -45,6 +45,26 @@ class Policy(unittest.TestCase):
             self.assertIsNone(self.allowed(signatures=found))
             self.assertEqual(image.read_bytes(),before)
 
+    def test_blank_scan_reads_every_byte(self):
+        import io
+        length=2*(4*1024**2)+1249
+        source=bytearray(length);source[:512]=MARK
+        info={"bytes":length,"id":"a1"*16+":254:0"}
+        seen=[]
+        stream=io.BytesIO(source)
+        engine.verify_blank_disk(stream,info,seen.append)
+        self.assertEqual(stream.tell(),length)
+        self.assertIn(100,seen)
+        # Dirty byte at marker, padding, first body byte, both sides of
+        # an internal read boundary, middle of the second chunk and final byte.
+        for offset in (0,198,512,4*1024**2-1,4*1024**2,6*1024**2,length-1):
+            with self.subTest(offset=offset):
+                source[offset]^=1
+                with self.assertRaises(engine.Refused):engine.verify_blank_disk(io.BytesIO(source),info)
+                source[offset]^=1
+        with self.assertRaises(engine.Refused):engine.verify_blank_disk(io.BytesIO(source[:-1]),info)
+        with self.assertRaises(engine.Refused):engine.verify_blank_disk(io.BytesIO(source),dict(info,id="bb"*16+":254:0"))
+
     def test_disk_guards(self):
         for kv in [
             {"kname":"nvme0n1"},{"kname":"vda1"},{"kname":"loop0"},{"kname":"../sda"},
