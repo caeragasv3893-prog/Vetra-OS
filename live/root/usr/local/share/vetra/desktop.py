@@ -10,6 +10,7 @@ from data import (STATE,DESK,HOME,prefs,modify,read_json,recycled,safely,clipboa
                   recycle,prompt,transfer,paste,pack,unpack)
 from theme import colors
 import lake
+from motion import tween
 
 def launch(*args):
     subprocess.Popen(["vetra",*args],start_new_session=True)
@@ -23,6 +24,11 @@ class Desktop(QWidget):
     def __init__(self,names):
         super().__init__(None,Qt.WindowType.FramelessWindowHint|Qt.WindowType.BypassWindowManagerHint)
         self.names=names
+        self.depth=0.
+        self.previous=None
+        self.mix=1.
+        self.last_event=None
+        self.alert_progress=1.
         self.shadows=[]
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
@@ -54,10 +60,27 @@ class Desktop(QWidget):
         default="Eclipse.jpg" if night else "Luz.jpg"
         path=self.cfg.get("wall") or str(Path(__file__).with_name(default))
         if path!=self.last:
+            self.previous=self.image if self.last else None
             self.last=path
             pic=QPixmap(path)
             if pic.isNull(): pic=QPixmap(str(self.wall))
             self.image=pic.scaled(self.size(),Qt.AspectRatioMode.KeepAspectRatioByExpanding,Qt.TransformationMode.SmoothTransformation)
+            self.soft=self.image.scaled(max(2,self.image.width()//36),max(2,self.image.height()//36),
+                                        Qt.AspectRatioMode.IgnoreAspectRatio,Qt.TransformationMode.SmoothTransformation)
+            if self.previous is not None:
+                def blend(t):
+                    self.mix=t
+                    if t>=1.: self.previous=None
+                    self.update()
+                tween(self,"_wallpaper",440,blend)
+        self.events=read_json(STATE/"events.json",[])
+        event=self.events[0] if self.events else None
+        if self.last_event!=event and event and self.cfg.get("alerts",True) and not self.cfg.get("quiet"):
+            def reveal(t):
+                self.alert_progress=t
+                self.update(QRect(0,70,self.width(),486))
+            tween(self,"_notification",380,reveal)
+        self.last_event=event
         total,idle,ram=metrics()
         cpu=1-(idle-self.cpu[1])/max(1,total-self.cpu[0])
         self.cpu=(total,idle,ram)
@@ -77,6 +100,21 @@ class Desktop(QWidget):
         self.rows=max(1,(self.height()-160)//self.dy)
         self.cols=max(1,(self.width()-24)//self.dx)
         self.positions={}
+        self.reserved=[]
+        self.center_clock=Path(self.last).name==default
+        if self.width()>=720:
+            height=0
+            if self.cfg.get("clock",True):
+                if self.center_clock:
+                    clock=QRect(0,0,320,154)
+                    clock.moveCenter(self.rect().center())
+                    self.reserved.append(clock)
+                else: height+=163
+            if self.cfg.get("stats",True): height+=128
+            if self.cfg.get("calendar"): height+=94
+            if self.events and self.cfg.get("alerts",True) and not self.cfg.get("quiet"): height+=85
+            if height:
+                self.reserved.append(QRect(self.width()-254 if self.cfg.get("side","right")=="right" else 16,76,235,height))
         if self.cfg.get("visible",True):
             stored=self.cfg.get("positions",{})
             order=sorted(self.entries,key=lambda k:k not in stored)
@@ -89,18 +127,42 @@ class Desktop(QWidget):
         occupied=set(self.positions.values())
         x=max(0,min(x,self.cols-1))
         y=max(0,min(y,self.rows-1))
-        if (x,y) in occupied:
+        def cell(i,j):
+            return QRect(12+i*self.dx,69+j*self.dy,self.dx-3,self.dy-4)
+        def free(i,j):
+            return (i,j) not in occupied and not any(cell(i,j).intersects(r) for r in self.reserved)
+        if not free(x,y):
             for n in range(self.rows*self.cols):
                 x,y=divmod(n,self.rows)
-                if (x,y) not in occupied: break
+                if free(x,y): break
             else: return
         self.positions[key]=(x,y)
-        self.rects[key]=QRect(12+x*self.dx,69+y*self.dy,self.dx-3,self.dy-4)
+        self.rects[key]=cell(x,y)
+
+    def focus_launcher(self,opened):
+        # Cache the low-resolution image above, then only interpolate during the transition.
+        start=self.depth
+        target=1. if opened and not self.cfg.get("still") else 0.
+        def step(t):
+            self.depth=start+(target-start)*t
+            self.update()
+        tween(self,"_depth",260 if opened else 180,step)
 
     def paintEvent(self,event):
         p=QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.drawPixmap((self.width()-self.image.width())//2,(self.height()-self.image.height())//2,self.image)
+        if self.previous is not None:
+            p.setOpacity(1.-self.mix)
+            p.drawPixmap((self.width()-self.previous.width())//2,(self.height()-self.previous.height())//2,self.previous)
+            p.setOpacity(1.)
+        if self.depth>0:
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            p.setOpacity(self.depth)
+            p.drawPixmap((self.width()-self.image.width())//2,(self.height()-self.image.height())//2,
+                         self.image.width(),self.image.height(),self.soft)
+            p.fillRect(self.rect(),QColor(8,8,18,70))
+            p.setOpacity(1.)
         if Path(self.last).name!="Eclipse.jpg" and self.cfg.get("theme") in ("Noite","Ameixa","Contraste"):
             p.fillRect(self.rect(),QColor(7,15,34,105))
         if self.cfg.get("night"): p.fillRect(self.rect(),QColor(255,136,35,42))
@@ -171,7 +233,7 @@ class Desktop(QWidget):
             p.drawText(x+a,b,str(value))
         now=datetime.now()
         if self.cfg.get("clock",True):
-            native=Path(self.last).name in ("Eclipse.jpg","Luz.jpg")
+            native=self.center_clock
             rect=QRect(0,0,320,154)
             rect.moveCenter(self.rect().center())
             if not native:
@@ -218,12 +280,18 @@ class Desktop(QWidget):
             text("Hoje",16,t+25,11)
             items=read_json(STATE/"agenda.json",{}).get(now.date().isoformat(),[])
             text((items[0] if items else "Sem compromissos")[:28],16,t+55,10,sub)
-        events=read_json(STATE/"events.json",[])
+        events=self.events
         if events and self.cfg.get("alerts",True) and not self.cfg.get("quiet"):
+            p.save()
+            p.setOpacity(self.alert_progress)
+            offset=round((1.-self.alert_progress)*40)
+            p.translate(offset,0)
             t=card("events",76)
             text("Notificações",16,t+26,10)
             text(events[0][0],178,t+26,8,sub)
-            text(events[0][1][:29],16,t+54,9,sub)
+            p.setFont(QFont("Noto Sans",9))
+            text(p.fontMetrics().elidedText(events[0][1],Qt.TextElideMode.ElideRight,201),16,t+54,9,sub)
+            p.restore()
 
     def hit(self,pt):
         return next((k for k,r in self.rects.items() if r.contains(pt)),None)

@@ -10,7 +10,7 @@ from art import icon
 from window import rounded
 from PyQt6.QtGui import QPixmap,QPainter,QColor
 from Xlib import X, XK, Xatom, display, error
-from PyQt6.QtCore import Qt, QTimer, QSize, QSocketNotifier, QPropertyAnimation, QEasingCurve, QPoint
+from PyQt6.QtCore import Qt, QTimer, QSize, QSocketNotifier, QPoint
 from PyQt6.QtGui import QIcon,QPen,QLinearGradient
 from PyQt6.QtCore import QRectF
 from motion import glide,shine,tween
@@ -37,18 +37,13 @@ PINNED = [0,1,6,12,11,9,8]
 CSS = """
 QWidget { font: 10pt "Noto Sans"; color: #202630; }
 QFrame#sheet { background: #f6f7fa; border: 1px solid #cdd1d9; border-radius: 20px; }
-QWidget#bar { background: #f6f7fa; border-top: 1px solid #dfe4ec; }
 QToolButton,QPushButton { background: transparent; padding: 5px; border: 0; border-radius: 9px; }
 QToolButton:hover,QPushButton:hover { background: #e4e8f1; }
 QToolButton:pressed,QPushButton:pressed { background: #d3ddf2; }
-QToolButton[opened="true"] { border-bottom: 3px solid #8296b8; }
-QToolButton[active="true"] { background: #e2e8f4; border-bottom: 3px solid #3864d6; }
 QLabel#heading { font-size: 10pt; font-weight: 600; }
 QLabel#hint { color: #526078; font-size: 9pt; }
 QLineEdit { background: white; border: 1px solid #d3d8e2; border-radius: 19px; padding: 8px 17px; }
 QLineEdit:focus { border-color: #476fd7; }
-QPushButton#tile { background: #e6e9ef; padding: 14px; text-align:left; }
-QPushButton#tile:hover { background: #d9e3fa; }
 QSlider::groove:horizontal { height: 5px; background: #ccd2db; border-radius:2px; }
 QSlider::sub-page:horizontal { background: #3864d6; border-radius:2px; }
 QSlider::handle:horizontal { background:white; border:1px solid #b4bcc9; width:17px; margin:-7px 0; border-radius:9px; }
@@ -104,7 +99,7 @@ class Sheet(QWidget):
         self.adjustSize()
         rounded(self,24)
         x = rect.center().x()-self.width()//2 if middle else rect.right()-self.width()-10
-        y=rect.center().y()-self.height()//2 if middle else rect.top()+62
+        y=min(rect.center().y()-self.height()//2,rect.bottom()-self.height()-86) if middle else rect.top()+62
         target=QPoint(max(rect.x(),x),max(rect.y(),min(y,rect.bottom()-self.height()-4)))
         start=target+QPoint(0,24 if middle else -14)
         self.move(target if APP.still else start)
@@ -118,6 +113,9 @@ class Launcher(Sheet):
         super().__init__()
         self.setFixedWidth(min(APP.primaryScreen().size().width()-24,756))
         self.split=self.width()>=720
+        if APP.primaryScreen().size().height()<700:
+            self.body.setSpacing(6)
+            self.body.setContentsMargins(18,10,18,10)
         header=QHBoxLayout()
         title=label("Aplicações")
         title.setStyleSheet("font-size:18pt;font-weight:500;")
@@ -190,6 +188,10 @@ class Launcher(Sheet):
         bottom.addWidget(button("system-reboot","Reiniciar",lambda:self.power("reboot"),20))
         bottom.addWidget(button("system-shutdown","Desligar",lambda:self.power("poweroff"),20))
         self.body.addLayout(bottom)
+
+    def hideEvent(self,event):
+        super().hideEvent(event)
+        if desk.isVisible(): desk.focus_launcher(False)
 
     def power(self,action):
         from PyQt6.QtWidgets import QMessageBox
@@ -277,6 +279,7 @@ class Launcher(Sheet):
             title,key,_=self.shortcuts[i]
             b.setText(b.fontMetrics().elidedText(title,Qt.TextElideMode.ElideRight,142))
             b.setIcon(icon(key,True))
+        desk.focus_launcher(True)
         super().present(rect, True)
         self.search.setFocus()
 
@@ -294,7 +297,7 @@ class Quick(Sheet):
         grid=QGridLayout()
         self.tiles={}
         for i,(name,image,key) in enumerate([("Rede","net","net"),("Som","audio","sound"),("Ecrã","display","display"),
-                                           ("Silêncio","events","quiet"),("Luz noturna","theme","night"),("Escuro","personal","dark")]):
+                                           ("Silêncio","events","quiet"),("Luz noturna","theme","night"),("Escuro","contrast","dark")]):
             b=QToolButton()
             b.setObjectName("tile")
             b.setIcon(icon(image))
@@ -339,12 +342,11 @@ class Quick(Sheet):
         if key in ("net","sound","display"): self.launch(["vetra","settings",key])
         elif key=="dark": modify(theme="Pérola" if cfg.get("theme","Noite") in ("Noite","Ameixa","Contraste") else "Noite")
         else: modify(**{key:not cfg.get(key)})
-        self.paint_tiles()
         if key=="dark":
             desk.refresh()
             APP.refresh_theme()
-            self.paint_tiles()
             shine(self,540,24)
+        self.paint_tiles()
 
     def paint_tiles(self):
         cfg=prefs()
@@ -356,7 +358,7 @@ class Quick(Sheet):
             color="white" if active else fg
             b.setStyleSheet(f"QToolButton {{border-radius:17px;background:{ac if active else base};color:{color};font-size:9pt;}} QToolButton:hover {{border:1px solid {muted};}}")
             from art import cached_icon
-            b.setIcon(cached_icon({"sound":"audio","quiet":"events","night":"theme","dark":"personal"}.get(name,name),False,color))
+            b.setIcon(cached_icon({"sound":"audio","quiet":"events","night":"theme","dark":"contrast"}.get(name,name),False,color))
 
     def present(self,rect):
         self.output=next((line.split()[0] for line in read("xrandr","--query").splitlines() if " connected " in line),"")
@@ -541,7 +543,8 @@ class Panel(Island):
         for b in self.findChildren(DockItem):
             if b.width()!=size: b.setFixedWidth(size)
         self.row.activate()
-        self.setFixedWidth(self.row.sizeHint().width())
+        width=self.row.sizeHint().width()
+        if width!=self.width(): self.setFixedWidth(width)
         x=r.left()+16 if prefs().get("align")=="left" else r.center().x()-self.width()//2
         self.move(x,r.bottom()-self.height()-13)
 
