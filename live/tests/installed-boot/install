@@ -22,8 +22,14 @@ test ! -e /run/vetra-test/etc/vetra/lock-seat-validated
 # Test-only observer. Use the actual installed greeter code and real LightDM;
 # add a read-only focus observer in this disposable installation only.
 install -m644 /run/vetra-ci-greeter-ready /run/vetra-test/usr/local/sbin/vetra-ci-greeter-ready.py
-mkdir -p /run/vetra-test/etc/tmpfiles.d
-echo 'd /run/vetra-ci-greeter-ready 0700 lightdm lightdm -' > /run/vetra-test/etc/tmpfiles.d/vetra-ci-greeter-ready.conf
+# /run is recreated on every boot. Prepare the private observer directory
+# synchronously before LightDM starts. Debian need not have a lightdm group.
+dropin=/run/vetra-test/etc/systemd/system/lightdm.service.d
+mkdir -p "$dropin"
+cat > "$dropin/ci-observer.conf" <<'UNIT'
+[Service]
+ExecStartPre=+/usr/bin/install -d -m 0700 -o lightdm /run/vetra-ci-greeter-ready
+UNIT
 greeter=/run/vetra-test/usr/share/xgreeters/vetra-greeter.desktop
 grep -qxF 'Exec=/usr/bin/python3 -I /usr/local/share/vetra/greeter.py' "$greeter"
 sed -i 's|^Exec=/usr/bin/python3 -I /usr/local/share/vetra/greeter.py$|Exec=/usr/bin/python3 -I /usr/local/sbin/vetra-ci-greeter-ready.py /usr/local/share/vetra/greeter.py|' "$greeter"

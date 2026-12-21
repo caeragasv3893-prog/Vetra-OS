@@ -1,7 +1,7 @@
 """Disposable CI only. Observe focus in the shipping greeter; never read input.
 
 No mock backend, focus changes, event injection, screenshots, password or X
-cookie access. Only public form geometry, role and revision are exported in a
+cookie access. Only the public form role and revision are exported in a
 test-only 0700 runtime directory. The private file is gone at every reboot.
 """
 import importlib.util
@@ -38,20 +38,6 @@ def watch(app, directory=STATE):
     def observe():
         nonlocal last,seq
         current = role(app)
-        # With no X window manager, activation can be deferred until the
-        # first real pointer click. Export only the visible field centre,
-        # in QEMU absolute tablet coordinates. Never manipulate focus here.
-        if current=="none" and not (directory/(pid+".target")).exists():
-            for win in app.topLevelWidgets():
-                if not win.isVisible() or getattr(win,"phase",None) not in ("account","prompt"):continue
-                entry=win.entry
-                if not entry.isVisible() or not entry.isEnabled() or entry.isReadOnly(): continue
-                pt=entry.mapToGlobal(entry.rect().center())
-                rect=win.screen().geometry()
-                if not rect.contains(pt):continue
-                x=round((pt.x()-rect.x())*32767/rect.width())
-                y=round((pt.y()-rect.y())*32767/rect.height())
-                (directory/(pid+".target")).write_text(f"{x} {y}",encoding="ascii")
         if current == last: return
         seq += 1
         tmp=directory/(pid+".new")

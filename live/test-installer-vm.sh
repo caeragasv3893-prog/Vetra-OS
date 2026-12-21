@@ -37,7 +37,7 @@ boot() {
         tag=bios; [[ $log != *uefi* ]] || tag=uefi
         ln -s "$PWD/$log" "$work/serial-$tag"
         rm -f -- "$work/keyboard.sock"
-        monitor=(-usb -device usb-tablet -monitor "unix:$work/keyboard.sock,server=on,wait=off")
+        monitor=(-monitor "unix:$work/keyboard.sock,server=on,wait=off")
     fi
     qemu-system-x86_64 "${accel[@]}" -m 4096 -smp 2 -vga std -display none -nic none \
       -smbios type=1,product=VetraInstallCI -drive "file=$work/install.qcow2,if=virtio,format=qcow2" \

@@ -28,40 +28,29 @@ def proc(user,script,absent=0):
         try:
             if int(p.name)==absent or p.stat().st_uid!=uid: continue
             args=(p/"cmdline").read_bytes().split(b"\0")
-            if script.encode() in args or ("/usr/local/share/vetra/"+script).encode() in args:
-                if script=="greeter.py" and not (Path("/run/vetra-ci-greeter-ready")/p.name).is_file():continue
-                return int(p.name)
+            if script.encode() in args or ("/usr/local/share/vetra/"+script).encode() in args:return int(p.name)
         except (FileNotFoundError,PermissionError,ProcessLookupError):pass
-
-def observed_greeter(absent=0):
-    # A launcher may also have the script path in argv. Wait for the process
-    # actually running Qt, with its private observer and a fresh role record.
-    pid=proc("lightdm","greeter.py",absent)
-    if pid and (Path("/run/vetra-ci-greeter-ready")/str(pid)).is_file():return pid
-    return None
 
 def greeter_focus(pid, choices, after=0):
     # Only the role + monotonic revision of the field the test greeter reports
     # as actually mapped/active/focused. Never examine credentials or X11.
     state=Path("/run/vetra-ci-greeter-ready")/str(pid)
-    prompted=False
-    start=time.monotonic()
     def focused():
-        nonlocal prompted
         try:
             if state.stat().st_uid!=pwd.getpwnam("lightdm").pw_uid:return None
             raw=state.read_text(encoding="ascii").strip()
         except (FileNotFoundError,ProcessLookupError):return None
-        if raw.endswith(" none") and not prompted and not after and time.monotonic()-start>2:
-            try: location=state.with_suffix(".target").read_text(encoding="ascii")
-            except OSError:return None
-            if re.fullmatch(r"[0-9]{1,5} [0-9]{1,5}",location):
-                mark("CLICK_FIELD "+location)
-                prompted=True
         match=re.fullmatch(r"([0-9]+) (none|account|secret|retry)",raw)
         if not match or int(match[1])<=after or match[2] not in choices:return None
         return int(match[1]),match[2]
-    return wait(focused,"visible focused greeter: "+"/".join(choices),90)
+    try:
+        return wait(focused,"visible focused greeter: "+"/".join(choices),45)
+    except RuntimeError:
+        print("observer present:",state.is_file(),"process alive:",Path(f"/proc/{pid}").exists(),flush=True)
+        for log in Path("/var/log/lightdm").glob("*greeter*.log"):
+            codes=re.findall(r"^([a-zA-Z]+(?:Error|Exception)):",log.read_text(errors="replace"),re.M)
+            print("greeter exceptions:",codes[-3:],flush=True)
+        raise
 
 def user_window(app, *, document=None):
     """Wait for a mapped, active desktop app, as the synthetic test account.
@@ -153,16 +142,10 @@ if __name__=="__main__":
     assert not Path("/etc/vetra/lock-seat-validated").exists()
     assert cmd("systemd-detect-virt","--vm").strip() in ("qemu","kvm")
     assert cmd("systemctl","is-active","lightdm").strip()=="active"
-    try:
-        first=wait(observed_greeter,"running greeter observer",35)
-    except RuntimeError:
-        # Only error categories. Never print logs, input or user values.
-        folder=Path("/run/vetra-ci-greeter-ready")
-        print("observer directory:",folder.is_dir(),"greeter process:",bool(proc("lightdm","greeter.py")),flush=True)
-        for log in Path("/var/log/lightdm").glob("*greeter*.log"):
-            codes=re.findall(r"^([a-zA-Z]+(?:Error|Exception)):",log.read_text(errors="replace"),re.M)
-            print("greeter exceptions:",codes[-3:],flush=True)
-        raise
+    folder=Path("/run/vetra-ci-greeter-ready")
+    assert folder.is_dir() and folder.stat().st_uid==pwd.getpwnam("lightdm").pw_uid
+    assert folder.stat().st_mode & 0o077==0
+    first=wait(lambda:proc("lightdm","greeter.py"),"greeter")
     assert not session()
     rev,_=greeter_focus(first,("account",))
     n=failures();mark("GREETER_READY")
@@ -184,7 +167,7 @@ if __name__=="__main__":
     editor=wait(lambda:user_window("notes",document=witness.name),"native Notes editor active")
     assert witness.read_bytes()==b""
     mark("APP_NOTE_READY")
-    second=wait(lambda:observed_greeter(first),"distinct locker greeter")
+    second=wait(lambda:proc("lightdm","greeter.py",first),"distinct locker greeter")
     wait(lambda:not session(),"original session deactivated")
     # No app, clipboard, or X11 connection is queried while the greeter owns
     # the seat. The fixture file has not been saved by the user at this point.
