@@ -111,15 +111,17 @@ class Notch(QWidget):
         while self.list.count():
             w=self.list.takeAt(0).widget();w.hide();w.deleteLater()
         width=self.width()-2*(EAR+14)
+        # Show new rows before measuring. Qt defers this if the panel is open,
+        # so the first layout pass would otherwise omit every task.
         for t in tasks[:4]:
             text=self.fontMetrics().elidedText(t,Qt.TextElideMode.ElideRight,width-46)
             b=QPushButton("○  "+text.replace("&","&&"))
             b.setObjectName("task");b.setToolTip("Marcar como feita")
-            b.clicked.connect(lambda _,t=t:self.done(t));self.list.addWidget(b)
+            b.clicked.connect(lambda _,t=t:self.done(t));self.list.addWidget(b);b.show()
         if not tasks:
             empty=QLabel("Sem tarefas. Escreve uma por linha.")
             empty.setWordWrap(True)
-            self.list.addWidget(empty)
+            self.list.addWidget(empty);empty.show()
         self.body.layout().activate()
         height=max(self.body.sizeHint().height(),self.body.layout().heightForWidth(width))
         self.body.setGeometry(EAR+14,HEADER,width,height)
