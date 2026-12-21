@@ -88,4 +88,18 @@ DP-1 disconnected
         QTest.mouseClick(nxt,Qt.MouseButton.LeftButton)
         self.assertEqual((w.yearShown(),w.monthShown()),(2026,1));w.close()
 
+    def test_calendar_leap_day_and_six_week_month(self):
+        w=StripCalendar(full=True)
+        w.resize(500,400)
+        w.show()
+        w.setSelectedDate(QDate(2024,2,28))
+        QTest.keyClick(w.view,Qt.Key.Key_Right)
+        self.assertEqual(w.selectedDate(),QDate(2024,2,29))
+        w.setSelectedDate(QDate(2026,3,31))
+        self.assertEqual(w.model.rowCount(),6)
+        self.assertEqual(w.model.date(w.model.index(5,1)),QDate(2026,3,31))
+        w.advance(1)
+        self.assertEqual(w.selectedDate(),QDate(2026,4,30))
+        w.close()
+
 if __name__=="__main__": unittest.main()

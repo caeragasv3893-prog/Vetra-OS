@@ -9,7 +9,7 @@ def tween(target, key, ms, update, curve=QEasingCurve.Type.OutCubic):
         old.stop()
         old.deleteLater()
         setattr(target,key,None)
-    if QApplication.instance().still:
+    if getattr(QApplication.instance(),"still",False):
         update(1.)
         return
     anim=QVariantAnimation(target)

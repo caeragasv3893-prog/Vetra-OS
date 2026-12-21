@@ -12,7 +12,7 @@ from theme import colors
 import lake
 from overview import wallpaper
 from motion import tween
-from material import _draw_layer
+from material import _draw_layer,publish_glass
 
 def launch(*args):
     subprocess.Popen(["vetra",*args],start_new_session=True)
@@ -90,6 +90,10 @@ class Desktop(QWidget):
                     for surface in self.surfaces: surface.update()
                     self.update()
                 tween(self,"_wallpaper",440,blend)
+        material_key=(self.image.cacheKey(),self.size(),self.cfg.get("solid_surfaces"),self.cfg.get("theme")=="Contraste")
+        if material_key!=getattr(self,"_glass_key",None):
+            self._glass_key=material_key
+            publish_glass(self)
         if self.cfg!=previous:
             for surface in self.surfaces: surface.update()
         # Refresh dynamic widgets at 1 Hz without repainting a 4K wallpaper or

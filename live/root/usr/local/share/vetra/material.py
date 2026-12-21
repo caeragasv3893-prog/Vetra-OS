@@ -1,4 +1,4 @@
-"""Vetra's wallpaper glass; never reads a screen, application window or file.
+"""Vetra's wallpaper glass; never samples the screen or another application.
 
 The stock session has no compositor. Diffuse the *decoded wallpaper*, not any
 UI, once per image/viewport. All chrome samples that same surface in desktop
@@ -18,7 +18,7 @@ _SIGMA = 21.0  # radius in desktop logical pixels, independent of resolution
 # Alpha on top of the diffused wallpaper, not opacity of the whole widget.
 # A mostly-white wallpaper under dark chrome must still allow light labels.
 _TINT = {"dock": (178, 210), "top": (188, 219),
-         "sheet": (167, 202), "overview": (159, 207)}
+         "sheet": (151, 196), "overview": (159, 207)}
 
 
 def _sample(source, viewport):
@@ -127,4 +127,69 @@ def paint_material(p, surface, desktop, base_color, role, radius=0):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(box.adjusted(half,half,-half,-half), radius, radius)
     finally:
+        p.restore()
+
+
+def glass_path():
+    import os
+    from pathlib import Path
+    root=os.environ.get("XDG_RUNTIME_DIR")
+    if not root:return None
+    return Path(root)/"vetra-frost.png"
+
+
+def publish_glass(desktop):
+    """Share only the low-resolution blurred wallpaper, never screen pixels."""
+    from PyQt6.QtCore import QSaveFile, QIODevice, QFileDevice
+    target=glass_path()
+    if not target:return
+    if desktop.cfg.get("solid_surfaces") or desktop.cfg.get("theme")=="Contraste":
+        try:target.unlink(missing_ok=True)
+        except OSError:pass
+        return
+    tx=_sample(desktop.image,desktop.size())
+    if not tx:return
+    out=QSaveFile(str(target))
+    if not out.open(QIODevice.OpenModeFlag.WriteOnly):return
+    out.setPermissions(QFileDevice.Permission.ReadOwner|QFileDevice.Permission.WriteOwner)
+    if tx.save(out,"PNG",85):out.commit()
+    else:out.cancelWriting()
+
+
+class WindowGlass:
+    """One cached, aligned wallpaper layer behind the native window's content."""
+    def __init__(self,window):
+        from PyQt6.QtCore import QTimer
+        self.window=window
+        self.path=glass_path()
+        self.stamp=None
+        self.texture=None
+        self.timer=QTimer(window,interval=900)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start()
+        self.refresh()
+
+    def refresh(self):
+        if not self.path:return
+        try:
+            st=self.path.stat()
+            stamp=(st.st_ino,st.st_mtime_ns)
+        except OSError:stamp=None
+        if self.stamp==stamp:return
+        self.stamp=stamp
+        self.texture=QPixmap(str(self.path)) if stamp else None
+        self.window.update()
+
+    def draw(self,p,bg):
+        pic=self.texture
+        if pic is None or pic.isNull():return
+        window=self.window
+        g=window.screen().geometry()
+        xy=window.mapToGlobal(QPoint())-g.topLeft()
+        sx,sy=pic.width()/max(1,g.width()),pic.height()/max(1,g.height())
+        box=QRectF(window.rect())
+        p.save()
+        p.setOpacity(.27 if bg.lightness()<128 else .18)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        p.drawPixmap(box,pic,QRectF(xy.x()*sx,xy.y()*sy,box.width()*sx,box.height()*sy))
         p.restore()

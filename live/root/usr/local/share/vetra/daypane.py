@@ -120,7 +120,7 @@ def setup_calendar(sheet,desktop,edit):
     calendar=StripCalendar()
     sheet.calendar=calendar
     sheet.day=day
-    calendar.setFixedHeight(247)
+    calendar.setFixedHeight(268)
     panes.addWidget(day)
     side=QVBoxLayout()
     side.setSpacing(4)

@@ -5,7 +5,7 @@ from PyQt6.QtCore import Qt,QDate,QTimer,QProcess,QSize,QUrl,QSignalBlocker
 from PyQt6.QtGui import QPixmap,QShortcut,QKeySequence
 from PyQt6.QtWidgets import (QApplication,QWidget,QLabel,QLineEdit,QPushButton,QSlider,QVBoxLayout,QHBoxLayout,QGridLayout,QPlainTextEdit,
     QFileDialog,QMessageBox,QTableWidget,QTableWidgetItem,QHeaderView,QListWidget,QListWidgetItem,QComboBox,QStackedWidget,
-    QScrollArea,QAbstractItemView,QCheckBox,QCalendarWidget,QInputDialog,QTextEdit,QFontComboBox,QSpinBox,QTabWidget)
+    QScrollArea,QAbstractItemView,QCheckBox,QInputDialog,QTextEdit,QFontComboBox,QSpinBox,QTabWidget)
 from __main__ import win,app,name,args,column,button,label,row,warn,run,shortcut
 from art import icon
 from data import HOME,STATE,DESK,TRASH,HISTORY,prefs,modify,read_json,write_json,notify,safely,restore,recycled,unique,pack,unpack,preserve
@@ -212,44 +212,82 @@ def tasks():
     column.addWidget(TaskLibrary(win))
 
 def calendar():
+    from strip_calendar import StripCalendar
+    from PyQt6.QtCore import QLocale
+    from PyQt6.QtWidgets import QFrame
+    win.resize(min(980,app.primaryScreen().availableGeometry().width()-70),
+               min(630,app.primaryScreen().availableGeometry().height()-60))
     layout=row()
-    cal=QCalendarWidget()
-    if args:
-        requested=QDate.fromString(args[0],"yyyy-MM-dd")
-        if requested.isValid():cal.setSelectedDate(requested)
-    cal.setGridVisible(False)
-    cal.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
-    layout.addWidget(cal,3)
-    side=QVBoxLayout()
-    layout.addLayout(side,2)
-    title=label("","title")
+    layout.setSpacing(16)
+    cal=StripCalendar(full=True)
+    layout.addWidget(cal,1)
+    if args:cal.setSelectedDate(QDate.fromString(args[0],"yyyy-MM-dd"))
+    panel=QFrame()
+    panel.setObjectName("agendaSide")
+    panel.setStyleSheet("QFrame#agendaSide{background:palette(base);border-radius:20px} QListWidget{background:transparent;padding:0;border:0} QListWidget::item{padding:9px 4px;border-radius:10px} QListWidget::item:selected{background:palette(alternate-base);color:palette(text)} QLineEdit{background:palette(window);padding:9px 11px}")
+    panel.setFixedWidth(266 if win.width()>760 else 216)
+    layout.addWidget(panel)
+    side=QVBoxLayout(panel)
+    side.setContentsMargins(15,18,15,16)
+    side.setSpacing(9)
+    title=label("")
+    title.setStyleSheet("font-weight:600;font-size:23px")
+    sub=label("")
+    sub.setStyleSheet("font-size:13px;color:palette(placeholder-text)")
     side.addWidget(title)
+    side.addWidget(sub)
+    today=button("Hoje",cal.showToday)
+    today.setStyleSheet("background:palette(alternate-base);padding:6px 12px;border-radius:13px")
+    side.addWidget(today,0,Qt.AlignmentFlag.AlignLeft)
     events=QListWidget()
-    side.addWidget(events)
+    events.setWordWrap(True)
+    events.setAccessibleName("Compromissos do dia")
+    empty=label("Dia livre")
+    empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    side.addWidget(empty,1)
+    side.addWidget(events,1)
     entry=QLineEdit()
     entry.setPlaceholderText("Hora e compromisso")
+    entry.setMaxLength(280)
     side.addWidget(entry)
     dest=STATE/"agenda.json"
-    def date(): return cal.selectedDate().toString("yyyy-MM-dd")
+    def date():return cal.selectedDate().toString("yyyy-MM-dd")
     def update():
-        title.setText(cal.selectedDate().toString("dd/MM/yyyy"))
+        d=cal.selectedDate()
+        title.setText(QLocale("pt_PT").toString(d,"d 'de' MMMM"))
+        lines=cal.events(d)
+        sub.setText(QLocale("pt_PT").dayName(d.dayOfWeek()).capitalize()+"  ·  "+str(len(lines))+(" evento" if len(lines)==1 else " eventos"))
         events.clear()
-        events.addItems(read_json(dest,{}).get(date(),[]))
+        for value in lines:events.addItem(QListWidgetItem(icon("agenda"),value))
+        empty.setVisible(not lines)
+        events.setVisible(bool(lines))
+        delete.setEnabled(False)
     def change(remove=False):
         agenda=read_json(dest,{})
+        if not isinstance(agenda,dict):return
         lines=agenda.setdefault(date(),[])
+        if not isinstance(lines,list) or not all(isinstance(s,str) for s in lines):return
         if remove:
-            if 0<=events.currentRow()<len(lines): lines.pop(events.currentRow())
+            current=events.currentItem()
+            if current is None or current.text() not in lines:return
+            lines.remove(current.text())
         elif entry.text().strip():
             lines.append(entry.text().strip())
             lines.sort()
-            entry.clear()
-        write_json(dest,agenda)
+        else:return
+        try:write_json(dest,agenda)
+        except OSError as err:
+            QMessageBox.warning(win,"Calendário",str(err))
+            return
+        if not remove:entry.clear()
+        cal.refresh()
         update()
     cal.selectionChanged.connect(update)
     entry.returnPressed.connect(change)
     side.addWidget(button("Adicionar",change,"add",True))
-    side.addWidget(button("Remover selecionado",lambda:change(True),"trash"))
+    delete=button("Remover",lambda:change(True),"trash")
+    side.addWidget(delete)
+    events.currentRowChanged.connect(lambda i:delete.setEnabled(i>=0))
     update()
 
 def records():

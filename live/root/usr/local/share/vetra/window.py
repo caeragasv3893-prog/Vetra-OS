@@ -263,6 +263,8 @@ class Window(QMainWindow):
         self.on_close=None
         self.setMouseTracking(True)
         self.sizing=None
+        from material import WindowGlass
+        self.glass=WindowGlass(self)
         self.container=QWidget()
         self.container.setObjectName("container")
         self.column=QVBoxLayout(self.container)
@@ -292,7 +294,7 @@ class Window(QMainWindow):
 
     def paintEvent(self,e):
         super().paintEvent(e)
-        if self.isMaximized() or self.isFullScreen(): return
+        if self.isFullScreen(): return
         p=QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         bg,fg=_ink(self)
@@ -301,11 +303,17 @@ class Window(QMainWindow):
         tone.setColorAt(0,_mix(bg,fg,.045 if self.isActiveWindow() else .018))
         tone.setColorAt(1,bg)
         p.fillRect(self.rect(),tone)
+        self.glass.draw(p,bg)
+        if self.isMaximized():return
         line=_mix(bg,fg,.22 if self.isActiveWindow() else .12)
         width=1./max(1.,self.devicePixelRatioF())
         p.setPen(QPen(line,width))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(QRectF(self.rect()).adjusted(width/2,width/2,-width/2,-width/2),24.,24.)
+
+    def moveEvent(self,e):
+        super().moveEvent(e)
+        if hasattr(self,"glass") and self.glass.texture is not None:self.update()
 
     def updateFrameMask(self):
         if self.isMaximized() or self.isFullScreen():
