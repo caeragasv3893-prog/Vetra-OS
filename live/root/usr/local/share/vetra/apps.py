@@ -415,7 +415,6 @@ def viewer():
     column.addWidget(view,1)
     column.addWidget(status)
     if args: QTimer.singleShot(100,lambda:choose(args[0]))
-    elif name=="photos": QTimer.singleShot(100,lambda:choose(HOME/".local/share/vetra/lago.png"))
 
 def settings():
     from hardware_ui import Workspace
