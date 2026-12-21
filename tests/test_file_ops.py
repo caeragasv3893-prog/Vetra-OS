@@ -69,6 +69,7 @@ class Cases(unittest.TestCase):
         real_lstat=Path.lstat
         def coarse(path):
             st=real_lstat(path)
+            if not stat.S_ISREG(st.st_mode):return st
             return types.SimpleNamespace(st_dev=st.st_dev,st_ino=st.st_ino,
                 st_mode=st.st_mode,st_ctime_ns=1,st_mtime_ns=1,st_size=st.st_size)
         with patch.object(Path,"lstat",coarse):

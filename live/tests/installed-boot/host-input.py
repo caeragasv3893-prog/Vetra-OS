@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import select
+import re
 import socket
 import stat
 import sys
@@ -56,6 +57,13 @@ def main():
             content=log.read_text(errors="replace") if log.exists() else ""
             if "VETRA_CI_APP_DRAFT_PRESERVED" in content:return
             if "VETRA_INSTALLED_BOOT_FAILED" in content:raise RuntimeError("guest check failed")
+            targets=re.findall(r"VETRA_CI_CLICK_FIELD ([0-9]{1,5}) ([0-9]{1,5})",content)
+            if targets and len(targets) not in done:
+                x,y=map(int,targets[-1])
+                assert 0<=x<=32767 and 0<=y<=32767
+                for event in (f"mouse_move {x} {y}","mouse_button 1","mouse_button 0"):
+                    q.sendall((event+"\n").encode());prompt();time.sleep(.12)
+                done.add(len(targets))
             for name,act in actions:
                 if name not in done and "VETRA_CI_"+name in content:
                     act();done.add(name)
