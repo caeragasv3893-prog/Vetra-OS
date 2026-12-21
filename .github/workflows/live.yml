@@ -2,7 +2,7 @@ name: Vetra Live
 on:
   workflow_dispatch:
   push:
-    branches: [main, vetra-extended]
+    branches: [main, vetra-extended, ui-v2]
     paths: ['live/**', 'tools/Test-Vetra.ps1', '.github/workflows/live.yml']
 permissions:
   contents: read

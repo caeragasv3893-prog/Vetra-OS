@@ -58,8 +58,10 @@ boot() {
     done
     tail -70 "$log" || true; return 1
 }
+# The injected installer owns ttyS0. Do not let agetty hang up its open
+# progress stream while the full-disk scan is running. CI live boot only.
 boot VETRA_DISPOSABLE_INSTALL_OK evidence/install.log -cdrom "${media[0]}" -kernel "$work/kernel" -initrd "$work/initrd" \
-    -append 'boot=live components console=tty0 console=ttyS0,115200n8 hostname=vetra username=vetra'
+    -append 'boot=live components console=tty0 console=ttyS0,115200n8 systemd.mask=serial-getty@ttyS0.service hostname=vetra username=vetra'
 # No -kernel, initrd, optical drive, or persistence image: firmware must boot the installed disk.
 boot VETRA_INSTALLED_DISK_BOOT_OK evidence/installed-boot-bios.log -boot c
 if [[ -r /usr/share/OVMF/OVMF_CODE_4M.fd && -r /usr/share/OVMF/OVMF_VARS_4M.fd ]]; then

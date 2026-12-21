@@ -63,6 +63,19 @@ class Cases(unittest.TestCase):
         cp=self.c.run("duplicate",[self.f])[0];cp.write_text("a new, real edit")
         with self.assertRaises(ValueError):self.c.undo()
         self.assertEqual(cp.read_text(),"a new, real edit")
+    def test_changed_copy_with_same_timestamp_tick(self):
+        # Reproduce the live guest's coarse timestamp granularity deterministically.
+        import types
+        real_lstat=Path.lstat
+        def coarse(path):
+            st=real_lstat(path)
+            return types.SimpleNamespace(st_dev=st.st_dev,st_ino=st.st_ino,
+                st_mode=st.st_mode,st_ctime_ns=1,st_mtime_ns=1,st_size=st.st_size)
+        with patch.object(Path,"lstat",coarse):
+            cp,=self.c.run("duplicate",[self.f])
+            cp.write_text("changed size")
+            with self.assertRaises(ValueError):self.c.undo()
+        self.assertEqual(cp.read_text(),"changed size")
     def test_restore_when_parent_missing_handles_duplicate(self):
         r=self.c.run("trash",[self.f])[0];self.a.rmdir()
         (self.desk/self.f.name).write_text("unrelated")

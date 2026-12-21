@@ -88,7 +88,9 @@ def _copy(src,target):
 
 def identity(path):
     st=path.lstat()
-    return (st.st_dev,st.st_ino,st.st_ctime_ns,stat.S_IFMT(st.st_mode))
+    # Two writes can share a ctime tick on the live filesystem.
+    return (st.st_dev,st.st_ino,st.st_ctime_ns,stat.S_IFMT(st.st_mode),
+            st.st_size,st.st_mtime_ns)
 
 @dataclass(frozen=True)
 class Entry:
