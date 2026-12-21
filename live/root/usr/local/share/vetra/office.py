@@ -12,7 +12,7 @@ from data import HOME,notify,preserve,remember
 def writer():
     bar=row()
     edit=QTextEdit()
-    edit.setStyleSheet("font:12pt 'Noto Sans';padding:25px;border:1px solid #aeb8c9;")
+    edit.setStyleSheet("font-size:12pt;background:palette(base);color:palette(text);padding:24px;border:1px solid palette(alternate-base);border-radius:11px;")
     edit.setAcceptRichText(False)
     column.addWidget(edit,1)
     def bold(): edit.setFontWeight(QFont.Weight.Normal if edit.fontWeight()>500 else QFont.Weight.Bold)
@@ -35,6 +35,12 @@ def writer():
         c=edit.textCursor()
         for i,p in enumerate(doc.paragraphs):
             if i: c.insertBlock()
+            from docx.enum.text import WD_ALIGN_PARAGRAPH as Align
+            fmt=c.blockFormat()
+            alignment={Align.CENTER:Qt.AlignmentFlag.AlignHCenter, Align.RIGHT:Qt.AlignmentFlag.AlignRight,
+                       Align.JUSTIFY:Qt.AlignmentFlag.AlignJustify}.get(p.alignment,Qt.AlignmentFlag.AlignLeft)
+            fmt.setAlignment(alignment)
+            c.setBlockFormat(fmt)
             for r in p.runs:
                 fmt=QTextCharFormat()
                 fmt.setFontWeight(QFont.Weight.Bold if r.bold else QFont.Weight.Normal)
@@ -49,7 +55,10 @@ def writer():
         block=edit.document().begin()
         while block.isValid():
             p=doc.add_paragraph()
-            if block.blockFormat().alignment() & Qt.AlignmentFlag.AlignHCenter: p.alignment=1
+            alignment=block.blockFormat().alignment()
+            if alignment & Qt.AlignmentFlag.AlignHCenter: p.alignment=1
+            elif alignment & Qt.AlignmentFlag.AlignRight: p.alignment=2
+            elif alignment & Qt.AlignmentFlag.AlignJustify: p.alignment=3
             it=block.begin()
             while not it.atEnd():
                 f=it.fragment()
@@ -66,42 +75,8 @@ def writer():
     return edit.textChanged,read,save
 
 def tables():
-    grid=QTableWidget(150,26)
-    grid.setHorizontalHeaderLabels(list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
-    line=QLineEdit()
-    line.setPlaceholderText("Valor ou fórmula para exportar")
-    column.addWidget(line)
-    column.addWidget(grid,1)
-    grid.currentCellChanged.connect(lambda r,c,*_:line.setText(grid.item(r,c).text() if grid.item(r,c) else ""))
-    def enter():
-        if grid.currentRow()>=0: grid.setItem(grid.currentRow(),grid.currentColumn(),QTableWidgetItem(line.text()))
-    line.returnPressed.connect(enter)
-    def read(path):
-        import openpyxl
-        book=openpyxl.load_workbook(path,read_only=True)
-        try:
-            sheet=book.active
-            if (sheet.max_row or 0)>150 or (sheet.max_column or 0)>26:
-                raise ValueError("A primeira folha excede 150 linhas ou 26 colunas.")
-            grid.clearContents()
-            for r,values in enumerate(sheet.iter_rows(max_row=150,max_col=26,values_only=True)):
-                for c,v in enumerate(values):
-                    if v is not None: grid.setItem(r,c,QTableWidgetItem(str(v)))
-        finally: book.close()
-    def save(path):
-        from openpyxl import Workbook
-        book=Workbook()
-        sheet=book.active
-        for r in range(grid.rowCount()):
-            for c in range(grid.columnCount()):
-                cell=grid.item(r,c)
-                if cell and cell.text():
-                    v=cell.text()
-                    try: v=float(v.replace(",","."))
-                    except ValueError: pass
-                    sheet.cell(r+1,c+1,v)
-        book.save(path)
-    return grid.itemChanged,read,save
+    from sheets import tables as build
+    return build()
 
 def slides():
     from PyQt6.QtCore import QObject,pyqtSignal
@@ -177,11 +152,15 @@ def slides():
 
 def office():
     ext={"tables":"xlsx","slides":"pptx","writer":"docx"}[name]
+    from app_surfaces import apply_desk,Heading
+    apply_desk(win);column.setContentsMargins(18,8,18,14);column.setSpacing(10)
     menu=row()
+    category={"tables":"Livro de cálculo","slides":"Apresentação","writer":"Documento de texto"}[name]
+    heading=Heading("Sem título",category+"   ·   "+ext.upper());menu.addWidget(heading,1)
     signal,read,write={"tables":tables,"slides":slides,"writer":writer}[name]()
     dirty=False
     source=None
-    status=label({"tables":"Primeira folha · 150 × 26 · As fórmulas são calculadas num leitor compatível.",
+    status=label({"tables":"Edita até A1:Z150 por folha. A cópia mantém as outras células. As fórmulas são calculadas num leitor compatível.",
                   "writer":"DOCX · Texto e formatação básica. Imagens e tabelas não são importadas.",
                   "slides":"PPTX · Título e corpo de texto. O desenho original não é importado."}[name])
     column.addWidget(status)
@@ -207,8 +186,10 @@ def office():
             preserve(path)
             os.replace(tmp,path)
             dirty=False
-            notify("Exportado · "+path.name)
-            remember(path,name)
+            try:
+                notify("Exportado · "+path.name)
+                remember(path,name)
+            except OSError: pass  # The document itself has already been saved.
             return True
         except Exception as exc:
             warn(exc)
@@ -220,7 +201,8 @@ def office():
         q=QMessageBox(QMessageBox.Icon.Question,"Documento","Exportar as alterações?",parent=win)
         yes=q.addButton("Exportar",QMessageBox.ButtonRole.AcceptRole)
         no=q.addButton("Descartar",QMessageBox.ButtonRole.DestructiveRole)
-        q.addButton("Cancelar",QMessageBox.ButtonRole.RejectRole)
+        cancel=q.addButton("Cancelar",QMessageBox.ButtonRole.RejectRole)
+        q.setDefaultButton(cancel)
         q.exec()
         return q.clickedButton()==no or (q.clickedButton()==yes and save())
     def load(file=None):
@@ -235,11 +217,11 @@ def office():
             read(file)
             dirty=False
             source=Path(file).resolve()
-            win.caption.title.setText(source.name)
+            heading.set(source.stem,category+"   ·   "+ext.upper())
+            win.setWindowTitle({"tables":"Tabelas","slides":"Slides","writer":"Escrever"}[name]+" · "+source.name)
             remember(source,name)
         except Exception as exc: warn(exc)
     menu.addWidget(button("Abrir",load,"folder"))
-    menu.addStretch()
     menu.addWidget(button("Exportar "+ext.upper(),save,primary=True))
     shortcut("Ctrl+O",load)
     shortcut("Ctrl+S",save)

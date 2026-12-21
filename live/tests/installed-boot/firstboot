@@ -1,0 +1,17 @@
+#!/bin/bash
+# This file exists ONLY on the disposable CI installation, never on a shipped image.
+set -euo pipefail
+exec >/dev/ttyS0 2>&1
+trap 'echo VETRA_INSTALLED_BOOT_FAILED line=$LINENO; systemctl --no-block poweroff' ERR
+test -f /etc/vetra-installed
+test ! -e /run/live/medium/live/filesystem.squashfs
+test "$(findmnt -n -o FSTYPE /)" = ext4
+grep -q '^UUID=' /etc/fstab
+test -s /boot/grub/grub.cfg && test -s /boot/efi/EFI/BOOT/BOOTX64.EFI
+test ! -e /etc/sudoers.d/90-vetra-live
+getent passwd betatester | grep -q '^betatester:x:1000:'
+systemctl is-active --quiet lightdm
+python3 /usr/local/sbin/vetra-ci-session.py
+echo VETRA_INSTALLED_DISK_BOOT_OK
+# Declared disposable VM only; do not request login or print a password here.
+systemctl --no-block poweroff

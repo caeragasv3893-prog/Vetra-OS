@@ -1,15 +1,24 @@
 """Shared Vetra colour and scale preferences."""
 from PyQt6.QtCore import QTimer
-from PyQt6.QtGui import QPalette,QColor
+from PyQt6.QtGui import QPalette,QColor,QFont,QFontDatabase
+from pathlib import Path
+from functools import lru_cache
 from data import prefs
 
-THEMES={"Pérola":("#f5f5f6","#ffffff","#191b20","#e8e9eb","#e1e6ed","#275bc9","#606570"),
+THEMES={"Pérola":("#f5f5f6","#ffffff","#17171a","#e9e9ec","#e4e3ec","#5d569d","#575863"),
         "Bruma":("#ebf3f5","#f9fefe","#172b38","#dae8ed","#c4e7ef","#147e92","#456677"),
         "Areia":("#faf6f0","#fffdfa","#342a21","#efe7dc","#f3dfc5","#ae5e24","#685649"),
-        "Noite":("#191a1d","#222327","#f7f7f8","#323438","#35393f","#2762ca","#adb0b8"),
-        "Ameixa":("#252232","#1c1926","#f7f2ff","#3a324b","#51416c","#8151c9","#bfb2d4"),
+        "Noite":("#101114","#191a1e","#f1f1f4","#292a30","#32313c","#5b569c","#abaeb7"),
+        "Ameixa":("#16121d","#201a2a","#f6f1ff","#322740","#443454","#7756b4","#bfb2d4"),
         "Contraste":("#000000","#0d0d0d","#ffffff","#292929","#155289","#1455b4","#efefef")}
 ACCENTS=["#3562d3","#7249c6","#16745c","#af4248","#af5f22","#12788e"]
+
+@lru_cache(maxsize=1)
+def ui_family():
+    families=set(QFontDatabase.families())
+    for name in ("Inter Variable","Inter","Noto Sans"):
+        if name in families: return name
+    return "Sans Serif"
 
 def colors(config=None):
     cfg=prefs() if config is None else config
@@ -30,10 +39,15 @@ def apply(app,css):
         palette=QPalette()
         for role,value in [("Window",bg),("Base",base),("Button",bg),("Text",fg),("WindowText",fg),
                            ("ButtonText",fg),("Highlight",ac),("HighlightedText","#ffffff"),
-                           ("PlaceholderText",muted),("AlternateBase",hover),("ToolTipBase",bg),("ToolTipText",fg)]:
+                           ("PlaceholderText",muted),("AlternateBase",hover),("ToolTipBase",bg),("ToolTipText",fg),
+                           # QtPdf and item delegates read these directly, not QSS.
+                           ("Dark",bg),("Mid",hover),("Midlight",tint),("Light",base),("Shadow",bg),
+                           ("Link",("#b2ade4" if QColor(bg).lightness()<128 else ac))]:
             palette.setColor(getattr(QPalette.ColorRole,role),QColor(value))
         app.setPalette(palette)
-        out=css
+        family=ui_family()
+        app.setFont(QFont(family,11 if cfg.get("large") else 10))
+        out=css.replace("Noto Sans",family)
         for keys,v in [(["#202631","#202630","#242831","#152b51"],fg),
                        (["#536073","#526078","#58677c"],muted),
                        (["#f6f7fa","#f7f8fb","#f7f8fa"],bg),
@@ -141,6 +155,50 @@ def apply(app,css):
             border:1px solid {hover};border-radius:13px;padding:17px;}}
         QPlainTextEdit#notePaper:focus {{border-color:{muted};}}
         """
+        # Place art where it carries content. The native canvas itself stays ink
+        # or pearl; one hairline separates layers without tinting every window.
+        dark=QColor(bg).lightness()<128
+        neutral=cfg.get("theme") in (None,"Noite","Pérola")
+        focus=("#ada8dc" if dark else "#655c9f") if neutral else (
+               fg if cfg.get("theme")=="Contraste" else ink)
+        primary=fg
+        primary_hover=("#d5d4dd" if dark else "#37373e") if neutral else ink
+        hair=("#33343a" if dark else "#dbdce1") if neutral else hover
+        scroll=("#64666e" if dark else "#91929a") if neutral else muted
+        title_pt=21 if cfg.get("large") else 19
+        arrow=(Path(__file__).with_name("ui-chevron-dark.svg" if dark else "ui-chevron-light.svg")).as_posix()
+        out+=f"""
+        QMainWindow {{background:{bg};}}
+        QWidget#caption QLabel {{font-weight:500;}}
+        QPushButton#primary {{background:{primary};color:{bg};border:1px solid transparent;border-radius:12px;padding:9px 16px;font-weight:600;}}
+        QPushButton#primary:hover {{background:{primary_hover};}}
+        QPushButton#primary:disabled {{background:{hover};color:{muted};}}
+        QLineEdit:focus,QPlainTextEdit:focus,QComboBox:focus {{border:1px solid {focus};}}
+        QComboBox::down-arrow {{image:url({arrow});width:14px;height:14px;}}
+        QComboBox::drop-down {{border:0;width:28px;}}
+        QScrollBar:vertical {{background:transparent;width:8px;margin:2px;}}
+        QScrollBar::handle:vertical {{background:{scroll};min-height:28px;border-radius:3px;}}
+        QScrollBar::handle:vertical:hover {{background:{muted};}}
+        QScrollBar:horizontal {{background:transparent;height:8px;margin:2px;}}
+        QScrollBar::handle:horizontal {{background:{scroll};min-width:28px;border-radius:3px;}}
+        QScrollBar::handle:horizontal:hover {{background:{muted};}}
+        QScrollBar::add-line:horizontal,QScrollBar::sub-line:horizontal {{width:0;}}
+        QScrollBar::add-page:horizontal,QScrollBar::sub-page:horizontal {{background:transparent;}}
+        QTabWidget::pane {{border:0;}}
+        QTabBar::tab {{background:transparent;color:{muted};border:0;border-radius:9px;padding:8px 13px;margin:2px;}}
+        QTabBar::tab:selected {{color:{fg};background:{base};}}
+        QTabBar::tab:hover:!selected {{color:{fg};background:{hover};}}
+        QLabel#pageTitle,QLabel#title {{font-size:{title_pt}pt;font-weight:500;}}
+        QFrame#browser {{background:{base};border-radius:15px;border:0;}}
+        QFrame#hairline {{background:{hair};border:0;}}
+        QLineEdit#find:focus,QLineEdit#omni:focus,QLineEdit#path:focus,
+        QFrame#browser QLineEdit:focus,QPlainTextEdit#notePaper:focus {{border:1px solid {focus};}}
+        QTabBar::tab:focus {{border-bottom:1px solid {focus};}}
+        QPushButton:focus {{outline:1px solid {focus};outline-offset:-1px;}}
+        """
+        # Explicit historical font declarations in appended per-app rules must
+        # resolve to the same family as the rest of the system.
+        out=out.replace("Noto Sans",family)
         app.setStyleSheet(out)
         from art import symbol_names,icon
         from PyQt6.QtWidgets import QAbstractButton

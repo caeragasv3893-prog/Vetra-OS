@@ -4,9 +4,11 @@ FROM debian:trixie-slim
 ENV DEBIAN_FRONTEND=noninteractive
 COPY --from=slides /slides/ /usr/local/lib/python3.13/dist-packages/
 COPY packages /packages
+COPY vetra_catalog.py /usr/local/share/vetra/vetra_catalog.py
 RUN set -eux; \
     apt-get -o Acquire::Retries=4 update; \
     xargs apt-get -o Acquire::Retries=4 -y --no-install-recommends install < /packages; \
+    /usr/bin/python3 -I /usr/local/share/vetra/vetra_catalog.py /usr/local/share/vetra/debian-apps.json.gz; \
     rm /packages; rm -rf /var/lib/apt/lists/*; \
     python3 -c 'import pptx, openpyxl, docx'; \
     test -x /usr/bin/startx; \

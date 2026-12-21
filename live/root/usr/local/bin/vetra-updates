@@ -1,11 +1,2 @@
-#!/bin/bash
-set -eu
-echo "Vetra OS · Atualizações da sessão"
-echo "As alterações desta sessão Live perdem-se ao reiniciar."
-echo "Para atualizar o Vetra em definitivo, troca a ISO pela versão mais recente."
-sudo apt-get --error-on=any update
-apt list --upgradable
-read -r -p "Aplicar as atualizações Debian nesta sessão? [s/N] " choice
-case "$choice" in
-    s|S) sudo apt-get upgrade --no-remove ;;
-esac
+#!/bin/sh
+exec /usr/local/bin/vetra updates "$@"

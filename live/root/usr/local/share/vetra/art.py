@@ -24,6 +24,7 @@ paths={
 "voice":"M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3",
 "archive":"M3 4h18v5H3zM5 9v11h14V9M10 13h4",
 "remote":"M2 5h15v11H2zM9 16v4M5 20h8M18 10h4v11h-6v-3",
+"install":"M3 16l2.2-5h3M21 16l-2.2-5h-3M3 16h18v4H3z M16.7 18h1 M12 2.5v10M8.8 9.2l3.2 3.3 3.2-3.3",
 "devices":"M5 5h14v14H5zM9 9h6v6H9zM8 2v3M16 2v3M8 19v3M16 19v3M2 8h3M2 16h3M19 8h3M19 16h3",
 "backup":"M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM8 12l3 3 5-6",
 "events":"M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 3 4 0",
@@ -65,7 +66,7 @@ colors={
 "trash":("#819aba","#405c7e"),"agenda":("#fe7769","#c63245"),"store":("#768aff","#434ac3"),
 "mail":("#62bafa","#1460c1"),"writer":("#8ba4ff","#4052cf"),"tables":("#56d599","#067657"),
 "slides":("#ffb254","#df541b"),"capture":("#62c3fd","#1766c1"),"voice":("#fb7f99","#b82950"),
-"archive":("#ffc562","#b77829"),"remote":("#7e9aea","#465996"),"devices":("#73a4ae","#365968"),
+"archive":("#ffc562","#b77829"),"remote":("#7e9aea","#465996"),"install":("#aa95bf","#665476"),"devices":("#73a4ae","#365968"),
 "backup":("#55cebd","#087e78"),"history":("#5cc8cc","#1769a2"),"personal":("#c989ff","#7657ca"),
 "events":("#608afc","#2655b9"),"tasks":("#7cadf7","#1c489e"),
 

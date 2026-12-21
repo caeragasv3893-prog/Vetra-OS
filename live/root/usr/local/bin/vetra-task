@@ -1,13 +1,11 @@
 #!/bin/bash
 set -eu
 case "$1" in
-  install)
-    case "$2" in gimp|inkscape|vlc|blender|audacity|geany|supertuxkart|minetest|keepassxc) ;; *) exit 2 ;; esac
-    echo "Instalar $2 nesta sessão Live? [s/N]"
-    read -r answer
-    [[ "$answer" == [sS] ]] || exit 0
-    sudo apt-get --error-on=any update
-    sudo apt-get --no-install-recommends install "$2" ;;
+  install) exec /usr/local/bin/vetra store "${2:-}" ;;
+  pacotes)
+    [[ $# -eq 4 ]] || exit 2
+    # The system terminal (not Vetra's package UI) collects any sudo credential.
+    exec /usr/bin/sudo -- /usr/local/bin/vetra-packages-admin "$2" "$3" "$4" ;;
   backup)
     export RESTIC_REPOSITORY="$2"
     case "$3" in

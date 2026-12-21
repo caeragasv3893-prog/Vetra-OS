@@ -377,91 +377,33 @@ def web():
     url.setFocus()
 
 def viewer():
+    if name=="pdf":
+        from reader import start
+        return start()
+    if name=="media":
+        from player import start
+        return start()
     bar=row()
     status=label("Escolhe um ficheiro para começar.")
-    if name=="pdf":
-        from PyQt6.QtPdf import QPdfDocument
-        view=QScrollArea()
-        view.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        paper=QLabel()
-        view.setWidget(paper)
-        doc=QPdfDocument(win)
-        position=0
-        scale=1.0
-        def display_page(delta=0,ratio=1.0):
-            nonlocal position,scale
-            count=doc.pageCount()
-            if not count: return
-            position=max(0,min(count-1,position+delta))
-            scale=max(.4,min(3.0,scale*ratio))
-            size=doc.pagePointSize(position).toSize().scaled(
-                QSize(min(3400,max(100,int((view.viewport().width()-28)*scale))),4400),
-                Qt.AspectRatioMode.KeepAspectRatio)
-            bitmap=doc.render(position,size)
-            paper.setPixmap(QPixmap.fromImage(bitmap))
-            paper.adjustSize()
-            view.verticalScrollBar().setValue(0)
-            status.setText(f"Página {position+1} de {count}  ·  {int(scale*100)}%")
-        bar.addWidget(button("Anterior",lambda:display_page(-1),"back"))
-        bar.addWidget(button("Seguinte",lambda:display_page(1),"next"))
-        bar.addWidget(button("−",lambda:display_page(0,.8)))
-        bar.addWidget(button("+",lambda:display_page(0,1.25)))
-        shortcut("PgDown",lambda:display_page(1))
-        shortcut("PgUp",lambda:display_page(-1))
-        def load(path):
-            nonlocal position,scale
-            position,scale=0,1.0
-            doc.close()
-            paper.clear()
-            doc.load(str(path))
-            if doc.pageCount()<1:
-                warn("Não foi possível abrir o PDF.")
-            else:
-                display_page()
-                if not paper.pixmap().isNull(): win.setWindowTitle("Documentos · "+Path(path).name)
-        def finish_pdf():
-            doc.close()
-            return True
-        win.on_close=finish_pdf
-    elif name=="media":
-        from PyQt6.QtMultimedia import QMediaPlayer,QAudioOutput
-        from PyQt6.QtMultimediaWidgets import QVideoWidget
-        view=QVideoWidget(page)
-        player=QMediaPlayer(view)
-        audio=QAudioOutput(view)
-        player.setAudioOutput(audio)
-        player.setVideoOutput(view)
-        track=QSlider(Qt.Orientation.Horizontal)
-        track.sliderMoved.connect(player.setPosition)
-        player.durationChanged.connect(lambda ms:track.setRange(0,ms))
-        player.positionChanged.connect(track.setValue)
-        player.errorOccurred.connect(lambda *_:status.setText(player.errorString()))
-        bar.addWidget(button("Reproduzir",player.play,"play"))
-        bar.addWidget(button("Pausa",player.pause,"pause"))
-        bar.addWidget(track,1)
-        def load(path):
-            player.setSource(QUrl.fromLocalFile(str(path)))
-            player.play()
-    else:
-        view=QScrollArea()
-        picture=QLabel()
-        view.setWidget(picture)
-        view.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        source=QPixmap()
-        def zoom(factor):
-            if source.isNull(): return
-            size=source.size().scaled(view.viewport().size(),Qt.AspectRatioMode.KeepAspectRatio) if not factor else picture.size()*factor
-            if size.width()>10000 or size.height()>10000 or size.width()<1: return
-            picture.setPixmap(source.scaled(size,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
-            picture.adjustSize()
-        bar.addWidget(button("−",lambda:zoom(.8)))
-        bar.addWidget(button("+",lambda:zoom(1.25)))
-        bar.addWidget(button("Ajustar",lambda:zoom(0)))
-        def load(path):
-            nonlocal source
-            source=QPixmap(str(path))
-            if source.isNull(): warn("Imagem não suportada.")
-            else: zoom(0)
+    view=QScrollArea()
+    picture=QLabel()
+    view.setWidget(picture)
+    view.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    source=QPixmap()
+    def zoom(factor):
+        if source.isNull(): return
+        size=source.size().scaled(view.viewport().size(),Qt.AspectRatioMode.KeepAspectRatio) if not factor else picture.size()*factor
+        if size.width()>10000 or size.height()>10000 or size.width()<1: return
+        picture.setPixmap(source.scaled(size,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+        picture.adjustSize()
+    bar.addWidget(button("−",lambda:zoom(.8)))
+    bar.addWidget(button("+",lambda:zoom(1.25)))
+    bar.addWidget(button("Ajustar",lambda:zoom(0)))
+    def load(path):
+        nonlocal source
+        source=QPixmap(str(path))
+        if source.isNull(): warn("Imagem não suportada.")
+        else: zoom(0)
     def choose(path=None):
         if not path: path=QFileDialog.getOpenFileName(win,"Abrir",str(HOME))[0]
         if path:
@@ -476,118 +418,8 @@ def viewer():
     elif name=="photos": QTimer.singleShot(100,lambda:choose(HOME/".local/share/vetra/lago.png"))
 
 def settings():
-    layout=row()
-    nav=QListWidget()
-    nav.setFixedWidth(186)
-    nav.setObjectName("sidebar")
-    nav.setIconSize(QSize(18,18))
-    stack=QStackedWidget()
-    layout.addWidget(nav)
-    layout.addWidget(stack,1)
-    groups=["display","wall","sound","net","system"]
-    for title in ["Ecrã","Fundo","Som","Rede","Sistema"]:
-        from PyQt6.QtWidgets import QListWidgetItem
-        nav.addItem(QListWidgetItem(icon(["display","photos","audio","net","settings"][nav.count()])," "+title))
-    def section(title):
-        w=QWidget()
-        stack.addWidget(w)
-        box=QVBoxLayout(w)
-        box.setContentsMargins(28,6,14,12)
-        box.setSpacing(15)
-        box.addWidget(label(title,"title"))
-        return box
-    box=section("Ecrã")
-    output=QComboBox()
-    modes=QComboBox()
-    devices={}
-    current={}
-    target=None
-    for line in run("xrandr","--query").splitlines():
-        if line and not line.startswith(" "):
-            target=line.split()[0] if " connected" in line else None
-            if target: devices[target]=[]
-        elif target and re.match(r"^\s+\d+x\d+",line):
-            mode=line.split()[0]
-            devices[target].append(mode)
-            if "*" in line: current[target]=mode
-    def select(dev):
-        modes.clear()
-        modes.addItems(devices.get(dev,[]))
-        modes.setCurrentText(current.get(dev,""))
-    output.currentTextChanged.connect(select)
-    output.addItems(list(devices))
-    box.addWidget(label("Monitor"))
-    box.addWidget(output)
-    box.addWidget(label("Resolução da máquina virtual"))
-    box.addWidget(modes)
-    if not devices:
-        output.setPlaceholderText("Sem monitor detetado")
-        modes.setPlaceholderText("Indisponível")
-    def apply():
-        dev=output.currentText()
-        mode=modes.currentText()
-        if not dev or not mode: return
-        result=run("xrandr","--output",dev,"--mode",mode)
-        if result: warn(result)
-        else: current[dev]=mode
-    actions=row(box)
-    actions.addStretch()
-    actions.addWidget(button("Aplicar resolução",apply,primary=True))
-    box.addStretch()
-    box=section("Fundo do ambiente de trabalho")
-    def wall(file=None):
-        if not file: file=QFileDialog.getOpenFileName(win,"Fundo",str(HOME),"Imagens (*.jpg *.png *.jpeg)")[0]
-        if file and not QPixmap(str(file)).isNull():
-            data.modify(wall=str(file))
-    preview=QLabel()
-    preview.setAlignment(Qt.AlignmentFlag.AlignLeft)
-    def refresh_preview():
-        cfg=data.prefs()
-        standard="Eclipse.jpg" if cfg.get("theme","Noite") in ("Noite","Ameixa","Contraste") else "Luz.jpg"
-        path=cfg.get("wall") or str(Path(__file__).with_name(standard))
-        if path!=preview.property("wall"):
-            preview.setProperty("wall",path)
-            pic=QPixmap(path)
-            if not pic.isNull(): preview.setPixmap(pic.scaledToHeight(170,Qt.TransformationMode.SmoothTransformation))
-    refresh_preview()
-    timer=QTimer(preview)
-    timer.timeout.connect(refresh_preview)
-    timer.start(1000)
-    box.addWidget(preview)
-    box.addWidget(button("Escolher imagem",wall,"photos"))
-    box.addWidget(button("Galeria de fundos",lambda:sp.Popen(["vetra","personal","wall"]),"photos"))
-    box.addWidget(button("Usar o fundo do tema",lambda:data.modify(wall=None),"updates"))
-    box.addStretch()
-    box=section("Som")
-    volume=QSlider(Qt.Orientation.Horizontal)
-    volume.setRange(0,100)
-    percent=re.search(r"(\d+)%",run("pactl","get-sink-volume","@DEFAULT_SINK@"))
-    volume.setEnabled(bool(percent))
-    volume.setValue(int(percent.group(1)) if percent else 0)
-    volume.valueChanged.connect(lambda v:sp.Popen(["pactl","set-sink-volume","@DEFAULT_SINK@",f"{v}%"]))
-    box.addWidget(label("Volume de saída" if percent else "Sem dispositivo de saída"))
-    box.addWidget(volume)
-    box.addWidget(button("Silenciar ou ativar som",lambda:run("pactl","set-sink-mute","@DEFAULT_SINK@","toggle"),"audio"))
-    box.addStretch()
-    box=section("Rede")
-    info=label("")
-    def network(cmd=None):
-        if cmd: run("nmcli","networking",cmd)
-        info.setText(run("nmcli","device","status")+"\n\n"+run("ip","-brief","address"))
-    network()
-    box.addWidget(info)
-    box.addWidget(button("Ativar rede",lambda:network("on"),"net"))
-    box.addWidget(button("Desativar rede",lambda:network("off")))
-    box.addWidget(button("Atualizar",network,"updates"))
-    box.addStretch()
-    storage_status="Disco pessoal ligado. A pasta pessoal é persistente." if Path("/run/vetra-persistent").exists() else "Sessão Live sem disco. Os dados perdem-se ao desligar."
-    box=section("Vetra OS  0.10.0")
-    box.addWidget(label(f"Linux {os.uname().release}   ·   {os.uname().machine}\nVetra WM   ·   X11\n\n{storage_status}"))
-    box.addWidget(button("Monitor do sistema",lambda:sp.Popen(["vetra","monitor"]),"monitor"))
-    box.addWidget(button("Atualizações",lambda:sp.Popen(["vetra","updates"]),"updates"))
-    box.addStretch()
-    nav.currentRowChanged.connect(stack.setCurrentIndex)
-    nav.setCurrentRow(groups.index(args[0]) if args and args[0] in groups else 0)
+    from hardware_ui import Workspace
+    column.addWidget(Workspace(args[0] if args else ""), 1)
 
 def monitor():
     status=label("","title")
@@ -626,9 +458,13 @@ def unsupported():
     column.addWidget(label(args[0]))
     column.addStretch()
 
+def updates():
+    from store_window import mount
+    mount(win,column,"updates")
+
 dispatch={"notes":notes,"calc":calc,"web":web,"photos":viewer,"pdf":viewer,"media":viewer,
  "monitor":monitor,"settings":settings,"display":settings,"terminal":terminal,
- "updates":terminal,"unsupported":unsupported}
+ "updates":updates,"unsupported":unsupported}
 if name in extra_titles:
     import extras
     extras.start()

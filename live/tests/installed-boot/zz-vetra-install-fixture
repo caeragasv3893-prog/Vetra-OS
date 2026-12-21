@@ -1,0 +1,25 @@
+#!/bin/sh
+# Debian initramfs-tools test hook; this overlay is not in the distributed initrd.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "${1:-}" in prereqs) prereqs; exit 0;; esac
+[ "$(cat /sys/class/dmi/id/product_name)" = VetraInstallCI ] || exit 0
+mkdir -p "$rootmnt/usr/local/sbin"
+cp /vetra-ci-install "$rootmnt/usr/local/sbin/vetra-ci-install"
+chmod 0755 "$rootmnt/usr/local/sbin/vetra-ci-install"
+# /run is moved to the real root by initramfs-tools.
+cp /vetra-ci-firstboot /run/vetra-ci-firstboot
+cp /vetra-ci-session /run/vetra-ci-session
+cp /vetra-ci-pass /run/vetra-ci-pass
+chmod 0600 /run/vetra-ci-pass
+cat > "$rootmnt/etc/systemd/system/vetra-ci-install.service" <<'UNIT'
+[Unit]
+After=systemd-udev-settle.service local-fs.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vetra-ci-install
+[Install]
+WantedBy=multi-user.target
+UNIT
+mkdir -p "$rootmnt/etc/systemd/system/multi-user.target.wants"
+ln -sf ../vetra-ci-install.service "$rootmnt/etc/systemd/system/multi-user.target.wants/vetra-ci-install.service"

@@ -14,6 +14,8 @@ TOP,BOTTOM=48,82
 workspace=0
 places={}
 offstage=set()
+from wm_cycle import WindowCycle
+cycle=WindowCycle(d,root,atom)
 
 def property32(window, name, kind, values):
     window.change_property(atom(name), atom(kind), 32, values)
@@ -115,6 +117,19 @@ def switch(number):
             if i not in hidden: w.unmap()
     previous()
 
+def move_to(w,number):
+    if not 0<=number<3 or places.get(w.id)==number: return
+    places[w.id]=number
+    property32(w,"_NET_WM_DESKTOP","CARDINAL",[number])
+    if number==workspace:
+        offstage.discard(w.id)
+        if w.id not in hidden: w.map()
+    elif w.id not in offstage:
+        offstage.add(w.id)
+        if w.id not in hidden: w.unmap()
+    if active==w.id and number!=workspace: previous()
+    else: publish()
+
 def previous():
     focus(next((clients[i] for i in reversed(order) if i not in hidden and i not in offstage),None))
 
@@ -155,6 +170,7 @@ def manage(w):
 def forget(w):
     if w.id not in clients:
         return
+    cycle.remove(w.id,clients,focus)
     places.pop(w.id,None)
     offstage.discard(w.id)
     clients.pop(w.id)
@@ -170,6 +186,12 @@ def forget(w):
 def message(ev):
     w=ev.window
     request=ev.client_type
+    if request==atom("_VETRA_SWITCH_PICK"):
+        wid=ev.data[1][0]
+        if wid in cycle.ids:
+            cycle.index=cycle.ids.index(wid)
+            cycle.finish(True,clients,focus)
+        return
     if request==atom("_NET_REQUEST_FRAME_EXTENTS"):
         property32(w,"_NET_FRAME_EXTENTS","CARDINAL",[0,0,0,0])
         return
@@ -181,6 +203,8 @@ def message(ev):
     values=ev.data[1]
     if request==atom("_NET_ACTIVE_WINDOW"):
         focus(w)
+    elif request==atom("_NET_WM_DESKTOP"):
+        move_to(w,values[0])
     elif request==atom("_NET_CLOSE_WINDOW"):
         close(w)
     elif request==atom("WM_CHANGE_STATE") and values[0]==Xutil.IconicState:
@@ -198,17 +222,18 @@ def message(ev):
 def launch(name):
     subprocess.Popen(["vetra",name],start_new_session=True)
 
-def shortcut(key,state):
+def shortcut(key,state,stamp=X.CurrentTime):
     w=clients.get(active)
     if key=="Tab" and state & X.Mod4Mask: launch("tasks")
-    elif key in ("1","2","3"): switch(int(key)-1)
+    elif key in ("1","2","3"):
+        if state&X.ShiftMask:
+            if w is not None: move_to(w,int(key)-1)
+        else: switch(int(key)-1)
+    elif key=="l" and state & X.Mod4Mask:
+        subprocess.Popen(["/usr/local/bin/vetra-lock"],start_new_session=True)
     elif key=="Print": launch("capture")
     elif key=="Tab":
-        choices=[i for i in reversed(order) if i!=active and i not in hidden and i not in offstage]
-        if choices:
-            focus(clients[choices[0]])
-        elif hidden-offstage:
-            focus(clients[next(i for i in reversed(order) if i in hidden-offstage)])
+        cycle.begin(order,clients,active,bool(state&X.ShiftMask),stamp)
     elif key in ("e","t","i"):
         launch({"e":"files","t":"terminal","i":"settings"}[key])
     elif key=="d":
@@ -246,8 +271,9 @@ def handle(e):
             if e.window.id in clients: focus(e.window)
         finally:
             d.allow_events(X.ReplayPointer,e.time)
-    elif e.type==X.KeyPress:
-        shortcut(keys[e.detail],e.state)
+    elif e.type in (X.KeyPress,X.KeyRelease):
+        if cycle.key(e,clients,focus): return
+        if e.type==X.KeyPress and e.detail in keys: shortcut(keys[e.detail],e.state,e.time)
     elif e.type==X.ClientMessage:
         message(e)
 
@@ -256,7 +282,7 @@ if __name__=="__main__":
     d.sync()
     guard=supported()
     keys={}
-    for mod, symbols in [(X.Mod1Mask,["Tab","F4"]),(X.Mod4Mask,["Left","Right","Up","Down","d","e","t","i","Tab","1","2","3"]),(0,["Print"])]:
+    for mod, symbols in [(X.Mod1Mask,["Tab","F4"]),(X.Mod1Mask|X.ShiftMask,["Tab"]),(X.Mod4Mask|X.ShiftMask,["1","2","3"]),(X.Mod4Mask,["Left","Right","Up","Down","d","e","t","i","l","Tab","1","2","3"]),(0,["Print"])]:
         for symbol in symbols:
             code=d.keysym_to_keycode(XK.string_to_keysym(symbol))
             keys[code]=symbol

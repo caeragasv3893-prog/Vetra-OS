@@ -3,5 +3,6 @@ set -eu
 app=${1:-files}
 shift || true
 dir=/usr/local/share/vetra
+if [[ $app == install ]]; then exec python3 "$dir/installer.py"; fi
 if [[ $app == files ]]; then exec python3 "$dir/files.py" "$@"; fi
 exec python3 "$dir/apps.py" "$app" "$@"

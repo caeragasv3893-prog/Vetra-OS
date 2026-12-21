@@ -1,4 +1,4 @@
-if [ "$(tty)" = /dev/tty1 ] && [ -z "${DISPLAY:-}" ]; then
+if [ ! -e /etc/vetra/installed ] && [ "$(tty)" = /dev/tty1 ] && [ -z "${DISPLAY:-}" ]; then
     export LANG=pt_PT.UTF-8
     export XDG_CURRENT_DESKTOP=Vetra
     export QT_QPA_PLATFORM=xcb

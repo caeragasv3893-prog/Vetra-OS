@@ -1,6 +1,6 @@
 # Vetra OS
 
-**Vetra OS 0.11.0 Live** arranca diretamente no Vetra Desktop. O gestor de janelas, a barra, o menu Iniciar e as aplicações são desenvolvidos neste repositório. A base usa Linux, pacotes Debian 13, Xorg e Qt 6. A sessão funciona sem KDE, GNOME ou outro ambiente de trabalho pré-instalado.
+**Vetra OS 0.12.0 Live** arranca diretamente no Vetra Desktop. O gestor de janelas, a barra, o menu Iniciar e as aplicações são desenvolvidos neste repositório. A base usa Linux, pacotes Debian 13, Xorg e Qt 6. A sessão funciona sem KDE, GNOME ou outro ambiente de trabalho pré-instalado.
 
 ## Visão geral
 
@@ -12,7 +12,7 @@ Em Ficheiros, a barra de localização mostra a pasta atual. Ctrl + L permite es
 
 ## Aparência
 
-O Vetra 0.11 abre com o tema Noite e o fundo Eclipse. Em **Personalizar**, escolhe Pérola para a variante clara Luz. Seda e Giz estão disponíveis na galeria. Os fundos definidos pelo utilizador têm prioridade. Para voltar à seleção automática usa **Definições → Fundo → Usar o fundo do tema**.
+O Vetra 0.12 abre com o tema Noite e o fundo Eclipse. Em **Personalizar**, escolhe Pérola para a variante clara Luz. Seda e Giz estão disponíveis na galeria. Os fundos definidos pelo utilizador têm prioridade. Para voltar à seleção automática usa **Definições → Fundo → Usar o fundo do tema**.
 
 O botão Vetra e o primeiro ícone do dock abrem a Visão geral. Os números ao lado do símbolo mudam de ambiente. O canto superior direito reúne os avisos, a rede, o som e o calendário. Em **Personalizar → Aparência → Reduzir movimento** podes desligar as animações de entrada, as transições e a elevação dos ícones.
 
@@ -22,6 +22,15 @@ O botão Vetra e o primeiro ícone do dock abrem a Visão geral. Os números ao 
 - Materiais de vidro baseados no fundo, difundidos e alinhados à posição do painel, com opção **Reduzir transparência**. Em **Personalizar → Aparência → Vidro ao vivo (experimental)**, ativa o compositor XRender (picom) para difundir também a janela que está por baixo das barras e dos controlos rápidos. Sem compositor disponível, usa automaticamente o efeito do wallpaper. A opção Reduzir transparência e o tema Contraste desligam o efeito. A tipografia e os controlos são desenhados por cima com nitidez.
 - Ícones vetoriais renderizados à escala física necessária, sem alterar a iconografia da 0.10, com estados de janela coerentes.
 - Ficheiros ganha uma ficha de informações (Ctrl+I), incluindo tamanho, tipo, data e cópia do caminho. Notas ganha pesquisa (Ctrl+F), guarda ficheiros UTF-8 e deteta alterações externas antes de substituir dados.
+
+### Novidades da 0.12
+
+- Assistente de instalação offline em disco virtual dedicado **Vetra-Instalar.vdi**, separado do disco pessoal Vetra-Data.vdi. Inclui escolha explícita e confirmação do destino, criação de conta e arranque BIOS/UEFI. Não suporta apagar discos físicos ou discos existentes. Consulta [Instalar](docs/instalar.md).
+- Entrada de sessão baseada no LightDM/PAM; a edição Live continua a entrar automaticamente. O bloqueio usa o light-locker e permanece condicionado à validação do ambiente da sessão: [entrada e bloqueio](docs/entrada-e-bloqueio.md).
+- Centro de notificações local compatível com a API D-Bus de notificações, estados de leitura e silêncio, Alt+Tab de janelas reais e movimento entre ambientes com Super+Shift+1/2/3.
+- Definições nativas com gestão de dispositivos reais e recuperação da resolução após 15 segundos sem confirmação. [Limitações por hardware](docs/HARDWARE.md).
+- Loja baseada nos índices Debian autenticados, estado de pacotes real, plano APT e ações de recuperação conservadoras; não é uma reversão automática de todo o sistema. [Pacotes e atualização](docs/Pacotes.md).
+- Leitor de PDF com pesquisa e navegação de páginas, arquivo ZIP com seleção, folhas XLSX preservadas, multimédia com fila e editor DOCX com alinhamento. O ambiente redesenha apenas as zonas de widgets que mudam no repouso.
 
 As builds de teste desta branch ficam em **Actions → Vetra Live → Artifacts → Vetra-Live-amd64** após aprovação dos testes automáticos. As Releases correspondem à branch principal.
 
@@ -36,12 +45,12 @@ As builds de teste desta branch ficam em **Actions → Vetra Live → Artifacts 
 Também podes transferir `Test-Vetra.ps1` da mesma versão e executar no PowerShell a partir da pasta das transferências.
 
 ```powershell
-.\Test-Vetra.ps1 -Iso .\Vetra-OS-0.11.0-Live-amd64.iso -FullScreen
+.\Test-Vetra.ps1 -Iso .\Vetra-OS-0.12.0-Live-amd64.iso -FullScreen
 ```
 
 O script verifica a soma SHA-256 e cria uma VM sem disco chamada **Vetra Live - Preview**. Se a encontrares já criada por este script, desliga-a antes de mudar de imagem. As outras VMs ficam intactas. A resolução disponível depende do adaptador virtual.
 
-**Sessão de teste.** O utilizador local `vetra` entra automaticamente e pode usar sudo sem palavra-passe. Apenas a pasta pessoal fica guardada entre sessões se ligares o disco de dados. Os pacotes instalados desaparecem ao desligar. Evita anexar discos com dados pessoais. Ainda não há instalação persistente, encriptação de disco, compatibilidade Windows ou reversão automática.
+**Sessão de teste.** O utilizador local `vetra` entra automaticamente e pode usar sudo sem palavra-passe. Apenas a pasta pessoal fica guardada entre sessões se ligares o disco de dados. Os pacotes instalados desaparecem ao desligar. Evita anexar discos com dados pessoais. A instalação persistente é um percurso separado e usa apenas o disco virtual dedicado. Ainda não há encriptação de disco, compatibilidade Windows ou reversão automática.
 
 ## Atualizar
 

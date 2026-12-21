@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+if [ "$#" -eq 1 ] && [ "$1" = apply ]; then
+    # Keep temporary bind mounts private, even if power is interrupted.
+    exec /usr/bin/unshare --mount --propagation private /usr/bin/python3 -I /usr/local/share/vetra/install_worker.py apply
+fi
+exec /usr/bin/python3 -I /usr/local/share/vetra/install_worker.py "$@"

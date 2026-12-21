@@ -19,8 +19,9 @@ rm -f "$root/etc/os-release"
 cp -a live/root/. "$root/"
 # Ship the native test gate alongside the CI-only guest checks.
 mkdir -p "$root/usr/local/share/vetra/tests"
-cp live/tests/dock_preview_smoke.py tools/test_vector_icons.py "$root/usr/local/share/vetra/tests/"
+cp live/tests/dock_preview_smoke.py live/tests/native_apps_smoke.py live/tests/notification_bus_smoke.py live/tests/notification_ui_smoke.py tools/test_vector_icons.py tools/test-desktop-refresh.py tools/test_preferences.py "$root/usr/local/share/vetra/tests/"
 find "$root/usr/local/bin" -type f -exec chmod 755 {} +
+chmod 0755 "$root/usr/local/sbin/vetra-enable-login"
 mkdir -p "$root/home/vetra"/{"Ambiente de Trabalho",Transferências,Modelos,Público,Documentos,Música,Imagens,Vídeos}
 chown -R 1000:1000 "$root/home/vetra"
 chroot "$root" /usr/bin/python3 -m compileall -q /usr/local/share/vetra
@@ -33,6 +34,9 @@ fi
 echo "Vetra OS $(cat live/VERSION)" > "$root/etc/issue"
 cp "$root"/boot/vmlinuz-* "$iso/live/vmlinuz"
 cp "$root"/boot/initrd.img-* "$iso/live/initrd.img"
+for extra in config System.map; do
+    for path in "$root"/boot/"$extra"-*; do [[ -f $path ]] && cp "$path" "$iso/live/$extra"; done
+done
 cp live/grub.cfg "$iso/boot/grub/grub.cfg"
 mksquashfs "$root" "$iso/live/filesystem.squashfs" -noappend -comp zstd -Xcompression-level 8 -b 1M -no-progress -e boot
 # An independent blank, sparse disk. Test only copies, never the released image.
@@ -43,6 +47,7 @@ truncate -s 4G "$work/data.raw"
 mkfs.ext4 -q -m 0 -L VETRA_DATA -d "$work/volume" "$work/data.raw"
 qemu-img convert -f raw -O vdi "$work/data.raw" out/Vetra-Data.vdi
 (cd out && sha256sum Vetra-Data.vdi > Vetra-Data.vdi.sha256)
+bash live/build-installer-media.sh out
 name="Vetra-OS-$(cat live/VERSION)-Live-amd64.iso"
 grub-mkrescue -o "out/$name" "$iso" -volid VETRA_LIVE
 xorriso -indev "out/$name" -report_el_torito plain 2>&1 | tee "$work/catalog"

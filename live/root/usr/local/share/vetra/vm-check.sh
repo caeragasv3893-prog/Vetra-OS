@@ -42,7 +42,8 @@ p.unlink()
 archive.unlink()
 (DESK/"teste"/"teste.txt").unlink()
 (DESK/"teste").rmdir()
-write_json(STATE/"events.json",[])
+from inbox import local
+local().dismiss()
 PY
 read -r sw sh < <(xdotool getdisplaygeometry)
 echo "VETRA_RESOLUTION ${sw}x${sh}"
@@ -220,6 +221,16 @@ done
 QT_QPA_PLATFORM=offscreen python3 tests/test_vector_icons.py
 QT_QPA_PLATFORM=offscreen python3 tests/dock_preview_smoke.py
 echo VETRA_DOCK_PRIVATE_FIXTURE_OK
+# Exercise desktop repaint regions and concurrent preferences in isolated temporary homes.
+QT_QPA_PLATFORM=offscreen python3 tests/test-desktop-refresh.py --require-partial
+python3 tests/test_preferences.py
+# Installed service discovery on the actual guest bus; no third-party notification content.
+python3 tests/notification_bus_smoke.py
+echo VETRA_NOTIFICATION_BUS_OK
+QT_QPA_PLATFORM=offscreen python3 tests/notification_ui_smoke.py
+# Real application data fixture runs in a newly created HOME; no user documents.
+python3 tests/native_apps_smoke.py
+echo VETRA_NATIVE_APPS_OK
 test -f /run/vetra-persistent
 echo VETRA_PERSIST_OK > "$HOME/Documentos/ci-check.txt"
 sync

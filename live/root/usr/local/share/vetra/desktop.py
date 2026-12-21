@@ -29,23 +29,23 @@ class Desktop(QWidget):
         self.surfaces=[]
         self.previous=None
         self.mix=1.
-        self.last_event=next(iter(read_json(STATE/"events.json",[])),None)
-        self.alert_until=0.
-        self.alert_progress=1.
+        self.events=[]  # Delivery belongs to the shell, above application windows.
         self.shadows=[]
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.wall=STATE/"lago.png"
-        if not self.wall.exists(): lake.render(self.wall,QApplication.primaryScreen().size().width())
         self.last=None
         self.hover=self.anchor=self.current=self.drag=None
         self.selection=set()
         self.graph=[0.0]*45
         self.cpu=metrics()
         self.widget_rects={}
+        self._layout_key=None
+        self._trash_count=0
+        self._minute=None
         self.timer=QTimer(self)
-        self.timer.timeout.connect(self.refresh)
+        self.timer.timeout.connect(lambda:self.refresh(periodic=True))
         self.timer.start(1000)
         QApplication.primaryScreen().geometryChanged.connect(self.fit)
         self.fit()
@@ -56,8 +56,10 @@ class Desktop(QWidget):
         self.last=None
         self.refresh()
 
-    def refresh(self):
+    def refresh(self,periodic=False):
         previous=self.cfg if hasattr(self,"cfg") else {}
+        old_trash=self._trash_count
+        old_minute=self._minute
         self.cfg=prefs()
         self.cfg.setdefault("theme","Noite")
         path=wallpaper(self.cfg,self.space)
@@ -65,7 +67,17 @@ class Desktop(QWidget):
             self.previous=self.image if self.last else None
             self.last=path
             pic=QPixmap(path)
-            if pic.isNull(): pic=QPixmap(str(self.wall))
+            if pic.isNull():
+                # The packaged Eclipse/Luz wallpapers normally load directly.
+                # Generate Lago only when no selected image is usable, not on
+                # every fresh Live boot or when a user first logs in.
+                if not self.wall.exists():
+                    try: lake.render(self.wall,QApplication.primaryScreen().size().width())
+                    except OSError: pass
+                pic=QPixmap(str(self.wall))
+                if pic.isNull():
+                    pic=QPixmap(max(1,self.width()),max(1,self.height()))
+                    pic.fill(QColor(colors(self.cfg)[0]))
             self.image=pic.scaled(self.size(),Qt.AspectRatioMode.KeepAspectRatioByExpanding,Qt.TransformationMode.SmoothTransformation)
             # The pixmap has already been sized in desktop logical coordinates.
             # Do not let an @2x wallpaper filename halve it a second time.
@@ -79,25 +91,37 @@ class Desktop(QWidget):
                 tween(self,"_wallpaper",440,blend)
         if self.cfg!=previous:
             for surface in self.surfaces: surface.update()
-        self.events=read_json(STATE/"events.json",[])
-        event=self.events[0] if self.events else None
-        if self.last_event!=event and event and self.cfg.get("alerts",True) and not self.cfg.get("quiet"):
-            self.alert_until=time.monotonic()+5
-            def reveal(t):
-                self.alert_progress=t
-                self.update(QRect(0,70,self.width(),486))
-            tween(self,"_notification",380,reveal)
-        self.last_event=event
-        if time.monotonic()>=self.alert_until: self.events=[]
-        total,idle,ram=metrics()
-        cpu=1-(idle-self.cpu[1])/max(1,total-self.cpu[0])
-        self.cpu=(total,idle,ram)
-        self.graph=self.graph[1:]+[max(0,min(1,cpu))]
+        # Refresh dynamic widgets at 1 Hz without repainting a 4K wallpaper or
+        # walking/repacking the whole desktop on every timer tick.
+        if self.cfg.get("stats",True) and self.width()>=720:
+            total,idle,ram=metrics()
+            cpu=1-(idle-self.cpu[1])/max(1,total-self.cpu[0])
+            self.cpu=(total,idle,ram)
+            self.graph=self.graph[1:]+[max(0,min(1,cpu))]
+        self._trash_count=len(recycled()) if "trash" in self.cfg.get("links",["computer","trash","web","notes"]) else 0
+        self._minute=datetime.now().strftime("%Y-%m-%d %H:%M")
+        try: stamp=DESK.stat().st_mtime_ns
+        except OSError: stamp=None
+        # Compare the inputs affecting icon positions and artwork. A full update
+        # remains the conservative path for input and configuration transitions.
+        layout_key=(self.width(),self.height(),self.last,stamp, self.cfg.copy())
+        if periodic and layout_key==self._layout_key and self.previous is None:
+            dirty=[]
+            for k in ("monitor","agenda-list"):
+                if k in self.widget_rects: dirty.append(self.widget_rects[k].adjusted(-14,-14,14,18))
+            if self._minute!=old_minute and "agenda" in self.widget_rects:
+                dirty.append(self.widget_rects["agenda"].adjusted(-14,-14,14,18))
+            if self._trash_count!=old_trash and "trash" in self.rects: dirty.append(self.rects["trash"].adjusted(-3,-8,3,3))
+            for area in dirty: self.update(area)
+            return
+        self._layout_key=layout_key
         self.entries={}
         for name in self.cfg.get("links",["computer","trash","web","notes"]):
             if name=="computer": self.entries[name]=("Computador","display",["files","/"])
             elif name in self.names: self.entries[name]=(self.names[name],name,[name])
-        for path in sorted(DESK.iterdir(),key=lambda x:x.name.casefold()):
+        try: listed=sorted(DESK.iterdir(),key=lambda x:x.name.casefold())
+        except OSError: listed=[]
+        for path in listed:
             if path.name.startswith("."): continue
             typ={"pdf":"pdf","jpg":"photos","png":"photos","zip":"archive","docx":"writer","xlsx":"tables","pptx":"slides","mp3":"media","mp4":"media"}.get(path.suffix.lower()[1:],"notes")
             self.entries[str(path)]=(path.name,"files" if path.is_dir() else typ,["files" if path.is_dir() else "open",str(path)])
@@ -120,7 +144,6 @@ class Desktop(QWidget):
                 else: height+=163
             if self.cfg.get("stats",True): height+=117
             if self.cfg.get("calendar"): height+=94
-            if self.events and self.cfg.get("alerts",True) and not self.cfg.get("quiet"): height+=85
             if height:
                 self.reserved.append(QRect(self.width()-254 if self.cfg.get("side","right")=="right" else 16,76,235,height))
         if self.cfg.get("visible",True):
@@ -158,9 +181,11 @@ class Desktop(QWidget):
         if Path(self.last).name not in ("Seda.jpg","Eclipse.jpg") and self.cfg.get("theme") in ("Noite","Ameixa","Contraste"):
             p.fillRect(self.rect(),QColor(7,15,34,105))
         if self.cfg.get("night"): p.fillRect(self.rect(),QColor(255,136,35,42))
+        region=event.region()
         for key,r in self.rects.items():
             title,art,_=self.entries[key]
             if self.drag is not None and key in self.selection: r=r.translated(self.drag)
+            if not region.intersects(r.adjusted(-4,-6,4,4)): continue
             if key in self.selection or key==self.hover:
                 p.setPen(QPen(QColor(255,255,255,135),1))
                 p.setBrush(QColor(183,218,255,107 if key in self.selection else 56))
@@ -169,7 +194,7 @@ class Desktop(QWidget):
             x,y=r.center().x()-px//2,r.top()+7
             icon(art,True).paint(p,QRect(x,y,px,px))
             if key=="trash":
-                count=len(recycled())
+                count=self._trash_count
                 if count:
                     p.setPen(Qt.PenStyle.NoPen)
                     p.setBrush(QColor("#3267df"))
@@ -192,6 +217,7 @@ class Desktop(QWidget):
         self.widgets(p)
         p.setPen(Qt.PenStyle.NoPen)
         for x,y,width,height in self.shadows:
+            if not region.intersects(QRect(x-26,y-19,width+52,height+52)): continue
             for n in range(26,0,-2):
                 p.setBrush(QColor(8,18,37,max(1,13-n//2)))
                 p.drawRoundedRect(x-n,y+7-n,width+n*2,height+n*2,14+n,14+n)
@@ -273,18 +299,6 @@ class Desktop(QWidget):
             text("Hoje",16,t+25,11)
             items=read_json(STATE/"agenda.json",{}).get(now.date().isoformat(),[])
             text((items[0] if items else "Sem compromissos")[:28],16,t+55,10,sub)
-        events=self.events
-        if events and self.cfg.get("alerts",True) and not self.cfg.get("quiet"):
-            p.save()
-            p.setOpacity(self.alert_progress)
-            offset=round((1.-self.alert_progress)*40)
-            p.translate(offset,0)
-            t=card("events",76)
-            text("Notificações",16,t+26,10)
-            text(events[0][0],178,t+26,8,sub)
-            p.setFont(QFont("Noto Sans",9))
-            text(p.fontMetrics().elidedText(events[0][1],Qt.TextElideMode.ElideRight,201),16,t+54,9,sub)
-            p.restore()
 
     def hit(self,pt):
         return next((k for k,r in self.rects.items() if r.contains(pt)),None)
@@ -314,8 +328,13 @@ class Desktop(QWidget):
                 if not self.current:
                     box=QRect(self.anchor,pt).normalized()
                     self.selection={k for k,r in self.rects.items() if r.intersects(box)}
+        old=self.hover
         self.hover=self.hit(pt)
-        self.update()
+        if self.drag is not None:
+            self.update()
+        elif old!=self.hover:
+            for key in (old,self.hover):
+                if key in self.rects: self.update(self.rects[key].adjusted(-4,-6,4,4))
 
     def mouseReleaseEvent(self,e):
         if self.current and self.drag is not None and self.current in self.positions:

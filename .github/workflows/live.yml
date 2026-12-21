@@ -9,7 +9,7 @@ permissions:
 jobs:
   image:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
         with:
@@ -36,13 +36,15 @@ jobs:
       - name: Install VM tools
         run: |
           sudo apt-get -qq update
-          sudo apt-get install -y --no-install-recommends grub-pc-bin grub-efi-amd64-bin xorriso mtools squashfs-tools qemu-system-x86 qemu-utils e2fsprogs imagemagick
+          sudo apt-get install -y --no-install-recommends grub-pc-bin grub-efi-amd64-bin xorriso mtools squashfs-tools qemu-system-x86 qemu-utils e2fsprogs imagemagick ovmf cpio initramfs-tools-core
       - name: Build Vetra
         run: |
           for script in live/*.sh live/root/usr/local/bin/*; do bash -n "$script"; done
           sudo bash live/build.sh
       - name: Boot Vetra
         run: bash live/test-vm.sh
+      - name: Install and boot a disposable Vetra disk (BIOS and UEFI)
+        run: bash live/test-installer-vm.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

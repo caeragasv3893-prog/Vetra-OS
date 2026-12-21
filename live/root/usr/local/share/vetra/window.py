@@ -140,16 +140,18 @@ class CaptionAction(QAbstractButton):
         if self.role=="min":
             p.drawLine(QPointF(-4.3,1.5),QPointF(4.3,1.5))
         elif self.role=="max":
-            if self.window().isMaximized():
-                path=QPainterPath()
-                path.moveTo(-2.2,-4.5)
-                path.lineTo(3,-4.5)
-                path.quadTo(4.5,-4.5,4.5,-3)
-                path.lineTo(4.5,2.2)
-                p.drawPath(path)
-                p.drawRoundedRect(QRectF(-4.4,-1.7,6.8,6.3),1.25,1.25)
-            else:
-                p.drawRoundedRect(QRectF(-4.4,-4.1,8.8,8.2),1.65,1.65)
+            # Opposed, softly joined corners: expand toward the edges,
+            # contract toward the middle. Paths are painted at the device DPR.
+            path=QPainterPath()
+            corners=(((4.8,-1.),(1.,-1.),(1.,-4.8)),
+                     ((-4.8,1.),(-1.,1.),(-1.,4.8))) if self.window().isMaximized() else (
+                     ((.2,-4.5),(4.5,-4.5),(4.5,-.2)),
+                     ((-.2,4.5),(-4.5,4.5),(-4.5,.2)))
+            for first,elbow,last in corners:
+                path.moveTo(*first)
+                path.lineTo(*elbow)
+                path.lineTo(*last)
+            p.drawPath(path)
         else:
             p.drawLine(QPointF(-3.7,-3.7),QPointF(3.7,3.7))
             p.drawLine(QPointF(-3.7,3.7),QPointF(3.7,-3.7))
@@ -181,11 +183,11 @@ class CaptionRail(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         bg,fg=_ink(self)
         activity=self.caption.activity
-        # A continuous milled rail rather than three independent coloured pills.
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(_mix(bg,fg,.035+activity*.035))
-        p.drawRoundedRect(QRectF(self.rect()),9,9)
-        p.setPen(QPen(_mix(bg,fg,.14+.035*activity),1))
+        # Controls sit directly in the caption, never in another filled pill.
+        # This small separator is the only persistent chrome; illumination is
+        # reserved for the individual control actually under the pointer.
+        width=1./max(1.,self.devicePixelRatioF())
+        p.setPen(QPen(_mix(bg,fg,.16+.06*activity),width))
         x=self.width()-35.5
         p.drawLine(QPointF(x,10.5),QPointF(x,self.height()-10.5))
 
@@ -298,7 +300,7 @@ class Window(QMainWindow):
         p=QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         bg,fg=_ink(self)
-        line=_mix(bg,fg,.22 if self.isActiveWindow() else .13)
+        line=_mix(bg,fg,.22 if self.isActiveWindow() else .12)
         width=1./max(1.,self.devicePixelRatioF())
         p.setPen(QPen(line,width))
         p.setBrush(Qt.BrushStyle.NoBrush)

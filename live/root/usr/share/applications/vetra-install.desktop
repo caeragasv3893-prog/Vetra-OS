@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Instalar o Vetra OS
+Name[en]=Install Vetra OS
+Type=Application
+Exec=vetra install
+Icon=vetra-install
+Categories=System;
+Terminal=false

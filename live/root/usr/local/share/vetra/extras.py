@@ -186,42 +186,14 @@ def personal():
         toggle(panel,title,key,initial)
     panel.addStretch()
     panel=section("Atalhos","tasks")
-    for text in ["Ctrl + Esc      Menu Iniciar","Super + Tab      Vista de tarefas","Super + 1, 2 ou 3      Mudar de ambiente","Super + E      Ficheiros","Super + T      Terminal","Super + D      Mostrar o ambiente","Super + setas      Encaixar ou restaurar","Print Screen      Captura de ecrã"]:
+    for text in ["Ctrl + Esc      Menu Iniciar","Super + Tab      Vista de tarefas","Alt + Tab      Alternar janelas","Super + 1, 2 ou 3      Mudar de ambiente","Super + Shift + 1, 2 ou 3      Mover a janela","Super + E      Ficheiros","Super + T      Terminal","Super + D      Mostrar o ambiente","Super + setas      Encaixar ou restaurar","Print Screen      Captura de ecrã"]:
         panel.addWidget(label(text))
     panel.addStretch()
     nav.setCurrentRow(1 if args and args[0]=="wall" else 0)
 
 def tasks():
-    column.addWidget(label("Ambientes de trabalho","title"))
-    bar=row()
-    for i in range(3):
-        def switch(n=i):
-            win.close()
-            sp.Popen(["wmctrl","-s",str(n)])
-        bar.addWidget(button(f"Ambiente {i+1}",switch,"display",True))
-    column.addWidget(label("Janelas abertas"))
-    items=QListWidget()
-    items.setIconSize(QSize(30,30))
-    items.setStyleSheet("QListWidget::item{padding:10px;}")
-    column.addWidget(items)
-    def refresh():
-        items.clear()
-        for line in run("wmctrl","-lx").splitlines():
-            fields=line.split(None,4)
-            if len(fields)!=5: continue
-            wid,desk,cls,host,title=fields
-            if not desk.isdigit() or "vetra-tasks" in cls: continue
-            item=QListWidgetItem(icon(cls.split(".")[-1].removeprefix("vetra-"),True),
-                                f"   {title}       ·       Ambiente {int(desk)+1}")
-            item.setData(Qt.ItemDataRole.UserRole,wid)
-            items.addItem(item)
-    def activate(item):
-        win.close()
-        sp.Popen(["wmctrl","-ia",item.data(Qt.ItemDataRole.UserRole)])
-    items.itemActivated.connect(activate)
-    items.itemClicked.connect(activate)
-    refresh()
-    column.addWidget(button("Atualizar",refresh,"updates"))
+    from task_library import TaskLibrary
+    column.addWidget(TaskLibrary(win))
 
 def calendar():
     layout=row()
@@ -262,6 +234,10 @@ def calendar():
     update()
 
 def records():
+    if name=="events":
+        from notifications import NotificationCenter
+        column.addWidget(NotificationCenter(win))
+        return
     items=QListWidget()
     items.setIconSize(QSize(28,28))
     items.setStyleSheet("QListWidget::item{padding:10px;}")
@@ -361,32 +337,8 @@ def capture():
     bar.addWidget(stop)
 
 def archive():
-    bar=row()
-    files=QListWidget()
-    column.addWidget(files,1)
-    status=label("Escolhe um ZIP para consultar ou seleciona ficheiros para comprimir.")
-    column.addWidget(status)
-    current=None
-    def load(path=None):
-        nonlocal current
-        if not path: path=QFileDialog.getOpenFileName(win,"Arquivo",str(HOME),"ZIP (*.zip)")[0]
-        if not path: return
-        with zipfile.ZipFile(path) as z:
-            files.clear()
-            for item in z.infolist()[:6000]:
-                files.addItem(f"{item.filename}     ·     {item.file_size:,} bytes")
-        current=Path(path)
-        status.setText(str(current))
-    def create():
-        names=QFileDialog.getOpenFileNames(win,"Comprimir ficheiros",str(HOME))[0]
-        if names: load(pack([Path(p) for p in names]))
-    def extract():
-        if current:
-            folder=unpack(current)
-            sp.Popen(["vetra","files",str(folder)])
-    for title,key,fn in [("Abrir","folder",load),("Criar ZIP","add",create),("Extrair aqui","archive",extract)]:
-        bar.addWidget(button(title,lambda f=fn:safely(win,f),key))
-    if args: safely(win,lambda:load(args[0]))
+    from archives import start
+    return start()
 
 def devices():
     tabs=QTabWidget()
@@ -398,38 +350,8 @@ def devices():
         tabs.addTab(text,title)
 
 def store():
-    column.addWidget(label("Loja Vetra","title"))
-    column.addWidget(label("Aplicações opcionais dos repositórios Debian. A instalação precisa de Internet e só se mantém nesta sessão."))
-    library={"GIMP":("gimp","Editar fotografias"),"Inkscape":("inkscape","Desenhar vetores"),
-             "VLC":("vlc","Vídeo e áudio"),"Blender":("blender","Modelação 3D"),
-             "Audacity":("audacity","Editar gravações"),"Geany":("geany","Programação"),
-             "SuperTuxKart":("supertuxkart","Corridas"),"Minetest":("minetest","Construção e exploração"),
-             "KeePassXC":("keepassxc","Cofre de palavras-passe")}
-    search=QLineEdit()
-    search.setPlaceholderText("Pesquisar no catálogo")
-    column.addWidget(search)
-    items=QListWidget()
-    items.setStyleSheet("QListWidget::item{padding:9px;}")
-    column.addWidget(items,1)
-    def fill():
-        items.clear()
-        for title,(pkg,desc) in library.items():
-            if search.text().casefold() not in (title+" "+desc).casefold(): continue
-            installed=shutil.which(pkg)
-            item=QListWidgetItem(icon("store",True),f"  {title}    ·    {desc}"+("    ·    Instalado" if installed else ""))
-            item.setData(Qt.ItemDataRole.UserRole,pkg)
-            items.addItem(item)
-        items.setCurrentRow(0)
-    def install():
-        if items.currentItem() is None: return
-        pkg=items.currentItem().data(Qt.ItemDataRole.UserRole)
-        if shutil.which(pkg): sp.Popen([pkg])
-        else: sp.Popen(["vetra","terminal","install",pkg])
-    search.textChanged.connect(fill)
-    fill()
-    bar=row()
-    bar.addWidget(button("Atualizar lista",fill,"updates"))
-    bar.addWidget(button("Instalar ou abrir",install,primary=True))
+    from store_window import mount
+    mount(win,column,"store")
 
 def backup():
     column.addWidget(label("Cópias de segurança","title"))

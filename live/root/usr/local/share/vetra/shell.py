@@ -17,6 +17,9 @@ from motion import glide,tween
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QToolButton,
     QLineEdit, QSlider, QFrame, QHBoxLayout, QVBoxLayout, QGridLayout, QCalendarWidget)
 from dock import DockItem,DockPeek
+from notifications import Bell,Delivery
+from session_visibility import Visibility
+from switcher import Switcher
 from desktop import Desktop
 from overview import Scene,LaunchItem,TITLES,normalize,wallpaper
 from PyQt6.QtCore import QEvent
@@ -37,6 +40,7 @@ NAMES = {"files":"Ficheiros", "web":"Navegador","mail":"Correio","writer":"Escre
          "photos":"Imagens","agenda":"Calendário","capture":"Captura","voice":"Gravador","pdf":"PDF","archive":"Arquivo",
          "monitor":"Monitor","devices":"Dispositivos","display":"Ecrã","personal":"Personalizar","backup":"Cópias","remote":"Remoto",
          "trash":"Reciclagem","events":"Avisos","history":"Histórico","tasks":"Tarefas","updates":"Atualizações"}
+if "boot=live" in Path("/proc/cmdline").read_text().split(): NAMES["install"]="Instalar o Vetra OS"
 APPS = [(label,name,["vetra",name]) for name,label in NAMES.items()]
 PINNED = [0,1,6,12,11,9,8]
 CSS = """
@@ -775,10 +779,17 @@ class Panel(Island):
         tray=self.tray.row
         tray.setSpacing(4)
         tray.setContentsMargins(7,0,6,0)
-        alerts=button("events","Notificações",lambda:run("vetra","events"),17)
-        alerts.setAccessibleName("Notificações")
-        alerts.setFixedSize(30,30)
-        tray.addWidget(alerts)
+        def open_center():
+            ids=self.groups.get("events",[])
+            if ids: run("wmctrl","-ia",hex(ids[-1]))
+            else: run("vetra","events")
+        self.visibility=Visibility(self)
+        self.alerts=Bell(open_center)
+        self.delivery=Delivery(self.alerts,open_center,self.visibility.obscured)
+        self.switcher=Switcher(D,ROOT,atom,self.visibility.obscured)
+        self._switch_atom=atom("_VETRA_SWITCHER")
+        ROOT.change_attributes(event_mask=X.PropertyChangeMask)
+        tray.addWidget(self.alerts)
         self.network=StatusCluster()
         self.network.clicked.connect(lambda:self.toggle(self.quick))
         tray.addWidget(self.network)
@@ -812,8 +823,11 @@ class Panel(Island):
 
     def hotkey(self):
         while D.pending_events():
-            if D.next_event().type==X.KeyPress:
+            event=D.next_event()
+            if event.type==X.KeyPress:
                 self.toggle(self.launcher)
+            elif event.type==X.PropertyNotify and event.atom==self._switch_atom:
+                self.switcher.sync()
 
     def toggle(self,sheet):
         self.peek.dismiss()

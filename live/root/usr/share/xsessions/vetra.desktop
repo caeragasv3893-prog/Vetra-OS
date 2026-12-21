@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Vetra
+Comment=Ambiente de trabalho Vetra
+Type=Application
+Exec=/usr/local/bin/vetra-session
+TryExec=/usr/local/bin/vetra-session
+DesktopNames=Vetra;

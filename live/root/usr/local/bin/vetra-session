@@ -1,8 +1,9 @@
 #!/bin/bash
 set -eu
+export XDG_CURRENT_DESKTOP=Vetra QT_QPA_PLATFORM=xcb
 cd /usr/local/share/vetra
 exec > "$XDG_RUNTIME_DIR/vetra.log" 2>&1
-if grep -qsx VetraCI /sys/class/dmi/id/product_name; then
+if [[ ! -e /etc/vetra/installed ]] && grep -qsx VetraCI /sys/class/dmi/id/product_name; then
     exec > >(sudo tee /dev/ttyS0) 2>&1
 fi
 # Prefer Full HD when offered by the virtual adapter. Keep the current mode otherwise.
@@ -15,15 +16,26 @@ xsetroot -cursor_name left_ptr
 xset s off
 xset -dpms || true
 dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP || true
+# Only an authenticated installed LightDM seat can lock. The Vetra live account has no password.
+# The explicit seat-validation marker gates lock until tested on the target display stack.
+locker=''
+if /usr/local/bin/vetra-lock --configured; then
+    /usr/bin/light-locker --no-late-locking --lock-on-suspend --no-lock-on-lid &
+    locker=$!
+fi
 python3 -u wm.py &
 wm=$!
-trap 'kill "$wm" 2>/dev/null || true' EXIT
+stop_session() {
+    kill "$wm" 2>/dev/null || :
+    if [[ -n $locker ]]; then kill "$locker" 2>/dev/null || :; fi
+}
+trap stop_session EXIT
 for n in {1..100}; do
     wmctrl -m 2>/dev/null | grep -q Vetra && break
     sleep .05
 done
 wmctrl -m
-if grep -qsx VetraCI /sys/class/dmi/id/product_name; then
+if [[ ! -e /etc/vetra/installed ]] && grep -qsx VetraCI /sys/class/dmi/id/product_name; then
     bash vm-check.sh &
 fi
 python3 -u shell.py &

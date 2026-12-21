@@ -1,0 +1,39 @@
+#!/bin/bash
+# INJECTED INTO A TEST-ONLY LIVE INITRD. No user ISO or real VM executes this script.
+set -euo pipefail
+exec >/dev/ttyS0 2>&1
+trap 'echo VETRA_DISPOSABLE_INSTALL_FAILED line=$LINENO; systemctl --no-block poweroff' ERR
+[[ $(cat /sys/class/dmi/id/product_name) == VetraInstallCI ]]
+mkdir -p /run/vetra-test
+python3 - <<'PY'
+import json,subprocess
+from pathlib import Path
+w="/usr/local/sbin/vetra-install-worker"
+found=json.loads(subprocess.check_output([w,"list"]))
+assert len(found)==1 and found[0]["device"]=="/dev/vda", found
+d=found[0]
+request=dict(d,username="betatester",password=Path("/run/vetra-ci-pass").read_text().strip())
+subprocess.run([w,"apply"],input=json.dumps(request)+"\n",text=True,check=True)
+PY
+mount /dev/vda3 /run/vetra-test
+trap 'umount /run/vetra-test || true' EXIT
+install -d -m755 /run/vetra-test/etc/vetra
+install -m644 /dev/null /run/vetra-test/etc/vetra/lock-seat-validated
+install -m755 /run/vetra-ci-session /run/vetra-test/usr/local/sbin/vetra-ci-session.py
+install -m 755 /run/vetra-ci-firstboot /run/vetra-test/usr/local/sbin/vetra-ci-firstboot
+cat > /run/vetra-test/etc/systemd/system/vetra-ci-firstboot.service <<'UNIT'
+[Unit]
+After=display-manager.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vetra-ci-firstboot
+[Install]
+WantedBy=graphical.target
+UNIT
+mkdir -p /run/vetra-test/etc/systemd/system/graphical.target.wants
+ln -s ../vetra-ci-firstboot.service /run/vetra-test/etc/systemd/system/graphical.target.wants/vetra-ci-firstboot.service
+sync
+umount /run/vetra-test
+trap - EXIT
+echo VETRA_DISPOSABLE_INSTALL_OK
+systemctl --no-block poweroff

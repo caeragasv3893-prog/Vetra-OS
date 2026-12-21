@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=Vetra
+Comment=Entrada local do Vetra OS
+Type=Application
+Exec=/usr/bin/python3 -I /usr/local/share/vetra/greeter.py

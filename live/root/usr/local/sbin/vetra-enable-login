@@ -1,0 +1,26 @@
+#!/bin/bash
+# Called only by the installer, in the unbooted target chroot. No credentials enter this process.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+die() { printf '%s\n' "$*" >&2; exit 1; }
+[[ $EUID = 0 && $# = 1 ]] || die 'Run inside the installation target as root: vetra-enable-login USERNAME'
+[[ -r /etc/os-release ]] && grep -qx 'ID=vetra' /etc/os-release || die 'Not a Vetra target.'
+# The installer mounts proc in the target. Avoid modifying either the live host or a running installation.
+systemd-detect-virt --chroot >/dev/null || die 'Not a target chroot.'
+user=$1
+[[ $user =~ ^[a-z][a-z0-9_-]{0,30}$ ]] || die 'Invalid account.'
+uid=$(id -u -- "$user")
+[[ $uid = 1000 ]] || die 'Expected the primary installed user (UID 1000).'
+[[ $(passwd -S "$user" | awk '{print $2}') = P ]] || die 'A password must already be configured for the installed account.'
+for f in /usr/sbin/lightdm /usr/bin/light-locker /etc/pam.d/lightdm /etc/pam.d/common-auth /usr/share/xgreeters/vetra-greeter.desktop /usr/share/xsessions/vetra.desktop /usr/local/share/vetra/greeter.py /usr/local/bin/vetra-session; do
+    [[ -s $f ]] || die "Missing required file: $f"
+done
+# Compile/load the system bindings in isolation; service selection happens only afterwards.
+python3 -I -c 'import gi; gi.require_version("LightDM","1"); from gi.repository import LightDM; from PyQt6.QtWidgets import QApplication'
+# Drop only live dependencies. Keep a normal authenticated TTY as a recovery route.
+rm -f -- /etc/sudoers.d/90-vetra-live /etc/systemd/system/getty@tty1.service.d/vetra.conf
+if [[ $user != vetra ]] && id vetra >/dev/null 2>&1; then usermod -L vetra; fi
+install -d -m 0755 /etc/vetra
+install -m 0644 /dev/null /etc/vetra/installed
+systemctl enable lightdm.service
+systemctl set-default graphical.target
