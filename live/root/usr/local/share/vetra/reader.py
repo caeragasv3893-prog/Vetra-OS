@@ -97,7 +97,16 @@ def start():
     column.setStretchFactor(desk,1)
     rail.clicked.connect(lambda index:go(index.row()))
     rail.activated.connect(lambda index:go(index.row()))
-    win.on_close=rail.finish
+    def finish():
+        nonlocal document
+        rail.finish()
+        # Close the PDF while its view, search model and Qt event loop are alive.
+        # Trixie's Qt 6.8 otherwise crashes during process teardown.
+        if document is not None:
+            document.close()
+            document=None
+        return True
+    win.on_close=finish
     status=label("Abre um PDF para começar.","hint");column.addWidget(status)
     def sync(*_):
         total=document.pageCount() if document else 0

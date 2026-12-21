@@ -13,6 +13,8 @@ media=(out/Vetra-OS-*-Live-amd64.iso)
 (cd out && sha256sum -c Vetra-Instalar.vdi.sha256)
 qemu-img convert -f vdi -O qcow2 out/Vetra-Instalar.vdi "$work/install.qcow2"
 xorriso -osirrox on -indev "${media[0]}" -extract /live/vmlinuz "$work/kernel" -extract /live/initrd.img "$work/initrd"
+# Only the extracted QA copy is writable; the shipped ISO is unchanged.
+chmod u+w "$work/initrd"
 install -m755 live/tests/installed-boot/zz-vetra-install-fixture "$work/overlay/scripts/init-bottom/zz-vetra-installer"
 install -m755 live/tests/installed-boot/install "$work/overlay/vetra-ci-install"
 install -m755 live/tests/installed-boot/firstboot "$work/overlay/vetra-ci-firstboot"
