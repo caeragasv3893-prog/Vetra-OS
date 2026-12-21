@@ -19,8 +19,8 @@ from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QToolBu
 from dock import DockItem,DockPeek
 from notch import Notch
 from PyQt6.QtGui import QRegion,QPainterPath
-from edge import VolumeEdge
-from daypane import DayPane
+from edge import VolumeEdge,ModeEdge
+from daypane import setup_calendar
 from PyQt6.QtWidgets import QBoxLayout
 from notifications import Bell,Delivery,quiet
 from notification_menu import NotificationMenu
@@ -48,7 +48,7 @@ NAMES = {"files":"Ficheiros", "web":"Navegador","mail":"Correio","writer":"Escre
          "trash":"Reciclagem","history":"Histórico","tasks":"Tarefas","updates":"Atualizações"}
 if "boot=live" in Path("/proc/cmdline").read_text().split(): NAMES["install"]="Instalar o Vetra OS"
 APPS = [(label,name,["vetra",name]) for name,label in NAMES.items()]
-PINNED = [0,1,6,12,11,9,8]
+PINNED = [0,1,6,12,11,9,8,next(i for i,app in enumerate(APPS) if app[1]=="personal")]
 CSS = """
 QWidget { font: 10pt "Noto Sans"; color: #202630; }
 QFrame#sheet { background: #f6f7fa; border: 1px solid #cdd1d9; border-radius: 28px; }
@@ -124,6 +124,7 @@ class Sheet(QWidget):
         run(*cmd)
 
     def present(self, rect, middle=False):
+        if hasattr(self,"prepare"):self.prepare()
         self.adjustSize()
         rounded(self,24)
         x = rect.center().x()-self.width()//2 if middle else rect.right()-self.width()-10
@@ -660,10 +661,23 @@ class Island(QWidget):
 
     def resizeEvent(self,event):
         super().resizeEvent(event)
-        if self.height()>40: rounded(self,self.materialRadius())
+        # Inverted outer shoulders meet the physical edges of the screen.
+        w,h=self.width(),self.height()
+        path=QPainterPath()
+        path.moveTo(0,0)
+        if self.objectName()=="status":
+            path.lineTo(w,0)
+            path.lineTo(w,h)
+            path.lineTo(31,h)
+            path.quadTo(12,h,12,h-19)
+            path.quadTo(12,0,0,0)
         else:
-            path=QPainterPath();path.addRoundedRect(QRectF(self.rect()).adjusted(0,3,0,-3),17,17)
-            self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+            path.lineTo(w,0)
+            path.quadTo(w-12,0,w-12,h-19)
+            path.quadTo(w-12,h,w-31,h)
+            path.lineTo(0,h)
+        path.closeSubpath()
+        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
 class Space(QPushButton):
     """Expand only the active workspace, retaining a stable hit area for the others."""
@@ -681,10 +695,10 @@ class Space(QPushButton):
         r=QRectF(self.rect()).adjusted(1.0,2.0,-1.0,-2.0)
         ink=QColor("#f4f4f5")
         base=QColor(ink)
-        base.setAlpha(int(11+24*self.amount) if self.underMouse() else int(20*self.amount))
+        base.setAlpha(int(11+24*self.amount) if self.underMouse() else int(36*self.amount))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(base)
-        p.drawRoundedRect(r,8,8)
+        p.drawRoundedRect(r,13,13)
         f=self.font()
         f.setPointSizeF(8.5)
         f.setWeight(QFont.Weight.DemiBold)
@@ -715,7 +729,7 @@ class Panel(Island):
         for role in (ink.ColorRole.WindowText,ink.ColorRole.ButtonText): ink.setColor(role,QColor("#f4f4f5"))
         self.setPalette(ink)
         self.row.setSpacing(2)
-        self.row.setContentsMargins(7,12,7,12)
+        self.row.setContentsMargins(2,5,12,5)
         self.peek=DockPeek(self,lambda wid:run("wmctrl","-ia",hex(wid)))
         self.windowInfo={}
         self.overflowKeys=[]
@@ -723,27 +737,10 @@ class Panel(Island):
         self.launcher=Launcher()
         self.quick=Quick()
         self.calendar=Sheet()
-        from strip_calendar import StripCalendar
-        cal=StripCalendar()
-        side=QHBoxLayout();side.setSpacing(14)
-        side.addWidget(DayPane(desk));side.addWidget(cal)
-        self.calendar.body.addLayout(side)
-        actions=QHBoxLayout()
-        today=QPushButton("Hoje")
-        def select_today():
-            from PyQt6.QtCore import QDate
-            cal.setSelectedDate(QDate.currentDate())
-            cal.showToday()
-            cal.setFocus()
-        today.clicked.connect(select_today)
-        full=QPushButton("Abrir calendário")
-        full.clicked.connect(lambda:self.calendar.launch(["vetra","agenda"]))
-        actions.addWidget(today)
-        actions.addStretch()
-        actions.addWidget(full)
-        self.calendar.body.addLayout(actions)
+        setup_calendar(self.calendar,desk,lambda:self.notch.openList())
         self.brand=Island()
-        self.brand.setFixedWidth(185)
+        self.brand.setFixedWidth(199)
+        self.brand.row.setContentsMargins(6,0,26,0)
         self.spaces=[]
         self.workspace=None
         for group in (self.brand,):
@@ -763,23 +760,28 @@ class Panel(Island):
         sep.setStyleSheet("background:rgba(143,140,170,100);")
         self.row.addWidget(sep,0,Qt.AlignmentFlag.AlignHCenter)
         self.row.addSpacing(3)
+        self.railSpacer=self.row.count()
+        self.row.addStretch(0)
         self.pins={"tasks":tasks}
-        for i in PINNED:
+        def pin(i):
             name,image,cmd=APPS[i]
             b=DockItem(image,name,partial(self.activate,i))
             b.groupKey=i
             self.pins[i]=b
             self.row.addWidget(b)
+        for i in PINNED[:-2]:pin(i)
         self.extra={}
         self.overflow=DockItem("more","Outras aplicações",self.showOverflow,utility=True)
         self.overflow.hide()
         self.row.addWidget(self.overflow)
         self.row.addStretch()
+        for i in PINNED[-2:]:pin(i)
         self.tray=Island()
+        self.tray.setObjectName("status")
         self.tray.setPalette(self.palette())
         tray=self.tray.row
         tray.setSpacing(4)
-        tray.setContentsMargins(7,0,6,0)
+        tray.setContentsMargins(14,0,10,0)
         self.visibility=Visibility(self)
         self.alerts=Bell(lambda:self.notificationMenu.toggle())
         self.notificationMenu=NotificationMenu(self.alerts,self.visibility.obscured,
@@ -792,7 +794,9 @@ class Panel(Island):
                 self.notch.syncPrivacy(hidden)
             if hidden:
                 if hasattr(self,"volume_edge"):self.volume_edge.dismiss()
+                if hasattr(self,"modes"):self.modes.dismiss()
                 self.notificationMenu.dismissPrivate()
+                self.calendar.hide()
                 if self.peek.pending or self.peek.isVisible(): self.peek.dismiss()
                 if self.switcher.isVisible(): self.switcher.sync()
         self.privacy=privacy
@@ -814,6 +818,7 @@ class Panel(Island):
         self.notch=Notch(FLAGS,self.visibility.obscured,lambda cmd:run(*cmd))
         self.volume_edge=VolumeEdge(FLAGS,self.visibility.obscured,self.quick.io)
         self.volume_edge.levelChanged.connect(self.syncVolume)
+        self.modes=ModeEdge(FLAGS,self,lambda index:run("wmctrl","-s",str(index)))
         desk.surfaces=[self,self.notch,self.brand,self.tray,self.quick,self.calendar,self.launcher,self.notificationMenu]
         self.groups={}
         self.tick()
@@ -848,6 +853,7 @@ class Panel(Island):
     def toggle(self,sheet):
         self.peek.dismiss()
         self.volume_edge.dismiss()
+        self.modes.dismiss()
         if self.notch.open:self.notch.expand(False)
         if sheet.isVisible():
             sheet.close()
@@ -867,6 +873,7 @@ class Panel(Island):
             D.flush()
         self.peek.dismiss()
         self.volume_edge.dismiss()
+        self.modes.dismiss()
         for popup in (self.quick,self.calendar,self.notificationMenu):
             if popup.isVisible():popup.hide()
         self.notch.fit()
@@ -895,21 +902,24 @@ class Panel(Island):
         r=APP.primaryScreen().geometry()
         self.tray.adjustSize()
         self.brand.row.activate()
-        self.brand.move(r.left()+70,r.top()+3)
-        self.tray.move(r.right()-self.tray.width()-5,r.top()+3)
+        self.brand.move(r.left()+64,r.top())
+        self.tray.move(r.right()+1-self.tray.width(),r.top())
         items=[self.row.itemAt(i).widget() for i in range(self.row.count())]
         icons=[b for b in items if isinstance(b,DockItem) and b is not self.overflow]
-        capacity=max(3,(r.height()-70)//46)
+        capacity=max(5,(r.height()-22)//46)
         more=len(icons)>capacity
-        shown=icons if not more else icons[:capacity-1]
-        self.overflowKeys=[b.groupKey for b in icons[len(shown):] if b.groupKey is not None]
-        size=min(52,max(34,(r.height()-70)//(len(shown)+int(more))-2))
+        shown=icons if not more else icons[:capacity-3]+icons[-2:]
+        self.overflowKeys=[b.groupKey for b in icons if b not in shown and b.groupKey is not None]
+        size=min(48,max(32,(r.height()-23)//(len(shown)+int(more))-2))
         for b in icons:
             visible=b in shown
             if b.isHidden()==visible: b.setVisible(visible)
             if b.height()!=size: b.setFixedHeight(size)
         self.overflow.setFixedHeight(size)
         self.overflow.setVisible(more)
+        self.railAlignment=desk.cfg.get("align","left")
+        self.row.setStretch(self.railSpacer,int(self.railAlignment=="center"))
+        self.row.setStretch(self.row.indexOf(self.overflow)+1,1)
         self.row.activate()
         self.setFixedSize(64,r.height())
         if not hasattr(self,"_glide") or self._glide is None or not self._glide.state().value:
@@ -922,7 +932,17 @@ class Panel(Island):
 
     def resizeEvent(self,event):
         QWidget.resizeEvent(self,event)
-        self.clearMask()
+        h=self.height()
+        path=QPainterPath()
+        path.moveTo(0,0)
+        path.lineTo(64,0)
+        path.lineTo(64,40)
+        path.quadTo(54,41,54,60)
+        path.lineTo(54,h-18)
+        path.quadTo(54,h,64,h)
+        path.lineTo(0,h)
+        path.closeSubpath()
+        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
     def hover(self,item):
         if hasattr(self,"visibility") and (self.visibility.obscured() or APP.activePopupWidget()):item=None
@@ -975,7 +995,11 @@ class Panel(Island):
             n=(windows.index(self.active)+1)%len(windows) if self.active in windows else 0
             run("wmctrl","-ia",hex(windows[n]))
 
+    def visibilityForModes(self):
+        return desk.cfg.get("edge_modes",True)
+
     def syncVolume(self,level,muted):
+        self.modes.dismiss()
         self._audio_state("mute" if muted else "audio")
         q=self.quick
         if not q.isVisible() or q.vol.isSliderDown() or "volume" in q.io.active:return
@@ -1025,6 +1049,7 @@ class Panel(Island):
                 desk.space=current
                 desk.refresh()
 
+        fullscreen=False
         self.groups={}
         self.windowInfo={}
         prop=ROOT.get_full_property(atom("_NET_ACTIVE_WINDOW"),Xatom.WINDOW)
@@ -1042,6 +1067,7 @@ class Panel(Island):
                     if kind is not None and atom("_NET_WM_WINDOW_TYPE_NORMAL") not in kind.value:
                         continue
                     state=window.get_full_property(atom("_NET_WM_STATE"),Xatom.ATOM)
+                    if state and wid==self.active and atom("_NET_WM_STATE_FULLSCREEN") in state.value:fullscreen=True
                     if state and atom("_NET_WM_STATE_SKIP_TASKBAR") in state.value:
                         continue
                     cls=(window.get_wm_class() or ("",))[-1].lower().split(".")[-1]
@@ -1052,6 +1078,7 @@ class Panel(Island):
                 i=next((k for k in PINNED if APPS[k][1]==name),name)
                 self.groups.setdefault(i,[]).append(wid)
                 self.windowInfo[wid]={"wid":int(wid),"key":name,"viewable":viewable}
+        self.modes.poll(fullscreen)
         if self.previewMeta:
             self.previewMeta={wid:meta for wid,meta in self.previewMeta.items()
                               if self.peek.isVisible() and wid in self.windowInfo}
@@ -1079,7 +1106,7 @@ class Panel(Island):
                 if b.property(name)!=val:
                     b.setProperty(name,val)
                     b.update()
-        if changed:self.align()
+        if changed or getattr(self,"railAlignment",None)!=desk.cfg.get("align","left"):self.align()
         if self.peek.isVisible(): self.peek.refresh()
 
 if __name__=="__main__":

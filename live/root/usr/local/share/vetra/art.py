@@ -7,6 +7,11 @@ from PyQt6.QtSvg import QSvgRenderer
 
 # Pictograms use a 24-unit grid. Application tiles are rendered at multiple scales.
 paths={
+"focus-ring":"M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18",
+"rail-folder":"M3 7V5q0-1 1-1h5l2 2h9q1 0 1 2v10q0 2-2 2H5q-2 0-2-2z M3 9h18",
+"focus-moon":"M20 14A9 9 0 0 1 10 4a8.6 8.6 0 1 0 10 10z",
+"focus-work":"M3 7h18v13H3z M9 7V4h6v3M3 12q9 3 18 0M12 12v3",
+"focus-person":"M12 4a3.5 3.5 0 1 0 .1 0M5 20q0-6 7-6t7 6z",
 "info":"M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 11v6M12 7h.01",
 "panel-right":"M4 5h16q1 0 1 1v12q0 1-1 1H4q-1 0-1-1V6q0-1 1-1zM14 5v14",
 "mute":"M3 10h4l5-5v14l-5-5H3z M16 9l6 6 M16 15l6-6",

@@ -1,5 +1,6 @@
 """Small native vector surfaces for Settings. Never sample other windows or scene captures."""
 from pathlib import Path
+from art import cached_icon
 from PyQt6.QtCore import Qt,QRectF,QPointF,QSize
 from PyQt6.QtGui import (QColor,QPen,QPainter,QPainterPath,QFont,QLinearGradient,
     QRadialGradient,QImageReader,QBrush)
@@ -18,7 +19,7 @@ def line(c,a=255,w=1):
 def colors():
     bg,base,fg,hover,tint,ac,muted=theme.colors()
     dark=QColor(bg).lightness()<128
-    return (dark,fg,muted,("#151517" if dark else "#ededf0"),("#29292d" if dark else "#dddde3"))
+    return (dark,fg,muted,("#1c1c20" if dark else "#ffffff"),("#29292d" if dark else "#dddde3"))
 
 def letters(p,px,weight=QFont.Weight.Normal):
     f=QFont(p.font());f.setPixelSize(px);f.setWeight(weight);p.setFont(f)
@@ -35,7 +36,7 @@ class ValuePicker(QComboBox):
 
 
 class NavItem(QStyledItemDelegate):
-    def sizeHint(self,option,index):return QSize(145,38)
+    def sizeHint(self,option,index):return QSize(145,40)
     def paint(self,p,option,index):
         p.save();p.setRenderHint(QPainter.RenderHint.Antialiasing);r=QRectF(option.rect).adjusted(2,1,-2,-1)
         dark,fg,muted,surface,stroke=colors()
@@ -43,15 +44,22 @@ class NavItem(QStyledItemDelegate):
         hover=bool(option.state&QStyle.StateFlag.State_MouseOver)
         p.setPen(NO)
         if selected or hover:
-            p.setBrush(QColor(("#303034" if dark else "#ffffff") if selected else ("#1e1e21" if dark else "#e7e7ec")))
-            p.drawRoundedRect(r,9,9)
+            p.setBrush(QColor(("#34343a" if dark else "#e5e6e9") if selected else ("#29292d" if dark else "#f2f2f6")))
+            p.drawRoundedRect(r,12,12)
         if selected and option.state&QStyle.StateFlag.State_HasFocus:
             p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(line(fg,90));p.drawRoundedRect(r.adjusted(.5,.5,-.5,-.5),9,9)
-        ico=index.data(Qt.ItemDataRole.DecorationRole)
-        if ico:
-            p.save();p.setOpacity(1 if selected else .82);ico.paint(p,QRectF(r.x()+11,r.center().y()-8,16,16).toRect());p.restore()
-        p.setPen(QColor(fg if selected else muted));letters(p,14,QFont.Weight.DemiBold if selected else QFont.Weight.Normal)
-        p.drawText(r.adjusted(34,0,-4,0),LEFT,p.fontMetrics().elidedText(index.data().strip(),Qt.TextElideMode.ElideRight,int(r.width()-38)))
+        key=index.data(Qt.ItemDataRole.UserRole)
+        if key:
+            swatch={"display":"#247adf","photos":"#a160c5","audio":"#d84b60","net":"#1380d3",
+                    "devices":"#5363d4","power":"#209955","user":"#227cdf","settings":"#747985"}
+            box=QRectF(r.x()+8,r.center().y()-11,22,22)
+            p.setPen(NO)
+            p.setBrush(QColor(swatch.get(key,"#54799e")))
+            p.drawRoundedRect(box,6,6)
+            cached_icon(key,False,"#ffffff").paint(p,box.adjusted(2,2,-2,-2).toRect())
+        p.setPen(QColor(fg))
+        letters(p,13,QFont.Weight.DemiBold if selected else QFont.Weight.Normal)
+        p.drawText(r.adjusted(39,0,-3,0),LEFT,p.fontMetrics().elidedText(index.data().strip(),Qt.TextElideMode.ElideRight,int(r.width()-42)))
         p.restore()
 
 class Preview(QWidget):

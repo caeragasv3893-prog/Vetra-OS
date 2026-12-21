@@ -5,10 +5,10 @@ from pathlib import Path
 from functools import lru_cache
 from data import prefs
 
-THEMES={"Pérola":("#f5f5f6","#ffffff","#17171a","#e9e9ec","#e4e3ec","#5d569d","#575863"),
+THEMES={"Pérola":("#f1f1f4","#ffffff","#19191c","#e2e3e7","#daebff","#0366cb","#595961"),
         "Bruma":("#ebf3f5","#f9fefe","#172b38","#dae8ed","#c4e7ef","#147e92","#456677"),
         "Areia":("#faf6f0","#fffdfa","#342a21","#efe7dc","#f3dfc5","#ae5e24","#685649"),
-        "Noite":("#000000","#101012","#f4f4f5","#1c1c20","#28282d","#d9481c","#9a9aa2"),
+        "Noite":("#111113","#1b1b1e","#f5f5f7","#29292d","#28394e","#096ccf","#b4b4bf"),
         "Ameixa":("#16121d","#201a2a","#f6f1ff","#322740","#443454","#7756b4","#bfb2d4"),
         "Contraste":("#000000","#0d0d0d","#ffffff","#292929","#155289","#1455b4","#efefef")}
 ACCENTS=["#3562d3","#7249c6","#16745c","#af4248","#af5f22","#12788e"]
@@ -212,6 +212,22 @@ def apply(app,css):
         QSlider::sub-page:horizontal {{background:{fg};border-radius:5px;}}
         QSlider::handle:horizontal {{width:14px;margin:-2px 0;border-radius:7px;}}
         """
+        if cfg.get("theme")!="Contraste":
+            out+=f"""
+            QListWidget#sidebar {{background:{base};border-radius:18px;padding:5px}}
+            QListWidget#sidebar::item:selected {{background:{tint};border-radius:11px}}
+            QMenu {{background:{base};border:1px solid {hover};padding:6px;}}
+            QMenu::item {{padding:7px 22px 7px 13px;border-radius:9px;}}
+            QMenu::item:selected {{background:{ac};color:white;}}
+            QToolTip {{border:1px solid {hover};padding:6px 10px;}}
+            QTabBar::tab {{font-weight:500;border-radius:12px;padding:7px 13px;}}
+            QTabBar::tab:selected {{color:{fg};background:{base};}}
+            QPushButton#primary {{background:{ac};color:white;font-weight:600;border-radius:16px;}}
+            QPushButton#primary:hover {{background:{QColor(ac).lighter(112).name()};}}
+            QPushButton#primary:pressed {{background:{QColor(ac).darker(115).name()};}}
+            QPushButton#primary:disabled {{background:{hover};color:{muted};}}
+            QHeaderView::section {{background:{base};color:{muted};border:none;padding:5px;}}
+            """
         app.setStyleSheet(out)
         from art import symbol_names,icon
         from PyQt6.QtWidgets import QAbstractButton

@@ -249,19 +249,19 @@ class Page(QWidget):
         from art import cached_icon,aliases
         self.rail=QFrame();self.rail.setObjectName("filesRail")
         self.rail.setStyleSheet("""
-            QFrame#filesRail {border:0;background:#141519;border-radius:14px;}
+            QFrame#filesRail {border:0;background:#070709;border-radius:20px;}
             QFrame#filesRail QLabel {color:#b4b6c0;background:transparent;padding:4px;}
-            QFrame#filesRail QPushButton {border-radius:8px;color:#eeeff4;background:transparent;padding:0;border:1px solid transparent;}
+            QFrame#filesRail QPushButton {border-radius:12px;color:#eeeff4;background:transparent;padding:0;border:1px solid transparent;}
             QFrame#filesRail QPushButton:hover {background:#292b32;}
             QFrame#filesRail QPushButton:focus {border:1px solid #c6c6d0;}
-            QFrame#filesRail QPushButton[here="true"] {background:#393b44;color:#fff;}
+            QFrame#filesRail QPushButton[here="true"] {background:#2c2d32;color:#fff;}
             QFrame#filesRail QPushButton[compact="true"] {border-radius:14px;}
             QFrame#filesRail QProgressBar {background:#3c3e44;}
             QFrame#filesRail QProgressBar::chunk {background:#b4b6be;}
         """)
         side=QVBoxLayout(self.rail);self.railBody=side
         side.setSpacing(2);side.setContentsMargins(5,6,5,6)
-        self.railGlyph=lambda name:cached_icon(aliases.get(name,name),False,"#ebeef2")
+        self.railGlyph=lambda name:cached_icon("rail-folder" if aliases.get(name,name)=="files" else aliases.get(name,name),False,"#f2f2f6")
         self.railSwitch=tool("panel-right","","Expandir locais",self.toggleRail)
         self.railSwitch.setFixedSize(32,28); self.railSwitch.setIcon(self.railGlyph("panel-right"))
         side.addWidget(self.railSwitch,0,Qt.AlignmentFlag.AlignLeft)
@@ -832,7 +832,7 @@ crumbs.backToFiles.connect(lambda:tabs.currentWidget().stack.currentWidget().set
 def focus_path():
     crumbs.editPath()
 for i,b in enumerate((prev,forward,up,crumbs)):
-    header.insertWidget(3+i,b,1 if b==crumbs else 0)
+    header.insertWidget(header.indexOf(win.caption.title)+1+i,b,1 if b==crumbs else 0)
 # The caption already includes layout stretches and a dedicated control rail.
 # Fixed spacers cost almost a full path component at 640-wide guest modes.
 def new_tab(path=HOME):
@@ -859,7 +859,7 @@ def close_tab(i):
         strip.setVisible(strip.count()>1)
         tabs.setCurrentIndex(strip.currentIndex())
         page.deleteLater()
-header.insertWidget(3,tool("list-add","","Novo separador   Ctrl+T",new_tab))
+header.insertWidget(header.indexOf(win.caption.title)+1,tool("list-add","","Novo separador   Ctrl+T",new_tab))
 initial=Path(sys.argv[1]) if len(sys.argv)>1 and sys.argv[1]!="--search" else HOME
 new_tab(initial if initial.is_dir() else HOME)
 for key,fn in [("Ctrl+T",new_tab),("Ctrl+W",lambda:close_tab(tabs.currentIndex())),

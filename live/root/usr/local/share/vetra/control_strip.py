@@ -167,13 +167,13 @@ class QuickRow(QPushButton):
             font(p,self.font().pointSizeF() if self.font().pointSizeF()>0 else 10)
             area=QRectF(31,0,self.width()-71,self.height())
             p.drawText(area,A.AlignVCenter,p.fontMetrics().elidedText(self.text(),Qt.TextElideMode.ElideRight,int(area.width())))
-            track=QRectF(self.width()-34,cy-7,25,14)
-            p.setPen(pen(fg if self.isChecked() else tint(fg,130),1))
-            p.setBrush(fg if self.isChecked() else tint(fg,12))
-            p.drawRoundedRect(track,7,7)
+            track=QRectF(self.width()-36,cy-8,30,16)
             p.setPen(NOP)
-            p.setBrush(bg if self.isChecked() else tint(fg,180))
-            p.drawEllipse(QPointF(track.left()+(18 if self.isChecked() else 7),cy),4,4)
+            p.setBrush(self.palette().highlight() if self.isChecked() else tint(fg,70))
+            p.drawRoundedRect(track,8,8)
+            p.setPen(NOP)
+            p.setBrush(QColor("white"))
+            p.drawEllipse(QPointF(track.left()+(22 if self.isChecked() else 8),cy),6,6)
         p.end()
 
 
@@ -189,7 +189,7 @@ class Fader(QSlider):
         self.setAccessibleName(self.title)
 
     def rail(self):
-        return QRectF(8,41,self.width()-16,self.height()-74)
+        return QRectF(9,43,self.width()-18,self.height()-46)
 
     def moveTo(self,y):
         r=self.rail()
@@ -229,7 +229,7 @@ class Fader(QSlider):
                    f"{self.value()}%" if self.isEnabled() else "—")
         r=self.rail()
         path=QPainterPath()
-        path.addRoundedRect(r,12,12)
+        path.addRoundedRect(r,17,17)
         p.fillPath(path,tint(fg,27 if self.underMouse() else 18))
         p.save()
         p.setClipPath(path)
@@ -238,16 +238,15 @@ class Fader(QSlider):
         ink=fg
         if self.isEnabled():
             p.fillRect(QRectF(r.left(),edge,r.width(),r.bottom()-edge),ink)
-        for i in range(1,10):
-            y=r.top()+i*r.height()/10
-            c=bg if self.isEnabled() and y>=edge else fg
-            p.setPen(pen(tint(c,145),1))
-            p.drawLine(QPointF(r.left()+6,y),QPointF(r.left()+(13 if i==5 else 9),y))
+        glyph=QRectF((self.width()-22)/2,r.bottom()-34,22,22)
+        emblem(p,glyph,self.kind,fg)
+        if self.isEnabled():
+            p.setClipRect(QRectF(r.left(),edge,r.width(),r.bottom()-edge),Qt.ClipOperation.IntersectClip)
+            emblem(p,glyph,self.kind,bg)
         p.restore()
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(pen(tint(fg,165 if self.hasFocus() else 46),1.25 if self.hasFocus() else 1))
         p.drawPath(path)
-        emblem(p,QRectF((self.width()-20)/2,self.height()-25,20,20),self.kind,fg)
         p.end()
 
 

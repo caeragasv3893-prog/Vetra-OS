@@ -2,7 +2,7 @@
 import os,subprocess,time
 from datetime import datetime
 from pathlib import Path
-from PyQt6.QtCore import Qt,QTimer,QPoint,QRect,QDate,QLocale
+from PyQt6.QtCore import QRectF,Qt,QTimer,QPoint,QRect,QDate,QLocale
 from PyQt6.QtGui import QPainter,QColor,QPixmap,QPen,QFont,QPainterPath,QPolygonF
 from PyQt6.QtWidgets import QApplication,QWidget,QMenu,QMessageBox
 from art import icon
@@ -12,6 +12,7 @@ from theme import colors
 import lake
 from overview import wallpaper
 from motion import tween
+from material import _draw_layer
 
 def launch(*args):
     subprocess.Popen(["vetra",*args],start_new_session=True)
@@ -226,7 +227,7 @@ class Desktop(QWidget):
     def widgets(self,p):
         self.widget_rects={}
         if self.width()<720: return
-        x=self.width()-254 if self.cfg.get("side","right")=="right" else 16
+        x=self.width()-254 if self.cfg.get("side","right")=="right" else 80
         y=76
         dark=self.cfg.get("theme") in ("Noite","Ameixa","Contraste")
         fg=QColor("#f5f8ff" if dark else "#1a273f")
@@ -240,9 +241,23 @@ class Desktop(QWidget):
             for i in range(10,0,-2):
                 p.setBrush(QColor(16,54,77,5))
                 p.drawRoundedRect(r.adjusted(-i,4-i,i,4+i),16+i,16+i)
-            p.setPen(QPen(QColor(255,255,255,32 if dark else 166),1))
-            p.setBrush(QColor(0,0,0,235) if dark else QColor(250,254,255,211))
-            p.drawRoundedRect(r,26,26)
+            p.save()
+            path=QPainterPath()
+            path.addRoundedRect(QRectF(r),24,24)
+            p.setClipPath(path)
+            solid=self.cfg.get("solid_surfaces") or self.cfg.get("theme")=="Contraste"
+            if not solid:
+                p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                _draw_layer(p,QRectF(r),QPoint(),self,self.image)
+                if self.previous is not None and self.mix<1:
+                    p.setOpacity(1-self.mix)
+                    _draw_layer(p,QRectF(r),QPoint(),self,self.previous)
+                    p.setOpacity(1)
+            p.fillRect(r,QColor(15,15,20,255 if solid else 148) if dark else QColor(250,252,255,255 if solid else 199))
+            p.restore()
+            p.setPen(QPen(QColor(255,255,255,55 if dark else 185),1))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(path)
             y+=h+9
             return r.y()
         def text(value,a,b,size=9,col=fg):

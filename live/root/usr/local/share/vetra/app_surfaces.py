@@ -53,14 +53,14 @@ def apply_desk(window):
       QLabel#deskDetail { font-size:9pt;color:palette(placeholder-text);background:transparent;padding:0; }
       QLabel#deskSection { font-size:12pt;font-weight:600;background:transparent;padding:0; }
       QLabel#deskMicro { font-size:8pt;font-weight:600;color:palette(placeholder-text);background:transparent;padding:0; }
-      QFrame#deskPane { background:palette(base);border:1px solid palette(alternate-base);border-radius:14px; }
+      QFrame#deskPane { background:palette(base);border:1px solid palette(alternate-base);border-radius:18px; }
       QListWidget#mediaQueue { background:transparent;border:none;padding:0;outline:none; }
-      QListWidget#mediaQueue::item {border:1px solid transparent;border-radius:9px;padding:0;}
+      QListWidget#mediaQueue::item {border:1px solid transparent;border-radius:12px;padding:0;}
       QListWidget#mediaQueue::item:selected {background:palette(alternate-base);color:palette(text);}
-      QTreeWidget#archiveContents {border:1px solid palette(alternate-base);border-radius:11px;background:palette(base);padding:4px;}
+      QTreeWidget#archiveContents {border:1px solid palette(alternate-base);border-radius:16px;background:palette(base);padding:4px;}
       QTreeWidget#archiveContents::item {padding:5px;border-radius:5px;}
       QTreeWidget#archiveContents QHeaderView::section {padding:6px 8px;border:0;border-bottom:1px solid palette(alternate-base);color:palette(placeholder-text);background:palette(base);}
-      QPushButton#deskTool {padding:0; border-radius:14px;border:1px solid transparent;background:transparent;}
+      QPushButton#deskTool {padding:0; border-radius:18px;border:1px solid transparent;background:transparent;}
       QPushButton#deskTool:hover {background:palette(alternate-base);}
       QPushButton#transport {padding:0;border-radius:20px;background:palette(alternate-base);border:1px solid palette(placeholder-text);}
       QSlider#mediaSeek::groove:horizontal {height:4px;border-radius:2px;background:palette(alternate-base);}

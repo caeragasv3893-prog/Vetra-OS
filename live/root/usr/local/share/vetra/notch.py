@@ -28,38 +28,170 @@ def complete(task):
         return True
     return False
 
+from PyQt6.QtCore import QRectF, QDate
+from PyQt6.QtGui import QPen, QColor, QFont
+from PyQt6.QtWidgets import QLineEdit, QFrame
+from art import cached_icon
+from data import STATE, read_json
+
+
+def entries(date, days=1):
+    agenda=read_json(STATE/"agenda.json",{})
+    if not isinstance(agenda,dict):return []
+    result=[]
+    for offset in range(days):
+        day=date.addDays(offset)
+        events=agenda.get(day.toString("yyyy-MM-dd"))
+        if isinstance(events,list):
+            result.extend((day,s) for s in events if isinstance(s,str) and s.strip())
+    return result
+
+
+def add_task(text):
+    text=" ".join(text.splitlines()).strip()
+    if not text:return False
+    TASKS.parent.mkdir(parents=True,exist_ok=True)
+    with TASKS.open("a+b") as f:
+        if f.tell():
+            f.seek(-1,2)
+            if f.read(1)!=b"\n":f.write(b"\n")
+        f.write((text+"\n").encode())
+    return True
+
+
+class FocusDial(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(74,74)
+        self.seconds=FOCUS
+        self.running=False
+
+    def paintEvent(self,e):
+        p=QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r=QRectF(4,4,66,66)
+        p.setPen(QPen(QColor(255,255,255,43),4))
+        p.drawEllipse(r)
+        p.setPen(QPen(QColor("#69b6ff" if self.running else "#f7f7fa"),4,
+                      Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+        p.drawArc(r,90*16,-round(5760*self.seconds/FOCUS))
+        f=self.font()
+        f.setPixelSize(17)
+        f.setWeight(QFont.Weight.DemiBold)
+        p.setFont(f)
+        p.setPen(QColor("white"))
+        p.drawText(self.rect(),Qt.AlignmentFlag.AlignCenter,"%02d:%02d"%divmod(self.seconds,60))
+        p.end()
+
+
+class TaskInput(QFrame):
+    def __init__(self,owner):
+        super().__init__(owner,Qt.WindowType.Popup|Qt.WindowType.FramelessWindowHint)
+        self.owner=owner
+        self.setStyleSheet("QFrame{background:#17171b;color:white} QLineEdit{color:white;background:#29292f;border:none;padding:9px 13px;border-radius:13px} QPushButton{background:#097bf1;color:white;padding:9px;border-radius:13px}")
+        self.line=QLineEdit()
+        self.line.setPlaceholderText("Nova tarefa")
+        self.line.setAccessibleName("Nova tarefa")
+        self.line.setMaxLength(200)
+        box=QHBoxLayout(self)
+        box.addWidget(self.line,1)
+        submit=QPushButton("Adicionar")
+        box.addWidget(submit)
+        submit.clicked.connect(self.save)
+        self.line.returnPressed.connect(self.save)
+
+    def save(self):
+        try:
+            if not add_task(self.line.text()):return
+        except OSError:
+            self.line.setPlaceholderText("Não foi possível guardar")
+            self.line.setToolTip("Não foi possível guardar a tarefa")
+            self.line.selectAll()
+            return
+        self.line.clear()
+        self.hide()
+        self.owner.tick()
+
+    def hideEvent(self,e):
+        super().hideEvent(e)
+        if self.owner.open:self.owner.close_later.start()
+
+    def present(self):
+        from window import rounded
+        self.setFixedWidth(min(400,self.owner.width()))
+        self.adjustSize()
+        rounded(self,18)
+        self.move(self.owner.x()+(self.owner.width()-self.width())//2,self.owner.y()+HEADER+4)
+        self.show()
+        self.line.setFocus()
+
+
 class Notch(QWidget):
     def __init__(self,flags,obscured,launch):
         super().__init__(None,flags)
         self.obscured=obscured
+        self.launch=launch
         self.setAccessibleName("Foco e tarefas")
         self.setObjectName("vetraNotch")
         self.setWindowTitle("Vetra · Foco e tarefas")
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
-        self.setStyleSheet("QLabel{color:#f4f4f5;background:transparent}"
-            "QPushButton{color:#f4f4f5;background:#1c1c20;border:0;border-radius:10px;padding:7px 12px}"
-            "QPushButton:hover{background:#2c2c32}QPushButton#task{text-align:left;background:transparent}"
-            "QPushButton#task:hover{background:#1c1c20}")
-        self.left=FOCUS;self.since=None;self.open=False;self.tasks=None
+        self.setStyleSheet("""
+            QLabel{color:#fafafa;background:transparent;font-size:12px}
+            QPushButton{color:white;background:transparent;border:none;border-radius:12px;padding:0;font-size:12px}
+            QPushButton:hover{background:#29292d}
+            QPushButton:checked{background:#303035}
+            QPushButton#row{text-align:left;padding-left:7px}
+            QPushButton#go{background:#1076e6;font-weight:600}
+            QPushButton#go:hover{background:#258aff}
+            QPushButton#neutral{background:rgba(255,255,255,32)}
+            QPushButton#neutral:hover{background:rgba(255,255,255,55)}
+            QFrame#focus{border-radius:18px;background:qlineargradient(x1:0,y1:0,x2:0.9,y2:1,stop:0 #343445,stop:0.66 #1d1d25,stop:1 #141417)}
+        """)
+        self.left=FOCUS
+        self.since=None
+        self.open=False
+        self.tasks=None
+        self.page=0
         self.head=QLabel(self,alignment=Qt.AlignmentFlag.AlignCenter)
         self.head.setTextFormat(Qt.TextFormat.PlainText)
+        self.head.setStyleSheet("font-weight:500;font-size:12px")
         self.body=QWidget(self)
-        inner=QVBoxLayout(self.body);inner.setContentsMargins(0,0,0,0);inner.setSpacing(6)
-        row=QHBoxLayout();self.timer_label=QLabel()
-        self.timer_label.setStyleSheet("font-size:22pt;font-weight:600")
-        self.play=QPushButton("Iniciar foco");self.play.clicked.connect(self.toggle)
-        row.addWidget(self.timer_label);row.addStretch();row.addWidget(self.play);inner.addLayout(row)
-        self.list=QVBoxLayout();self.list.setSpacing(0);inner.addLayout(self.list)
-        edit=QPushButton("Editar tarefas")
-        def open_list():
-            try:
-                TASKS.parent.mkdir(parents=True,exist_ok=True)
-                if not TASKS.exists():TASKS.touch()
-            except OSError:return
-            self.expand(False)
-            launch(["vetra","open",str(TASKS)])
-        edit.clicked.connect(open_list);inner.addWidget(edit)
+        self.card=QFrame(self.body)
+        self.card.setObjectName("focus")
+        self.dial=FocusDial()
+        self.caption=QLabel("Foco",self.card)
+        self.caption.setStyleSheet("color:#bfc1d1;font-weight:500")
+        self.heading=QLabel(self.card)
+        self.heading.setTextFormat(Qt.TextFormat.PlainText)
+        self.heading.setStyleSheet("font-weight:600;font-size:14px")
+        self.dial.setParent(self.card)
+        self.play=QPushButton(self.card)
+        self.play.setObjectName("neutral")
+        self.play.clicked.connect(self.toggle)
+        self.finish=QPushButton("Feito",self.card)
+        self.finish.setObjectName("go")
+        self.finish.clicked.connect(self.finishFirst)
+        self.tabs=[]
+        for i,name in enumerate(("Hoje","Semana","Foco")):
+            b=QPushButton(name,self.body)
+            b.setCheckable(True)
+            b.clicked.connect(lambda _,k=i:self.select(k))
+            self.tabs.append(b)
+        self.rows=QWidget(self.body)
+        self.list=QVBoxLayout(self.rows)
+        self.list.setContentsMargins(0,0,0,0)
+        self.list.setSpacing(0)
+        self.list.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.edit=QPushButton(self.body)
+        self.edit.setIcon(cached_icon("notes",False,"#aeafb6"))
+        self.edit.setToolTip("Editar lista de tarefas")
+        self.edit.setAccessibleName(self.edit.toolTip())
+        self.edit.clicked.connect(self.openList)
+        self.add=QPushButton(self.body)
+        self.add.setObjectName("row")
+        self.add.clicked.connect(self.create)
+        self.input=TaskInput(self)
         self.body.hide()
         self.anim=QVariantAnimation(self)
         self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -75,22 +207,47 @@ class Notch(QWidget):
         self.tick()
 
     def fit(self,*_):
-        # The X window never changes size or position during hover. Reveal a
-        # centred region of it, so hidden pixels also pass input to apps below.
         g=QApplication.primaryScreen().geometry()
-        w=min(410,max(250,g.width()-528))
-        self.closed=QSize(min(250,max(108,g.width()-528)),HEADER)
+        w=min(550,max(248,g.width()-528))
+        self.closed=QSize(min(266,max(108,g.width()-528)),HEADER)
         self.anim.stop()
         self.close_later.stop()
         self.open=False
+        self.input.hide()
         self.body.hide()
-        self.setFixedSize(w,min(g.height(),340))
+        self.setFixedSize(w,min(g.height(),364))
         self.move(g.x()+(g.width()-w)//2,g.y())
         self.head.setGeometry(EAR,0,w-2*EAR,HEADER-3)
         self.frame=QSize()
         self.place(self.closed)
         self.tasks=None
         self.stamp=None
+        self.weekstamp=None
+        self.layoutBody()
+
+    def layoutBody(self):
+        w=self.width()-2*(EAR+12)
+        compact=w<414
+        height=306 if compact else 214
+        self.body.setGeometry(EAR+12,HEADER,w,height)
+        self.expanded=QSize(self.width(),height+HEADER+13)
+        x,y=(0,95) if compact else (198,0)
+        cw=w if compact else 184
+        self.card.setGeometry(0,0,cw,88 if compact else height)
+        self.dial.move(8 if compact else 16,7 if compact else 13)
+        left=89 if compact else 16
+        self.caption.setGeometry(left,9 if compact else 98,cw-left-6,17)
+        self.heading.setGeometry(left,26 if compact else 116,cw-left-7,22)
+        bw=(cw-left-18)//2
+        by=51 if compact else height-46
+        self.play.setGeometry(left,by,bw,28)
+        self.finish.setGeometry(left+bw+6,by,bw,28)
+        width=w-x
+        for b,start,size in zip(self.tabs,(0,49,116),(48,66,48)):
+            b.setGeometry(x+start,y,size,26)
+        self.edit.setGeometry(w-28,y,28,26)
+        self.rows.setGeometry(x,y+33,width,140)
+        self.add.setGeometry(x,y+178,width,30)
 
     def remaining(self):
         return max(0,self.left-(int(time.monotonic()-self.since) if self.since is not None else 0))
@@ -100,39 +257,79 @@ class Notch(QWidget):
         else:self.left,self.since=self.left or FOCUS,time.monotonic()
         self.tick()
 
+    def finishFirst(self):
+        if self.tasks:self.done(self.tasks[0])
+        else:
+            self.left,self.since=FOCUS,None
+            self.tick()
+
     def done(self,task):
         try:
-            if complete(task): self.left,self.since=FOCUS,None
+            if complete(task) and self.tasks and task==self.tasks[0]:
+                self.left,self.since=FOCUS,None
         except (OSError,UnicodeError):return
         self.tick()
 
+    def openList(self):
+        try:
+            TASKS.parent.mkdir(parents=True,exist_ok=True)
+            if not TASKS.exists():TASKS.touch()
+        except OSError:return
+        self.expand(False)
+        self.launch(["vetra","open",str(TASKS)])
+
+    def create(self):
+        if self.page==1:
+            self.expand(False)
+            self.launch(["vetra","agenda"])
+        elif not self.obscured():
+            self.input.present()
+
+    def select(self,index):
+        self.page=index
+        self.rebuild(self.tasks)
+
     def rebuild(self,tasks):
         self.tasks=tasks
+        for i,b in enumerate(self.tabs):b.setChecked(i==self.page)
         while self.list.count():
-            w=self.list.takeAt(0).widget();w.hide();w.deleteLater()
-        width=self.width()-2*(EAR+14)
-        # Show new rows before measuring. Qt defers this if the panel is open,
-        # so the first layout pass would otherwise omit every task.
-        for t in tasks[:4]:
-            text=self.fontMetrics().elidedText(t,Qt.TextElideMode.ElideRight,width-46)
-            b=QPushButton("○  "+text.replace("&","&&"))
-            b.setObjectName("task");b.setToolTip("Marcar como feita")
-            b.clicked.connect(lambda _,t=t:self.done(t));self.list.addWidget(b);b.show()
-        if not tasks:
-            empty=QLabel("Sem tarefas. Escreve uma por linha.")
+            w=self.list.takeAt(0).widget()
+            w.hide()
+            w.deleteLater()
+        week=self.page==1
+        self.add.setText("Abrir calendário" if week else "+   Adicionar tarefa")
+        items=tasks[:1] if self.page==2 else tasks
+        if week:
+            items=[d.toString("dd/MM")+"   "+title for d,title in entries(QDate.currentDate(),7)[:4]]
+        self.edit.setVisible(not week)
+        if not items:
+            empty=QLabel("Sem compromissos nos próximos 7 dias" if week else "Ainda sem tarefas")
             empty.setWordWrap(True)
-            self.list.addWidget(empty);empty.show()
-        self.body.layout().activate()
-        height=max(self.body.sizeHint().height(),self.body.layout().heightForWidth(width))
-        self.body.setGeometry(EAR+14,HEADER,width,height)
-        self.expanded=QSize(self.width(),min(self.height(),HEADER+height+13))
-        if self.open:self.expand(True)
+            empty.setStyleSheet("padding:8px;color:#a6a6af")
+            self.list.addWidget(empty)
+            empty.show()
+        for i,t in enumerate(items):
+            b=QPushButton()
+            b.setObjectName("row")
+            b.setFixedHeight(35)
+            b.setAccessibleName(t)
+            color=("#69aeff","#fc927e","#bb8dfa","#66dbbf")[i]
+            b.setIcon(cached_icon("agenda" if week else "focus-ring",False,color))
+            b.setIconSize(QSize(16,16))
+            b.setText("  "+b.fontMetrics().elidedText(t,Qt.TextElideMode.ElideRight,self.rows.width()-49).replace("&","&&"))
+            if week:b.clicked.connect(self.create)
+            else:b.clicked.connect(lambda _,task=t:self.done(task))
+            b.setToolTip(("Abrir calendário" if week else "Marcar como feita")+" · "+t)
+            self.list.addWidget(b)
+            b.show()
+        self.list.activate()
 
     def syncPrivacy(self,hidden):
         if hidden:
             self.close_later.stop()
             self.anim.stop()
             self.open=False
+            self.input.hide()
             self.body.hide()
             self.hide()
             self.place(self.closed)
@@ -148,15 +345,25 @@ class Notch(QWidget):
             tasks=read_tasks()[:4]
             if tasks!=self.tasks:self.rebuild(tasks)
             self.stamp=stamp
-        tasks=self.tasks
-        mins="%02d:%02d"%divmod(self.remaining(),60)
+        if self.page==1 and self.open:
+            try: version=(QDate.currentDate(),(STATE/"agenda.json").stat().st_mtime_ns)
+            except OSError:version=None
+            if version!=self.weekstamp:
+                self.weekstamp=version
+                self.rebuild(self.tasks)
+        sec=self.remaining()
         running=self.since is not None
-        now=mins if running else time.strftime("%H:%M")
-        first=tasks[0] if tasks else "Sem tarefas"
-        title=now
+        if (sec,running)!=(self.dial.seconds,self.dial.running):
+            self.dial.seconds,self.dial.running=sec,running
+            self.dial.update()
+        first=self.tasks[0] if self.tasks else "Tempo de foco"
+        title="%02d:%02d"%divmod(sec,60) if running else time.strftime("%H:%M")
         if self.closed.width()>=155:
-            title+="  ·  "+self.head.fontMetrics().elidedText(first,Qt.TextElideMode.ElideRight,self.closed.width()-108)
-        for widget,value in ((self.timer_label,mins),(self.play,"Pausar" if running else "Iniciar foco"),(self.head,title)):
+            title+="   ·   "+self.head.fontMetrics().elidedText(first,Qt.TextElideMode.ElideRight,self.closed.width()-111)
+        caption="Em foco" if running else ("Concluído" if not sec else "Foco")
+        for widget,value in ((self.heading,self.heading.fontMetrics().elidedText(first,Qt.TextElideMode.ElideRight,self.heading.width())),
+                             (self.caption,caption),(self.finish,"Feito" if self.tasks else "Repor"),
+                             (self.play,"Pausa" if running else "Iniciar"),(self.head,title)):
             if widget.text()!=value:widget.setText(value)
         self.syncPrivacy(self.obscured())
 
@@ -171,17 +378,38 @@ class Notch(QWidget):
         p.quadTo(x+e,h,x+e+r,h);p.lineTo(x+w-e-r,h)
         p.quadTo(x+w-e,h,x+w-e,h-r);p.lineTo(x+w-e,e)
         p.quadTo(x+w-e,0,x+w,0);p.closeSubpath()
-        self.setMask(QRegion(p.toFillPolygon().toPolygon()))
+        shape=QRegion(p.toFillPolygon().toPolygon())
+        previous=self.mask()
+        self.setMask(shape)
+        # X Shape changes need not generate an Expose for each child. Pixels
+        # laid out while the top-level mask was closed can still be blank.
+        # Dirty the newly uncovered part of the shared Qt backing store.
+        exposed=shape.subtracted(previous)
+        if not exposed.isEmpty():
+            self.update(exposed)
 
     def settled(self):
-        if not self.open:self.body.hide()
+        if not self.open:
+            self.body.hide()
+        else:
+            self.update()
+            self.body.update()
+            QTimer.singleShot(0,self.refreshVisible)
+
+    def refreshVisible(self):
+        if not self.open or not self.isVisible():return
+        for child in self.body.findChildren(QWidget):
+            if child.isVisible():child.update()
+        self.update()
 
     def expand(self,open_):
         if open_ and self.obscured():return
         self.open=open_
         self.anim.stop()
         if open_:
+            self.close_later.stop()
             self.body.show()
+            self.list.activate()
             self.raise_()
         target=self.expanded if open_ else self.closed
         if getattr(QApplication.instance(),"still",False) or self.frame==target:
@@ -201,6 +429,7 @@ class Notch(QWidget):
         if self.open:self.close_later.start()
 
     def checkLeave(self):
+        if self.input.isVisible():return
         if not self.mask().contains(self.mapFromGlobal(QCursor.pos())):
             self.expand(False)
 

@@ -276,6 +276,9 @@ def handle(e):
             changes={field:getattr(e,field) for field,flag in (
                 ("x",X.CWX),("y",X.CWY),("width",X.CWWidth),("height",X.CWHeight))
                 if e.value_mask & flag}
+            # Normal windows may not obscure the shell when dragged or restored.
+            if w.id in clients and "y" in changes:
+                changes["y"]=max(TOP,changes["y"])
             if changes: w.configure(**changes)
     elif e.type==X.PropertyNotify and e.window==root and e.atom==atom("_VETRA_PANEL_INSETS"):
         if sync_panel_insets():

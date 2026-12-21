@@ -190,9 +190,10 @@ def personal():
     panel.addWidget(size)
     panel.addWidget(button("Organizar ícones",lambda:modify(positions={}),"grid"))
     panel.addWidget(button("Escolher fundo",lambda:sp.Popen(["vetra","settings","wall"]),"photos"))
-    panel.addWidget(label("Posição do dock"))
+    toggle(panel,"Atalhos na margem direita","edge_modes",True)
+    panel.addWidget(label("Posição das aplicações na barra"))
     align=row(panel)
-    for title,key in [("Esquerda","left"),("Centro","center")]:
+    for title,key in [("Topo","left"),("Centro","center")]:
         align.addWidget(button(title,lambda k=key:modify(align=k),primary=True))
     panel.addStretch()
     panel=section("Widgets","monitor")
@@ -213,6 +214,9 @@ def tasks():
 def calendar():
     layout=row()
     cal=QCalendarWidget()
+    if args:
+        requested=QDate.fromString(args[0],"yyyy-MM-dd")
+        if requested.isValid():cal.setSelectedDate(requested)
     cal.setGridVisible(False)
     cal.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
     layout.addWidget(cal,3)

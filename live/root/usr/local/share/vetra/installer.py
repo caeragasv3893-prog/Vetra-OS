@@ -147,8 +147,8 @@ class Installer(Window):
         dark=QApplication.palette().color(QPalette.ColorRole.Window).lightness()<128
         self.paletteDark=dark
         fg,muted,sub,rule,field,base,hover,focus=(
-            ("#f0eef5","#bbb7c4","#a09ba9","#35333e","#242329","#101014","#333139","#c9b0ee") if dark else
-            ("#201d26","#4f485a","#625b70","#d9d4df","#f6f5f8","#fcfbfd","#e9e5ee","#6f5195"))
+            ("#f0eef5","#bbb7c4","#a09ba9","#35333e","#242329","#101014","#333139","#a1cfff") if dark else
+            ("#201d26","#4f485a","#625b70","#d9d4df","#f6f5f8","#fcfbfd","#e9e5ee","#1766c1"))
         dim,dimfg=("#302e36","#aaa4b2") if dark else ("#e0dce5","#625d6b")
         self.setStyleSheet(f"QMainWindow#installerWindow {{background:{base};}}")
         self.uiShell.setStyleSheet(f"""
@@ -161,16 +161,16 @@ class Installer(Window):
             QLabel#setupLabel {{color:{fg};font-size:13px;font-weight:600;}}
             QLabel#setupFine,QLabel#setupNumber {{color:{sub};font-size:11px;}}
             QLabel#setupDetail,QLabel#setupNotice {{color:{muted};font-size:13px;}}
-            QLabel#setupPlan {{color:{fg};font-size:13px;background:{field};border:1px solid {rule};border-radius:8px;padding:10px;}}
+            QLabel#setupPlan {{color:{fg};font-size:13px;background:{field};border:1px solid {rule};border-radius:14px;padding:10px;}}
             QFrame#setupRule {{background:{rule};border:none;}}
-            QLineEdit,QListWidget {{color:{fg};background:{field};padding:8px;border:1px solid {rule};border-radius:8px;}}
+            QLineEdit,QListWidget {{color:{fg};background:{field};padding:8px;border:1px solid {rule};border-radius:14px;}}
             QLineEdit:focus,QListWidget:focus,QCheckBox:focus {{border:1px solid {focus};}}
             QCheckBox {{font-size:12px;color:{fg};padding:4px 1px;border:1px solid transparent;}}
-            QPushButton#setupPrimary {{font-weight:600;color:{base};background:{fg};padding:8px 18px;border:1px solid {fg};border-radius:9px;}}
+            QPushButton#setupPrimary {{font-weight:600;color:{base};background:{fg};padding:8px 18px;border:1px solid {fg};border-radius:17px;}}
             QPushButton#setupPrimary:hover {{background:{focus};border-color:{focus};}}
             QPushButton#setupPrimary:focus {{border:1px solid {focus};}}
             QPushButton#setupPrimary:disabled {{background:{dim};color:{dimfg};border:1px solid {rule};}}
-            QPushButton#setupSecondary {{background:transparent;color:{muted};border:1px solid {rule};border-radius:8px;padding:7px 12px;}}
+            QPushButton#setupSecondary {{background:transparent;color:{muted};border:1px solid {rule};border-radius:14px;padding:7px 12px;}}
             QPushButton#setupSecondary:hover {{color:{fg};background:{hover};}}
             QPushButton#setupSecondary:focus {{border-color:{focus};}}
             QProgressBar {{border:0;background:{rule};border-radius:4px;max-height:8px;min-height:8px;}}

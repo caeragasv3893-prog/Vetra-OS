@@ -130,3 +130,168 @@ class VolumeEdge(QWidget):
         ink="#55555c" if fill>40 else "#f4f4f5"
         cached_icon("mute" if self.muted else "audio",False,ink).paint(p,22,int(track.bottom())-34,22,22)
         p.end()
+
+
+from PyQt6.QtCore import QPoint
+from PyQt6.QtGui import QCursor, QFont
+from data import prefs, modify
+from notifications import quiet
+from motion import tween
+
+
+class ModeEdge(QWidget):
+    """The middle of the right edge is a dwell target, never an input trap."""
+    labels=("Não incomodar","Pessoal","Trabalho","Estúdio","Volume")
+    icons=("focus-moon","focus-person","focus-work","personal","audio")
+    colors=("#ad98ff","#79c5ff","#da91ff","#65e8c1","#f5f5f5")
+
+    def __init__(self,flags,panel,switch):
+        super().__init__(None,flags)
+        self.panel=panel
+        self.switch=switch
+        self.setWindowTitle("Vetra · Modos")
+        self.setAccessibleName("Modos e volume")
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self.setMouseTracking(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedSize(206,306)
+        self.hovered=-1
+        self.amount=0.
+        self.pending=QTimer(self,singleShot=True,interval=180)
+        self.pending.timeout.connect(self.check)
+        self.hold=QTimer(self,singleShot=True,interval=330)
+        self.hold.timeout.connect(self.checkOutside)
+        self.latched=False
+        self.blocked=False
+
+    def near(self):
+        g=QApplication.primaryScreen().geometry()
+        point=QCursor.pos()
+        return g.contains(point) and point.x()>=g.right()-2 and abs(point.y()-g.center().y())<105
+
+    def allowed(self):
+        return (not self.blocked and not self.panel.visibility.obscured()
+                and not self.panel.volume_edge.isVisible()
+                and not QApplication.activePopupWidget() and not QApplication.mouseButtons())
+
+    def poll(self,fullscreen):
+        self.blocked=fullscreen or not self.panel.visibilityForModes()
+        if not self.near():self.latched=False
+        if self.isVisible():
+            if not self.allowed():self.dismiss()
+            else:self.update()
+        elif self.near() and not self.latched and self.allowed() and not self.pending.isActive():
+            self.pending.start()
+
+    def check(self):
+        if self.near() and self.allowed():self.present()
+
+    def present(self):
+        g=QApplication.primaryScreen().geometry()
+        self.move(g.right()+1-self.width(),g.center().y()-self.height()//2)
+        self.closing=False
+        self.latched=True
+        self.hovered=-1
+        self.reveal(.02)
+        self.show()
+        self.raise_()
+        tween(self,"_animation",195,self.reveal)
+        self.hold.start()
+
+    def dismiss(self):
+        self.pending.stop()
+        self.hold.stop()
+        if self.isVisible():
+            if getattr(self,"_animation",None):self._animation.stop()
+            self.hide()
+        self.hovered=-1
+
+    def reveal(self,t):
+        self.amount=t
+        w,h=self.width(),self.height()
+        x=w-max(1,round(56*t))
+        path=QPainterPath()
+        path.moveTo(w,0)
+        path.cubicTo(w,32,x,17,x,55)
+        path.lineTo(x,h-55)
+        path.cubicTo(x,h-17,w,h-32,w,h)
+        path.closeSubpath()
+        mask=QRegion(path.toFillPolygon().toPolygon())
+        if self.hovered>=0:
+            bubble=QPainterPath()
+            bubble.addRoundedRect(self.labelBox(),16,16)
+            mask=mask.united(QRegion(bubble.toFillPolygon().toPolygon()))
+        self.setMask(mask)
+        self.update()
+
+    def labelBox(self):
+        return QRectF(2,45+46*self.hovered,138,32)
+
+    def updateHover(self,point):
+        self.hold.stop()
+        if point.x()<self.width()-56:return
+        i=(point.y()-38)//46
+        if i not in range(5):i=-1
+        if i!=self.hovered:
+            self.hovered=i
+            self.reveal(self.amount)
+
+    def enterEvent(self,e):
+        if getattr(self,"closing",False):
+            self.closing=False
+            start=self.amount
+            tween(self,"_animation",125,lambda t:self.reveal(start+(1-start)*t))
+        self.updateHover(e.position().toPoint())
+    def mouseMoveEvent(self,e):self.updateHover(e.position().toPoint())
+    def leaveEvent(self,e):self.hold.start()
+    def checkOutside(self):
+        if self.mask().contains(self.mapFromGlobal(QCursor.pos())):return
+        self.hovered=-1
+        start=self.amount
+        self.closing=True
+        def close(t):
+            if t>=1:self.hide()
+            else:self.reveal(start*(1-t))
+        tween(self,"_animation",150,close)
+
+    def mousePressEvent(self,e):
+        if e.button()!=Qt.MouseButton.LeftButton:return
+        self.updateHover(e.position().toPoint())
+        i=self.hovered
+        if i<0:return
+        if i==0:
+            modify(quiet=not quiet(prefs()),quiet_until=0)
+            self.update()
+        elif i==4:
+            self.dismiss()
+            if self.panel.volume_edge.value is None:self.panel.toggle(self.panel.quick)
+            else:self.panel.volume_edge.pop()
+        else:
+            self.dismiss()
+            self.switch(i-1)
+
+    def paintEvent(self,e):
+        p=QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.fillRect(e.rect(),Qt.GlobalColor.black)
+        muted=quiet(prefs())
+        if self.hovered>=0:
+            f=p.font()
+            f.setPixelSize(13)
+            f.setWeight(QFont.Weight.DemiBold)
+            p.setFont(f)
+            p.setPen(QColor("#ffffff"))
+            text="Ativar avisos" if self.hovered==0 and muted else self.labels[self.hovered]
+            p.drawText(self.labelBox(),Qt.AlignmentFlag.AlignCenter,text)
+        x=self.width()-round(56*self.amount)+28
+        for i,k in enumerate(self.icons):
+            y=61+i*46
+            active=(i==0 and muted) or (1<=i<=3 and self.panel.workspace==i-1)
+            if active or i==self.hovered:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(255,255,255,45 if i==self.hovered else 28))
+                p.drawEllipse(QRectF(x-19,y-19,38,38))
+            if i==4 and self.panel.volume_edge.muted:k="mute"
+            cached_icon(k,False,self.colors[i]).paint(p,x-12,y-12,24,24)
+        p.end()

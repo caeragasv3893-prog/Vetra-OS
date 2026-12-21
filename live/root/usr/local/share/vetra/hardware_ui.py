@@ -179,11 +179,11 @@ class Workspace(QWidget):
         self.setObjectName("settingsStudio");self._skin=None
         main=QHBoxLayout(self);main.setContentsMargins(0,0,0,0);main.setSpacing(0)
         self.rail=QFrame();self.rail.setObjectName("settingsRail");self.rail.setFixedWidth(170)
-        rail=QVBoxLayout(self.rail);rail.setContentsMargins(0,9,10,9);rail.setSpacing(9)
+        rail=QVBoxLayout(self.rail);rail.setContentsMargins(8,10,8,10);rail.setSpacing(7)
         self.find=QLineEdit();self.find.setObjectName("settingsFilter");self.find.setPlaceholderText("Filtrar categorias")
         self.find.setAccessibleName("Filtrar categorias de definições");self.find.setClearButtonEnabled(True)
         self.find.addAction(icon("search"),QLineEdit.ActionPosition.LeadingPosition);rail.addWidget(self.find)
-        self.railLabel=text("CATEGORIAS","railCaption");rail.addWidget(self.railLabel)
+        self.railLabel=text("Definições","railCaption");rail.addWidget(self.railLabel)
         self.nav=QListWidget();self.nav.setObjectName("settingsNav");self.nav.setItemDelegate(NavItem(self.nav))
         self.nav.setMouseTracking(True);self.nav.setAccessibleName("Categorias de definições");self.nav.setIconSize(QSize(18,18))
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);rail.addWidget(self.nav,1)
@@ -195,7 +195,7 @@ class Workspace(QWidget):
         pane.addWidget(self.compactNav,0,Qt.AlignmentFlag.AlignLeft);pane.addWidget(self.stack,1)
         main.addLayout(pane,1);self.compactNav.hide()
         for key,title,image in titles:
-            item=QListWidgetItem(icon(image),title);item.setToolTip(title);self.nav.addItem(item)
+            item=QListWidgetItem(icon(image),title);item.setData(Qt.ItemDataRole.UserRole,image);item.setToolTip(title);self.nav.addItem(item)
             self.compactNav.addItem(icon(image),title)
             page=getattr(self,key)();content=QScrollArea();content.setWidgetResizable(True)
             content.setFrameShape(QFrame.Shape.NoFrame);content.setWidget(page)
@@ -242,11 +242,11 @@ class Workspace(QWidget):
         self._skin=token;dark,fg,muted,side,stroke=settings_colors()
         large=token[1];title=25 if large else 22.5
         self.setStyleSheet(f"""
-            QFrame#settingsRail {{background:transparent;border:0;border-right:1px solid {stroke};border-radius:0;}}
+            QFrame#settingsRail {{background:{side};border:1px solid {stroke};border-radius:19px;}}
             QListWidget#settingsNav {{background:transparent;border:0;outline:0;}}
-            QLineEdit#settingsFilter {{background:{side};color:{fg};padding:6px 4px;border:1px solid {stroke};border-radius:9px;}}
+            QLineEdit#settingsFilter {{background:palette(window);color:{fg};padding:7px 5px;border:1px solid {stroke};border-radius:15px;}}
             QLineEdit#settingsFilter:focus {{border-color:{muted};}}
-            QLabel#railCaption {{color:{muted};font-size:8pt;letter-spacing:1px;padding:4px 8px 0;font-weight:600;}}
+            QLabel#railCaption {{color:{muted};font-size:10pt;padding:6px 8px 0;font-weight:600;}}
             QLabel#settingsTitle {{font-size:{title}pt;font-weight:500;}}
             QLabel#settingsLead {{color:{muted};font-size:{11 if large else 10}pt;}}
             QPushButton#settingsRefresh {{background:transparent;border:1px solid {stroke};border-radius:10px;padding:0;}}
@@ -262,7 +262,7 @@ class Workspace(QWidget):
         super().resizeEvent(event)
         if not hasattr(self,"rail"):return
         small=self.width()<680
-        self.rail.setFixedWidth(174)
+        self.rail.setFixedWidth(192)
         self.rail.setVisible(not small);self.compactNav.setVisible(small)
         for p in self.pages.values():
             p.b.setContentsMargins(3 if small else 27,7 if small else 8,4 if small else 14,12)

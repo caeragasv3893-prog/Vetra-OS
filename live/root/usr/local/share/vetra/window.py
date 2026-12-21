@@ -2,7 +2,7 @@
 import subprocess
 from motion import tween
 from PyQt6.QtCore import Qt, QPointF, QRect, QRectF, QSize, QEvent
-from PyQt6.QtGui import QColor, QPalette, QPainter, QPen, QRegion, QPainterPath
+from PyQt6.QtGui import QColor, QPalette, QPainter, QPen, QRegion, QPainterPath, QLinearGradient
 from PyQt6.QtWidgets import QApplication,QMainWindow,QWidget,QHBoxLayout,QVBoxLayout,QLabel,QPushButton,QFrame,QAbstractButton,QSizePolicy
 from art import icon
 
@@ -94,7 +94,7 @@ class CaptionAction(QAbstractButton):
         self.setObjectName("window-"+role)
         self.setAccessibleName(tip)
         self.setToolTip(tip)
-        self.setFixedSize(30,28)
+        self.setFixedSize(22,30)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.clicked.connect(handler)
 
@@ -119,20 +119,19 @@ class CaptionAction(QAbstractButton):
         bg,fg=_ink(self)
         heat=max(self.heat,1. if self.isDown() else 0.)
         active=self.rail.caption.activity
-        if self.role=="close":
-            # Use a quiet danger fill only on interaction; not a permanent red dot.
-            danger=QColor("#963b4b") if bg.lightness()<128 else QColor("#9b3949")
-            fill=_mix(_mix(bg,fg,.055),danger,heat)
-            ink=_mix(_mix(bg,fg,.55+.42*active),QColor("white"),heat)
-        else:
-            fill=_mix(bg,fg,.055+heat*(.16 if self.isDown() else .10))
-            ink=_mix(bg,fg,min(1.,.55+.42*active+.20*heat))
-        if heat>.001:
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(fill)
-            p.drawRoundedRect(QRectF(1,1,self.width()-2,self.height()-2),6.5,6.5)
-        p.translate(self.width()/2,self.height()/2+(1. if self.isDown() else 0.))
-        pen=QPen(ink,1.55)
+        color=QColor({"close":"#ff605c","min":"#ffbd44","max":"#31c952"}[self.role])
+        contrast=bg.name()=="#000000" and fg.name()=="#ffffff"
+        visible=max(active,heat,float(self.rail.underMouse()))
+        fill=_mix(_mix(bg,fg,.26),color,visible)
+        if self.isDown():fill=fill.darker(121)
+        p.translate(self.width()/2,self.height()/2)
+        p.setPen(QPen(_mix(fill,bg,.17),.7))
+        p.setBrush(fill)
+        radius=6.4+heat*.52
+        p.drawEllipse(QPointF(),radius,radius)
+        if not (contrast or self.rail.underMouse() or heat>.01):return
+        p.scale(.77,.77)
+        pen=QPen(QColor("#30201a") if fill.lightness()>115 else fg,1.55)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         p.setPen(pen)
@@ -163,10 +162,9 @@ class CaptionRail(QWidget):
         row=QHBoxLayout(self)
         row.setContentsMargins(2,2,2,2)
         row.setSpacing(0)
-        for role,tip,fn in [("min","Minimizar",caption.owner.showMinimized),
-                            ("max","Maximizar",caption.toggle),
-                            ("close","Fechar",caption.owner.close)]:
-            if role=="close": row.addSpacing(5)
+        for role,tip,fn in [("close","Fechar",caption.owner.close),
+                            ("min","Minimizar",caption.owner.showMinimized),
+                            ("max","Maximizar",caption.toggle)]:
             b=CaptionAction(role,tip,fn,self)
             if role=="max": self.maxButton=b
             row.addWidget(b)
@@ -178,18 +176,14 @@ class CaptionRail(QWidget):
         self.maxButton.setToolTip(word)
         self.maxButton.update()
 
-    def paintEvent(self,e):
-        p=QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        bg,fg=_ink(self)
-        activity=self.caption.activity
-        # Controls sit directly in the caption, never in another filled pill.
-        # This small separator is the only persistent chrome; illumination is
-        # reserved for the individual control actually under the pointer.
-        width=1./max(1.,self.devicePixelRatioF())
-        p.setPen(QPen(_mix(bg,fg,.16+.06*activity),width))
-        x=self.width()-35.5
-        p.drawLine(QPointF(x,10.5),QPointF(x,self.height()-10.5))
+    def enterEvent(self,e):
+        super().enterEvent(e)
+        for button in self.findChildren(CaptionAction):button.update()
+
+    def leaveEvent(self,e):
+        super().leaveEvent(e)
+        for button in self.findChildren(CaptionAction):button.update()
+
 
 class Caption(QWidget):
     def __init__(self,owner,title,name):
@@ -202,17 +196,19 @@ class Caption(QWidget):
         self.setObjectName("caption")
         self.setFixedHeight(46)
         row=QHBoxLayout(self)
-        # Keep the first three slots stable: Files inserts its navigation here.
+        # Files inserts navigation after the title, regardless of caption controls.
         row.setContentsMargins(9,0,4,0)
         row.setSpacing(2)
+        self.rail=CaptionRail(self)
+        row.addWidget(self.rail)
+        row.addSpacing(12)
         self.mark=AppMark(owner)
         row.addWidget(self.mark)
         row.addSpacing(7)
         self.title=CaptionTitle(title)
         row.addWidget(self.title)
+        self.title.setStyleSheet("font-weight:600")
         row.addStretch()
-        self.rail=CaptionRail(self)
-        row.addWidget(self.rail)
 
     def focusTransition(self):
         begin=self.activity
@@ -300,17 +296,22 @@ class Window(QMainWindow):
         p=QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         bg,fg=_ink(self)
+        # A soft highlight on the frame leaves the document colours intact.
+        tone=QLinearGradient(0,0,0,96)
+        tone.setColorAt(0,_mix(bg,fg,.045 if self.isActiveWindow() else .018))
+        tone.setColorAt(1,bg)
+        p.fillRect(self.rect(),tone)
         line=_mix(bg,fg,.22 if self.isActiveWindow() else .12)
         width=1./max(1.,self.devicePixelRatioF())
         p.setPen(QPen(line,width))
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(width/2,width/2,-width/2,-width/2),22.,22.)
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(width/2,width/2,-width/2,-width/2),24.,24.)
 
     def updateFrameMask(self):
         if self.isMaximized() or self.isFullScreen():
             self.clearMask()
         else:
-            rounded(self,22.)
+            rounded(self,24.)
 
     def content(self,widget):
         self.column.addWidget(widget,1)

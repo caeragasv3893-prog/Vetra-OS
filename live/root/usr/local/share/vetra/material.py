@@ -18,7 +18,7 @@ _SIGMA = 21.0  # radius in desktop logical pixels, independent of resolution
 # Alpha on top of the diffused wallpaper, not opacity of the whole widget.
 # A mostly-white wallpaper under dark chrome must still allow light labels.
 _TINT = {"dock": (178, 210), "top": (188, 219),
-         "sheet": (195, 223), "overview": (183, 217)}
+         "sheet": (167, 202), "overview": (159, 207)}
 
 
 def _sample(source, viewport):
@@ -82,7 +82,7 @@ def paint_material(p, surface, desktop, base_color, role, radius=0):
         cfg = desktop.cfg
         bg = QColor(base_color)
         dark = bg.lightness() < 128
-        solid = cfg.get("solid_surfaces",False) or cfg.get("theme") in (None,"Noite","Contraste")
+        solid = cfg.get("solid_surfaces",False) or cfg.get("theme")=="Contraste"
         # ARGB is only used once OUR opt-in compositor is running. It supplies
         # the backdrop; foreground glyphs stay native, untinted and sharp.
         live = role != "overview" and getattr(desktop,"live_glass_active",False) and not solid

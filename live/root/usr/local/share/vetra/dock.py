@@ -2,7 +2,7 @@
 from functools import partial
 
 from PyQt6.QtCore import QPoint, QRectF, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen
+from PyQt6.QtGui import QColor, QConicalGradient, QCursor, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
 from art import cached_icon,icon
@@ -54,43 +54,36 @@ class DockItem(QToolButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         ink = QColor("#f4f4f5")
-        dark = ink.lightness() > 130
-        w, h = self.width(), self.height()
-        pressed = self.isDown()
-        # The overview key is engraved in its own matte inset; ordinary apps
-        # stay free-standing. Icon centres never slide horizontally under a pointer.
-        if self.key == "grid":
-            body = QRectF(2.5, 6.5, w-5, h-13)
-            p.setBrush(tint(ink, (30 if dark else 17) + round(14*self.lift)))
-            p.setPen(QPen(tint(ink, 36 if dark else 24), 1.))
-            p.drawRoundedRect(body, 11., 11.)
-            side = min(25., w-12.)
-            cx,cy=w*.5,h*.5+int(pressed)
-            # Keep the original Vetra mark at both system access points.
-            mark=cached_icon("/usr/share/icons/hicolor/scalable/apps/vetra.svg",False,ink.name())
-            mark.paint(p,QRectF(cx-side*.5,cy-side*.5,side,side).toRect())
-        elif self.key == "more":
+        w,h=self.width(),self.height()
+        pressed=self.isDown()
+        active=bool(self.property("active"))
+        cx,cy=w/2,h/2+int(pressed)
+        if self.lift or pressed or active:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(tint(ink,round(25*self.lift)+14*int(pressed)+26*int(active)))
+            extent=min(h-4,36+3*self.lift)
+            p.drawRoundedRect(QRectF(cx-extent/2,cy-extent/2,extent,extent),14,14)
+        side=round(min(h-9,23+2*self.lift-2*int(pressed)))
+        if self.key=="personal":
+            pigment=QConicalGradient(cx,cy,32)
+            for i,c in enumerate(("#56d7fe","#657aff","#bc6aff","#ff6193","#ffbb66","#6be5bf","#56d7fe")):
+                pigment.setColorAt(i/6,QColor(c))
+            p.setBrush(pigment)
+            p.setPen(QPen(QColor(255,255,255,70),1))
+            p.drawEllipse(QRectF(cx-side*.43,cy-side*.43,side*.86,side*.86))
+        elif self.key=="more":
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(ink)
-            for x in (-7,0,7):
-                p.drawEllipse(QRectF(w*.5+x-1.6,h*.5-1.6,3.2,3.2))
+            for x in (-7,0,7):p.drawEllipse(QRectF(cx+x-1.6,cy-1.6,3.2,3.2))
         else:
-            if self.lift > 0.01 or pressed:
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(tint(ink, round(15*self.lift) + 10*int(pressed)))
-                r = QRectF(2., 4., w-4., h-8.)
-                p.drawRoundedRect(r, 12., 12.)
-            s = min(w-4, (23 if self.utility else 39) + round(2*self.lift) - 2*int(pressed))
-            image = pixmap(self, cached_icon(self.key, not self.utility, ink.name()), s)
-            logical = image.deviceIndependentSize()
-            x = round((w-logical.width())*.5)
-            y = round((h-logical.height())*.5) - 1 - round(self.lift*1.5)
-            p.drawPixmap(x, y, image)
+            key={"files":"rail-folder","grid":"/usr/share/icons/hicolor/scalable/apps/vetra.svg"}.get(self.key,self.key)
+            if self.key=="grid":side+=2
+            image=cached_icon(key,False,ink.name())
+            image.paint(p,QRectF(cx-side/2,cy-side/2-self.lift,side,side).toRect())
         if self.property("opened"):
-            active = self.property("active")
-            dot = 13 if active else 4
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(tint(ink, 220 if active else 143))
+            p.setBrush(tint(ink,245 if active else 144))
+            dot=13 if active else 4
             p.drawRoundedRect(QRectF(0,(h-dot)*.5,2.4,dot),1.2,1.2)
         p.end()
 

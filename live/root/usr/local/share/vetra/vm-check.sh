@@ -187,8 +187,57 @@ for _ in range(3):
     wait(lambda:height()<=36)
     time.sleep(.12)
 assert height()<=36
+# Shape alone cannot prove that Qt actually painted the content. Sample
+# the desktop in the disposable 1080p guest, including an empty task list.
+if fixed[2]==550:
+    def content():
+        # TrueColor on the QEMU std adapter, 24-bit XRGB in a 32-bit slot.
+        pixels=root.get_image(cx-245,42,490,196,X.ZPixmap,0xffffffff).data
+        assert len(pixels)==490*196*4
+        def count(x,y,w,h,blue=False):
+            total=0
+            for row in range(y,y+h):
+                offset=(row*490+x)*4
+                for i in range(offset,offset+4*w,4):
+                    b,g,r=pixels[i:i+3]
+                    if (b>165 and b-r>80 and g>65) if blue else (min(b,g,r)>155):
+                        total+=1
+            return total
+        dial=count(6,0,85,90)
+        labels=count(190,0,290,178)
+        action=count(90,155,83,39,True)
+        return (dial,labels,action) if dial>115 and labels>75 and action>400 else None
+    point(cx,15)
+    wait(lambda:height()>=250)
+    time.sleep(.28)
+    print("VETRA_CAPTURE focus",flush=True)
+    time.sleep(1.3)
+    print("VETRA_FOCUS_CONTENT_OK",wait(content),flush=True)
+    point(195,241)
+    wait(lambda:height()<=36)
+    point(cx,15)
+    wait(lambda:height()>=250)
+    time.sleep(.3)
+    assert wait(content)
+    point(195,241)
+    wait(lambda:height()<=36)
 print("VETRA_TOP_PANEL_OK",fixed)
 PYTEST
+if [[ $sw == 1920 && $sh == 1080 ]]; then
+    xdotool mousemove "$((sw-44))" 20 click 1
+    sleep .8
+    echo VETRA_CAPTURE calendar
+    sleep 1.4
+    xdotool key Escape
+    xdotool mousemove "$((sw-1))" "$((sh/2))"
+    sleep 1.1
+    xdotool mousemove "$((sw-26))" "$((sh/2))"
+    sleep .25
+    echo VETRA_CAPTURE modes
+    sleep 1.3
+    xdotool mousemove 195 241
+    sleep .6
+fi
 # Regressions that previously passed the app-launch smoke without saving a note.
 note="$HOME/Documentos/ci-note.txt"
 printf 'Vetra' > "$note"
