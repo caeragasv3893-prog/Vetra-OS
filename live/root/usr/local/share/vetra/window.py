@@ -1,6 +1,6 @@
 """Client-side Vetra window border, controls and resizing."""
 import subprocess
-from motion import shine,glide
+from motion import glide
 from PyQt6.QtCore import Qt, QPoint, QRect, QSize
 from PyQt6.QtGui import QRegion, QPainterPath
 from PyQt6.QtWidgets import QApplication,QMainWindow,QWidget,QHBoxLayout,QVBoxLayout,QLabel,QPushButton,QFrame
@@ -116,7 +116,6 @@ class Window(QMainWindow):
         if not event.spontaneous():
             target=self.container.pos()
             glide(self.container,target+QPoint(0,12),target)
-            shine(self,540,19)
 
     def content(self,widget):
         self.column.addWidget(widget,1)

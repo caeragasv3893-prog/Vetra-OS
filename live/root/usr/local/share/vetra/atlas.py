@@ -5,7 +5,7 @@ from PyQt6.QtCore import Qt, QPointF, QLineF
 from PyQt6.QtGui import QImage, QPainter, QColor, QPen, QLinearGradient, QRadialGradient
 
 STYLES={
-    "Eclipse": None, "Luz": None,
+    "Seda": None, "Giz": None, "Eclipse": None, "Luz": None,
     "Maré": ("#c5ede5","#76c2d0","#fff0d6","#489bbc","#caf2dd","#ededff"),
     "Íris": ("#dbc9fa","#818dcc","#ffe0cb","#714cd1","#f5b5e3","#aecdfa"),
     "Abismo": ("#10304b","#101431","#203880","#133467","#00796d","#7350a8")
@@ -59,7 +59,8 @@ def render(title, palette):
     if not img.save(str(target),"JPEG",94): raise OSError(target)
 
 if __name__=="__main__":
-    import orbit
+    import strata, orbit
+    strata.render()
     orbit.render()
     for key,colors in STYLES.items():
         if colors: render(key,colors)

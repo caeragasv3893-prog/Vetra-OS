@@ -1,5 +1,5 @@
 """Spatial desktop and glanceable, local widgets."""
-import os,subprocess
+import os,subprocess,time
 from datetime import datetime
 from pathlib import Path
 from PyQt6.QtCore import Qt,QTimer,QPoint,QRect,QDate,QLocale
@@ -25,9 +25,11 @@ class Desktop(QWidget):
         super().__init__(None,Qt.WindowType.FramelessWindowHint|Qt.WindowType.BypassWindowManagerHint)
         self.names=names
         self.depth=0.
+        self.surfaces=[]
         self.previous=None
         self.mix=1.
-        self.last_event=None
+        self.last_event=next(iter(read_json(STATE/"events.json",[])),None)
+        self.alert_until=0.
         self.alert_progress=1.
         self.shadows=[]
         self.setMouseTracking(True)
@@ -54,10 +56,11 @@ class Desktop(QWidget):
         self.refresh()
 
     def refresh(self):
+        previous=self.cfg if hasattr(self,"cfg") else {}
         self.cfg=prefs()
         self.cfg.setdefault("theme","Noite")
         night=self.cfg["theme"] in ("Noite","Ameixa","Contraste")
-        default="Eclipse.jpg" if night else "Luz.jpg"
+        default="Seda.jpg" if night else "Giz.jpg"
         path=self.cfg.get("wall") or str(Path(__file__).with_name(default))
         if path!=self.last:
             self.previous=self.image if self.last else None
@@ -71,22 +74,27 @@ class Desktop(QWidget):
                 def blend(t):
                     self.mix=t
                     if t>=1.: self.previous=None
+                    for surface in self.surfaces: surface.update()
                     self.update()
                 tween(self,"_wallpaper",440,blend)
+        if self.cfg!=previous:
+            for surface in self.surfaces: surface.update()
         self.events=read_json(STATE/"events.json",[])
         event=self.events[0] if self.events else None
         if self.last_event!=event and event and self.cfg.get("alerts",True) and not self.cfg.get("quiet"):
+            self.alert_until=time.monotonic()+5
             def reveal(t):
                 self.alert_progress=t
                 self.update(QRect(0,70,self.width(),486))
             tween(self,"_notification",380,reveal)
         self.last_event=event
+        if time.monotonic()>=self.alert_until: self.events=[]
         total,idle,ram=metrics()
         cpu=1-(idle-self.cpu[1])/max(1,total-self.cpu[0])
         self.cpu=(total,idle,ram)
         self.graph=self.graph[1:]+[max(0,min(1,cpu))]
         self.entries={}
-        for name in self.cfg.get("links",["computer","trash","web","notes"]):
+        for name in self.cfg.get("links",[]):
             if name=="computer": self.entries[name]=("Computador","display",["files","/"])
             elif name in self.names: self.entries[name]=(self.names[name],name,[name])
         for path in sorted(DESK.iterdir(),key=lambda x:x.name.casefold()):
@@ -101,16 +109,10 @@ class Desktop(QWidget):
         self.cols=max(1,(self.width()-24)//self.dx)
         self.positions={}
         self.reserved=[]
-        self.center_clock=Path(self.last).name==default
         if self.width()>=720:
             height=0
-            if self.cfg.get("clock",True):
-                if self.center_clock:
-                    clock=QRect(0,0,320,154)
-                    clock.moveCenter(self.rect().center())
-                    self.reserved.append(clock)
-                else: height+=163
-            if self.cfg.get("stats",True): height+=128
+            if self.cfg.get("clock",False): height+=163
+            if self.cfg.get("stats",False): height+=128
             if self.cfg.get("calendar"): height+=94
             if self.events and self.cfg.get("alerts",True) and not self.cfg.get("quiet"): height+=85
             if height:
@@ -145,6 +147,7 @@ class Desktop(QWidget):
         target=1. if opened and not self.cfg.get("still") else 0.
         def step(t):
             self.depth=start+(target-start)*t
+            for surface in self.surfaces: surface.update()
             self.update()
         tween(self,"_depth",260 if opened else 180,step)
 
@@ -163,7 +166,7 @@ class Desktop(QWidget):
                          self.image.width(),self.image.height(),self.soft)
             p.fillRect(self.rect(),QColor(8,8,18,70))
             p.setOpacity(1.)
-        if Path(self.last).name!="Eclipse.jpg" and self.cfg.get("theme") in ("Noite","Ameixa","Contraste"):
+        if Path(self.last).name not in ("Seda.jpg","Eclipse.jpg") and self.cfg.get("theme") in ("Noite","Ameixa","Contraste"):
             p.fillRect(self.rect(),QColor(7,15,34,105))
         if self.cfg.get("night"): p.fillRect(self.rect(),QColor(255,136,35,42))
         for key,r in self.rects.items():
@@ -187,7 +190,7 @@ class Desktop(QWidget):
             p.setFont(QFont("Noto Sans",9,QFont.Weight.Medium))
             line=QRect(r.x(),y+px+4,r.width(),22)
             title=p.fontMetrics().elidedText(title,Qt.TextElideMode.ElideRight,line.width()-4)
-            light=Path(self.last).name in ("Maré.jpg","Íris.jpg","Luz.jpg") and self.cfg.get("theme") not in ("Noite","Ameixa","Contraste")
+            light=Path(self.last).name in ("Maré.jpg","Íris.jpg","Luz.jpg","Giz.jpg") and self.cfg.get("theme") not in ("Noite","Ameixa","Contraste")
             for off in ([] if light else [(-1,0),(0,1),(1,0),(0,2)]):
                 p.setPen(QColor(15,27,51,127))
                 p.drawText(line.translated(*off),Qt.AlignmentFlag.AlignCenter,title)
@@ -232,23 +235,17 @@ class Desktop(QWidget):
             p.setFont(QFont("Noto Sans",size))
             p.drawText(x+a,b,str(value))
         now=datetime.now()
-        if self.cfg.get("clock",True):
-            native=self.center_clock
-            rect=QRect(0,0,320,154)
-            rect.moveCenter(self.rect().center())
-            if not native:
-                rect.moveTopLeft(QPoint(x,y))
-                rect.setWidth(235)
-                card("agenda",154)
-            self.widget_rects["agenda"]=rect
+        if self.cfg.get("clock",False):
+            rect=QRect(x,y,235,154)
+            card("agenda",154)
             p.setPen(fg)
             font=QFont("Noto Sans")
             font.setWeight(QFont.Weight.Light)
-            font.setPixelSize(80 if native else 61)
+            font.setPixelSize(61)
             font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing,-3)
             p.setFont(font)
             p.drawText(rect.adjusted(0,0,0,-36),Qt.AlignmentFlag.AlignCenter,now.strftime("%H:%M"))
-            font.setPixelSize(15 if native else 13)
+            font.setPixelSize(13)
             font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing,.45)
             font.setWeight(QFont.Weight.Normal)
             p.setFont(font)
@@ -259,7 +256,7 @@ class Desktop(QWidget):
             for i in range(12):
                 p.setBrush(accent if i==now.second//5 else QColor(145,144,177,116))
                 p.drawEllipse(rect.center().x()-57+i*10,rect.bottom()-13,5,3)
-        if self.cfg.get("stats",True):
+        if self.cfg.get("stats",False):
             t=card("monitor",119)
             text("Processador",16,t+24,9,sub)
             text(f"{self.graph[-1]:.0%}",170,t+25,11)

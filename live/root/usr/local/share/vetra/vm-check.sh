@@ -18,6 +18,8 @@ wait_for test -f "$XDG_RUNTIME_DIR/vetra-ready"
 wmctrl -m | grep 'Name: Vetra'
 test ! -d "$HOME/Documents"
 test -d "$HOME/Documentos"
+python3 -c 'from data import modify; modify(links=["computer"])'
+sleep 1.4
 # Drag the first shortcut into another cell and check that the desktop saved it.
 xdotool mousemove 51 103 mousedown 1
 sleep .3
@@ -28,7 +30,7 @@ sleep .4
 python3 - <<'PY'
 from data import *
 assert prefs().get("positions",{}).get("computer")==[1,0],prefs()
-modify(positions={})
+modify(positions={},links=[])
 p=DESK/"teste.txt"
 p.write_text("Vetra")
 preserve(p)
@@ -55,7 +57,7 @@ done
 has Ficheiros
 echo VETRA_FILES_READY
 sleep 7
-xdotool mousemove "$((sw-96))" 32 click 1
+xdotool mousemove "$((sw-162))" 22 click 1
 sleep 1.3
 echo VETRA_QUICK
 sleep 3
@@ -135,4 +137,8 @@ done
 test -f /run/vetra-persistent
 echo VETRA_PERSIST_OK > "$HOME/Documentos/ci-check.txt"
 sync
+# Verify the other theme in the same live session.
+python3 -c 'from data import modify; modify(theme="Pérola")'
+xdotool mousemove 180 215
+sleep 2.7
 echo VETRA_SUITE_OK

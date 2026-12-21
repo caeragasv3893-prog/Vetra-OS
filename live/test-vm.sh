@@ -44,6 +44,17 @@ for n in $(seq 1 95); do
     grep -qE 'VETRA_SUITE_OK|VETRA_VM_FAILED|Traceback' evidence/serial.log && break
     sleep 2
 done
+if grep -q VETRA_SUITE_OK evidence/serial.log; then
+    python3 - <<'LIGHT'
+import socket,time
+with socket.socket(socket.AF_UNIX) as s:
+    s.connect("monitor.sock")
+    s.recv(2048)
+    s.sendall(b"screendump light.ppm\n")
+    time.sleep(1)
+LIGHT
+    convert light.ppm -quality 95 evidence/light.jpg
+fi
 kill "$pid" 2>/dev/null || true
 wait "$pid" || true
 trap - EXIT

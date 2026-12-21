@@ -28,8 +28,6 @@ def cards(group=column):
         stack.addWidget(page)
         return panel
     nav.currentRowChanged.connect(stack.setCurrentIndex)
-    from motion import shine
-    nav.currentRowChanged.connect(lambda _:shine(stack,380))
     return nav,section
 
 def toggle(box,title,key,default):
@@ -104,7 +102,7 @@ def personal():
         align.addWidget(button(title,lambda k=key:modify(align=k),primary=True))
     panel.addStretch()
     panel=section("Widgets","monitor")
-    for title,key,initial in [("Relógio","clock",True),("Desempenho","stats",True),("Calendário","calendar",False),
+    for title,key,initial in [("Relógio","clock",False),("Desempenho","stats",False),("Calendário","calendar",False),
                               ("Notificações","alerts",True),("Não incomodar","quiet",False)]:
         toggle(panel,title,key,initial)
     panel.addStretch()

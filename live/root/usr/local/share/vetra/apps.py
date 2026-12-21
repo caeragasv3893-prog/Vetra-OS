@@ -430,14 +430,12 @@ def settings():
     box.addWidget(button("Atualizar",network,"updates"))
     box.addStretch()
     storage_status="Disco pessoal ligado. A pasta pessoal é persistente." if Path("/run/vetra-persistent").exists() else "Sessão Live sem disco. Os dados perdem-se ao desligar."
-    box=section("Vetra OS  0.8.0")
+    box=section("Vetra OS  0.9.0")
     box.addWidget(label(f"Linux {os.uname().release}   ·   {os.uname().machine}\nVetra WM   ·   X11\n\n{storage_status}"))
     box.addWidget(button("Monitor do sistema",lambda:sp.Popen(["vetra","monitor"]),"monitor"))
     box.addWidget(button("Atualizações",lambda:sp.Popen(["vetra","updates"]),"updates"))
     box.addStretch()
     nav.currentRowChanged.connect(stack.setCurrentIndex)
-    from motion import shine
-    nav.currentRowChanged.connect(lambda _:shine(stack,380))
     nav.setCurrentRow(groups.index(args[0]) if args and args[0] in groups else 0)
 
 def monitor():

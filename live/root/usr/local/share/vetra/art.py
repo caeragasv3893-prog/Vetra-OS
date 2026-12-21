@@ -79,32 +79,71 @@ aliases={"edit-find":"search","user-identity":"user","preferences-system":"setti
 "folder-videos":"play","user-home":"home","computer":"display","go-previous":"back",
 "go-next":"next","go-up":"up","list-add":"add","view-list-icons":"grid",
 "view-list-details":"list","folder-new":"folder","document-open":"folder"}
+def tile_art(name,ink):
+    a,b=colors.get(name,("#689bff","#3258d6"))
+    def grad(id,top,bottom):
+        return f'<linearGradient id="{id}" x2="0" y2="1"><stop stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient>'
+    def plate(top,bottom):
+        return grad('p',top,bottom)+'<rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="url(#p)" stroke="#ffffff" stroke-opacity=".32" stroke-width=".8"/>'
+    def circle(x,y,r,c):
+        return f'<circle cx="{x}" cy="{y}" r="{r}" fill="{c}"/>'
+    def path(d,c):
+        return f'<path d="{d}" fill="{c}"/>'
+    def line(d,c,w=2):
+        return f'<path d="{d}" fill="none" stroke="{c}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>'
+    if name=="grid":
+        return ''.join(circle(x,y,2.4,ink) for x in (11,20,29) for y in (11,20,29))
+    if name=="web":
+        return (grad('sky','#60d8ff','#3648dc')+circle(20,20,18.6,'url(#sky)')+
+            path('M7 23L32 8L24 33L17 24Z','#d4e6ff')+
+            path('M7 23L32 8L16 21Z','#ffffff')+path('M16 21L32 8L17 29Z','#1b4299')+
+            path('M19 22L32 8L24 33Z','#fff'))
+    if name=="notes":
+        return (grad('paper','#ffeb9c','#ffbe44')+path('M5 8Q5 2 11 2H30Q36 2 36 8V28L26 38H11Q5 38 5 32Z','url(#paper)')+
+            path('M26 38V32Q26 28 30 28H36Z','#fff7db')+
+            line('M15 13H29M15 18H26','#805529',1.7)+line('M4 10H8M4 16H8M4 22H8M4 28H8','#fff5d5',2.6))
+    if name=="photos":
+        return (plate('#bcdfff','#819ef9')+circle(25,13,6,'#fff5bf')+
+            path('M1.5 28L12 14Q13 13 14 14L34 36Q32 38.5 27 38.5H12Q1.5 38.5 1.5 28','#2a8b8d')+
+            path('M4 35L23 20Q25 18 27 20L38.5 29Q38 38.5 29 38.5H12Q7 38.5 4 35','#195369')+
+            path('M3 33Q17 23 38 29Q37 39 27 38.5H12Q5 38 3 33','#83d2aa'))
+    if name=="media":
+        return (grad('m','#ff9269','#e02f58')+circle(20,20,18.5,'url(#m)')+path('M14.8 12Q14.8 10 17 11L30 19Q31 20 30 21L17 29Q14.8 30 14.8 28Z','#fff'))
+    if name=="terminal":
+        return (plate('#363940','#101114')+line('M9 13L16 20L9 27','#f4f4f4',2.6)+line('M20 27H30','#8cdeca',2.4))
+    if name=="settings":
+        return (plate('#e6edf5','#8896a8')+line('M9 14H31M9 26H31','#414c61',4)+
+            circle(16,14,5.4,'#596576')+circle(16,13.4,4.6,'white')+
+            circle(25,26,5.4,'#596576')+circle(25,25.4,4.6,'white'))
+    if name=="mail":
+        return (plate('#57caff','#1969e6')+'<rect x="5.5" y="10" width="29" height="21" rx="3" fill="white"/>'+line('M5 12L19 22Q20 23 21 22L35 12','#328bfa',1.6))
+    if name in ("writer","tables","slides"):
+        return (plate(a,b)+path('M9 6H24L31 13V34H9Z','#fff')+path('M24 6V13H31Z','#cbd9ee')+
+            line({'writer':'M13 17H27M13 21H27M13 25H23','tables':'M13 17H27V28H13ZM13 22H27M19 17V28','slides':'M14 27V22M20 27V16M26 27V19'}[name],b,1.7))
+    if name=="agenda":
+        from datetime import date
+        return plate('#ffffff','#edf1f8')+line('M10 8H30','#ef5954',3)+f'<text x="20" y="31" text-anchor="middle" font-family="Noto Sans" font-size="21" fill="#1c2531">{date.today().day}</text>'
+    return plate(a,b)+f'<path d="{paths.get(name,paths["grid"])}" transform="translate(6 6) scale(1.167)" fill="none" stroke="#fff" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/>'
+
 @lru_cache(None)
 def cached_icon(name,tile,ink):
     if name.startswith("/") or name=="files":
         file=Path(name) if name.startswith("/") else Path(__file__).with_name("folder.svg")
+        if file.name=="vetra.svg" and file.is_file():
+            return render(QSvgRenderer(QByteArray(file.read_bytes().replace(b"#f8fafc",ink.encode()))))
         return render(QSvgRenderer(str(file)))
     name=aliases.get(name,name)
-    body=""
-    stroke=ink
     if tile:
-        a,b=colors.get(name,("#77a8fb","#3661c7"))
-        body=f"""<defs>
-        <linearGradient id="t" x2=".42" y2="1"><stop stop-color="{a}"/><stop offset=".6" stop-color="{b}"/><stop offset="1" stop-color="#18192b"/></linearGradient>
-        <linearGradient id="rim" x2=".55" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient></defs>
-        <rect x="1" y="1" width="38" height="38" rx="13" fill="#171822"/>
-        <rect x="1" y="1" width="38" height="38" rx="13" fill="url(#t)" opacity=".42" stroke="url(#rim)" stroke-width="1.2"/>
-        <path d="M3 16Q3 3 16 3H25Q35 3 36 11Q16 10 3 26Z" fill="#fff" opacity=".055"/>"""
-        stroke="#f8f6ff"
-    path=paths.get(name,paths["grid"])
-    transform="translate(6.8 6.8) scale(1.10)" if tile else "translate(2 2) scale(1.5)"
-    svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">{body}<path d="{path}" fill="none" stroke="{stroke}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" transform="{transform}"/></svg>'
+        body=tile_art(name,ink)
+    else:
+        body=f'<path d="{paths.get(name,paths["grid"])}" fill="none" stroke="{ink}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 2) scale(1.5)"/>'
+    svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">{body}</svg>'
     renderer=QSvgRenderer(QByteArray(svg.encode()))
     return render(renderer)
 
 def render(renderer):
     result=QIcon()
-    for size in (14,16,18,19,20,22,23,24,28,29,32,35,40,46,62,64,96):
+    for size in (14,16,18,19,20,22,23,24,28,29,32,35,36,38,40,42,44,46,48,52,56,62,72,64,96):
         pix=QPixmap(size,size)
         pix.fill(Qt.GlobalColor.transparent)
         p=QPainter(pix)
@@ -133,3 +172,10 @@ def icon(name,tile=False):
     result=cached_icon(name,tile,colors()[2])
     if not tile: symbol_names[result.cacheKey()]=name
     return result
+
+@lru_cache(None)
+def place_icon(symbol):
+    if not symbol: return icon("files")
+    folder=Path(__file__).with_name("folder.svg").read_text()
+    stamp=f'<path d="{paths[symbol]}" transform="translate(20 27)" fill="none" stroke="#154e9e" stroke-opacity=".72" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>'
+    return render(QSvgRenderer(QByteArray(folder.replace("</svg>",stamp+"</svg>").encode())))

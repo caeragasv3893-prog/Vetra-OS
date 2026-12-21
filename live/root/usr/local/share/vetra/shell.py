@@ -13,7 +13,7 @@ from Xlib import X, XK, Xatom, display, error
 from PyQt6.QtCore import Qt, QTimer, QSize, QSocketNotifier, QPoint
 from PyQt6.QtGui import QIcon,QPen,QLinearGradient
 from PyQt6.QtCore import QRectF
-from motion import glide,shine,tween
+from motion import glide,tween
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QToolButton,
     QLineEdit, QSlider, QFrame, QHBoxLayout, QVBoxLayout, QGridLayout, QCalendarWidget)
 from desktop import Desktop
@@ -99,94 +99,83 @@ class Sheet(QWidget):
         self.adjustSize()
         rounded(self,24)
         x = rect.center().x()-self.width()//2 if middle else rect.right()-self.width()-10
-        y=min(rect.center().y()-self.height()//2,rect.bottom()-self.height()-86) if middle else rect.top()+62
+        y=min(rect.center().y()-self.height()//2,rect.bottom()-self.height()-102) if middle else rect.top()+50
         target=QPoint(max(rect.x(),x),max(rect.y(),min(y,rect.bottom()-self.height()-4)))
-        start=target+QPoint(0,24 if middle else -14)
+        start=target+QPoint(0,18 if middle else -9)
         self.move(target if APP.still else start)
         self.show()
         self.activateWindow()
         glide(self,start,target)
-        shine(self,540,24)
 
 class Launcher(Sheet):
     def __init__(self):
         super().__init__()
-        self.setFixedWidth(min(APP.primaryScreen().size().width()-24,756))
-        self.split=self.width()>=720
-        if APP.primaryScreen().size().height()<700:
-            self.body.setSpacing(6)
-            self.body.setContentsMargins(18,10,18,10)
-        header=QHBoxLayout()
-        title=label("Aplicações")
-        title.setStyleSheet("font-size:18pt;font-weight:500;")
-        header.addWidget(title)
-        header.addStretch()
-        header.addWidget(button("personal","Personalizar",lambda:self.launch(["vetra","personal"]),19))
-        header.addWidget(button("close","Fechar",self.close,18))
-        self.body.addLayout(header)
-        self.search = QLineEdit()
+        self.setFixedWidth(min(APP.primaryScreen().size().width()-24,692))
+        compact=APP.primaryScreen().size().height()<700
+        self.body.setSpacing(7 if compact else 13)
+        self.body.setContentsMargins(21,14,21,12)
+        top=QHBoxLayout()
+        self.search=QLineEdit()
         self.search.setObjectName("find")
         self.search.addAction(icon("search"),QLineEdit.ActionPosition.LeadingPosition)
         self.search.setPlaceholderText("Pesquisar aplicações ou ficheiros")
-        self.body.addWidget(self.search)
-        content=QHBoxLayout()
-        content.setSpacing(20)
-        self.body.addLayout(content)
-        apps=QVBoxLayout()
-        content.addLayout(apps,1)
-        top = QHBoxLayout()
+        self.search.setClearButtonEnabled(True)
+        top.addWidget(self.search,1)
+        top.addWidget(button("personal","Personalizar",lambda:self.launch(["vetra","personal"]),19))
+        top.addWidget(button("close","Fechar",self.close,17))
+        self.body.addLayout(top)
+        def rule():
+            line=QFrame()
+            line.setFixedHeight(1)
+            line.setStyleSheet("background:rgba(138,144,157,48);")
+            self.body.addWidget(line)
+        rule()
+        top=QHBoxLayout()
         self.heading=label("Fixadas","section")
         top.addWidget(self.heading)
         top.addStretch()
         self.more=QPushButton("Todas as aplicações  ›")
         self.more.clicked.connect(self.flip)
         top.addWidget(self.more)
-        apps.addLayout(top)
+        self.body.addLayout(top)
         grid=QGridLayout()
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(8)
+        grid.setHorizontalSpacing(2)
+        grid.setVerticalSpacing(4 if compact else 12)
         self.buttons=[]
         for i in range(12):
-            b=button("grid","",partial(self.select,i),35)
+            b=button("grid","",partial(self.select,i),40 if compact else 46)
             b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             b.setObjectName("appTile")
-            b.setFixedSize(112 if self.split else (self.width()-68)//4,80 if APP.primaryScreen().size().height()>=700 else 64)
-            b.setStyleSheet("font-size:9pt;")
+            b.setFixedSize((self.width()-56)//6,74 if compact else 90)
             b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             b.customContextMenuRequested.connect(lambda pos,n=i:self.options(n,pos))
-            grid.addWidget(b,i//4,i%4)
+            grid.addWidget(b,i//6,i%6)
             self.buttons.append(b)
-        apps.addLayout(grid)
+        self.body.addLayout(grid)
         self.page=0
         self.search.textChanged.connect(self.filter)
         self.search.returnPressed.connect(self.enter)
-        rail=QVBoxLayout()
-        content.addLayout(rail)
-        rail.addWidget(label("Retomar","section"))
-        rail.setContentsMargins(0,10,0,0)
-        recent=QGridLayout()
+        rule()
         self.recent=[]
+        recent=QHBoxLayout()
+        recent.setSpacing(2)
         for i in range(4):
             b=QPushButton()
-            b.setIconSize(QSize(24,24))
-            b.setStyleSheet("text-align:left;padding:7px;")
+            b.setIconSize(QSize(21,21))
+            b.setStyleSheet("text-align:left;padding:6px;")
             b.clicked.connect(lambda _,n=i:self.launch(self.shortcuts[n][2]))
-            b.setFixedSize(198,46)
-            recent.addWidget(b,i,0)
+            b.setFixedSize((self.width()-52)//4,35 if compact else 42)
+            recent.addWidget(b)
             self.recent.append(b)
-        rail.addLayout(recent)
-        rail.addStretch()
-        if not self.split:
-            for n in range(rail.count()):
-                if rail.itemAt(n).widget(): rail.itemAt(n).widget().hide()
-            for b in self.recent: b.hide()
-        bottom = QHBoxLayout()
-        bottom.addWidget(button("user-identity","Pasta pessoal",lambda:self.launch(["vetra-files"])))
-        bottom.addWidget(label("Vetra  ·  "+("Disco pessoal" if Path("/run/vetra-persistent").exists() else "Sessão Live"),"hint"))
+        self.body.addLayout(recent)
+        rule()
+        bottom=QHBoxLayout()
+        bottom.addWidget(button("user-identity","Pasta pessoal",lambda:self.launch(["vetra-files"]),18))
+        bottom.addWidget(label("Vetra","heading"))
         bottom.addStretch()
-        bottom.addWidget(button("preferences-system","Definições",lambda:self.launch(["vetra","settings"]),20))
-        bottom.addWidget(button("system-reboot","Reiniciar",lambda:self.power("reboot"),20))
-        bottom.addWidget(button("system-shutdown","Desligar",lambda:self.power("poweroff"),20))
+        bottom.addWidget(button("preferences-system","Definições",lambda:self.launch(["vetra","settings"]),19))
+        bottom.addWidget(button("system-reboot","Reiniciar",lambda:self.power("reboot"),19))
+        bottom.addWidget(button("system-shutdown","Desligar",lambda:self.power("poweroff"),19))
         self.body.addLayout(bottom)
 
     def hideEvent(self,event):
@@ -211,10 +200,10 @@ class Launcher(Sheet):
         if i>=len(self.result): return
         title,name,cmd=self.result[i]
         m=QMenu(self)
-        links=prefs().get("links",["computer","trash","web","notes"])
+        links=prefs().get("links",[])
         m.addAction("Abrir",lambda:self.launch(cmd))
         if name not in links: m.addAction("Adicionar ao ambiente",lambda:modify(links=links+[name]))
-        pins=prefs().get("pins",list(NAMES)[:12])
+        pins=prefs().get("pins",["files","web","mail","notes","photos","media","writer","tables","slides","terminal","store","settings"])
         if name not in pins:
             def pin():
                 modify(pins=[name]+pins[:11])
@@ -243,16 +232,16 @@ class Launcher(Sheet):
         if text:
             self.result=[a for a in APPS if text in a[0].casefold() or text in a[1]][:12]
             self.more.setText("Pesquisar ficheiros  ›")
-            self.heading.setText("Resultados")
+            self.heading.setText("Resultados" if self.result else "Nenhuma aplicação encontrada")
         elif self.page:
             start=(self.page-1)*12
             self.result=sorted(APPS,key=lambda a:a[0])[start:start+12]
             self.heading.setText(f"Aplicações   {self.page} / 3")
             self.more.setText("Seguinte  ›" if self.page<3 else "‹  Fixadas")
         else:
-            self.heading.setText("Fixadas")
+            self.heading.setText("Aplicações fixadas")
             self.more.setText("Todas as aplicações  ›")
-            self.result=[(NAMES[k],k,["vetra",k]) for k in prefs().get("pins",list(NAMES)[:12]) if k in NAMES]
+            self.result=[(NAMES[k],k,["vetra",k]) for k in prefs().get("pins",["files","web","mail","notes","photos","media","writer","tables","slides","terminal","store","settings"]) if k in NAMES]
         for i,b in enumerate(self.buttons):
             b.setEnabled(i<len(self.result))
             if i<len(self.result):
@@ -271,13 +260,14 @@ class Launcher(Sheet):
 
     def present(self,rect):
         self.search.clear()
+        self.search.actions()[0].setIcon(icon("search"))
         self.filter("")
         history=read_json(STATE/"recent.json",[])
         self.shortcuts=[(Path(p).name,k,["vetra","open",p]) for p,k in history if Path(p).is_file()][:4]
         self.shortcuts.extend([(p,"files",["vetra","files",str(HOME/p)]) for p in ["Documentos","Transferências","Imagens","Vídeos"]])
         for i,b in enumerate(self.recent):
             title,key,_=self.shortcuts[i]
-            b.setText(b.fontMetrics().elidedText(title,Qt.TextElideMode.ElideRight,142))
+            b.setText(b.fontMetrics().elidedText(title,Qt.TextElideMode.ElideRight,b.width()-44))
             b.setIcon(icon(key,True))
         desk.focus_launcher(True)
         super().present(rect, True)
@@ -286,10 +276,10 @@ class Launcher(Sheet):
 class Quick(Sheet):
     def __init__(self):
         super().__init__()
-        self.setFixedWidth(420)
+        self.setFixedWidth(378)
         head=QHBoxLayout()
-        title=label("Controlos")
-        title.setStyleSheet("font-size:17pt;font-weight:500;")
+        title=label("Controlos rápidos")
+        title.setStyleSheet("font-size:13pt;font-weight:600;")
         head.addWidget(title)
         head.addStretch()
         head.addWidget(button("close","Fechar",self.close,18))
@@ -301,13 +291,13 @@ class Quick(Sheet):
             b=QToolButton()
             b.setObjectName("tile")
             b.setIcon(icon(image))
-            b.setIconSize(QSize(23,23))
-            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            b.setText(name)
-            b.setFixedSize(119,78)
+            b.setIconSize(QSize(20,20))
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            b.setText(" "+name)
+            b.setFixedSize(162,48)
             b.clicked.connect(lambda _,k=key:self.action(k))
             self.tiles[key]=b
-            grid.addWidget(b,i//3,i%3)
+            grid.addWidget(b,i//2,i%2)
         self.body.addLayout(grid)
         row=QHBoxLayout()
         self.light=QSlider(Qt.Orientation.Horizontal)
@@ -345,7 +335,6 @@ class Quick(Sheet):
         if key=="dark":
             desk.refresh()
             APP.refresh_theme()
-            shine(self,540,24)
         self.paint_tiles()
 
     def paint_tiles(self):
@@ -355,8 +344,8 @@ class Quick(Sheet):
                "net":self.status.text()!="Sem ligação à rede","sound":self.vol.isEnabled()}
         for name,b in self.tiles.items():
             active=flags.get(name)
-            color="white" if active else fg
-            b.setStyleSheet(f"QToolButton {{border-radius:17px;background:{ac if active else base};color:{color};font-size:9pt;}} QToolButton:hover {{border:1px solid {muted};}}")
+            color=bg if active else fg
+            b.setStyleSheet(f"QToolButton {{border-radius:13px;background:{fg if active else base};color:{color};font-size:10pt;}} QToolButton:hover {{border:1px solid {muted};}}")
             from art import cached_icon
             b.setIcon(cached_icon({"sound":"audio","quiet":"events","night":"theme","dark":"contrast"}.get(name,name),False,color))
 
@@ -383,28 +372,73 @@ class Island(QWidget):
         super().__init__(None,FLAGS)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setFixedHeight(height)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.row=QHBoxLayout(self)
         self.row.setSpacing(2)
         self.row.setContentsMargins(9,0,9,0)
 
     def paintEvent(self,event):
-        bg,base,fg,hover,tint,ac,muted=theme.colors()
         p=QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r=QRectF(self.rect()).adjusted(.7,.7,-.7,-.7)
-        g=QLinearGradient(0,0,0,self.height())
-        g.setColorAt(0,QColor(base))
-        g.setColorAt(1,QColor(bg))
-        p.fillRect(self.rect(),QColor(bg))
-        p.setBrush(g)
-        c=QColor(fg)
-        c.setAlpha(43)
-        p.setPen(QPen(c,1))
-        p.drawRoundedRect(r,19,19)
+        dark=QColor(theme.colors(desk.cfg)[0]).lightness()<128
+        # The X11 shell has no compositor. Sample the same crop and transition
+        # as the desktop to keep the menu seamless and the dock softly frosted.
+        def layer(image,opacity):
+            if image is None or opacity<=0: return
+            x=(desk.width()-image.width())//2-self.x()
+            y=(desk.height()-image.height())//2-self.y()
+            p.setOpacity(opacity)
+            p.drawPixmap(x,y,image)
+        layer(desk.image,1)
+        layer(desk.previous,1-desk.mix)
+        p.setOpacity(1.)
+        if desk.depth>0 or self.height()>40:
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            p.setOpacity(1 if self.height()>40 else desk.depth)
+            p.drawPixmap((desk.width()-desk.image.width())//2-self.x(),
+                         (desk.height()-desk.image.height())//2-self.y(),
+                         desk.image.width(),desk.image.height(),desk.soft)
+            p.fillRect(self.rect(),QColor(8,8,18,70))
+            p.setOpacity(1.)
+        if self.height()>40:
+            shade=QColor(28,30,34,204) if dark else QColor(247,249,250,222)
+            p.fillRect(self.rect(),shade)
+            r=QRectF(self.rect()).adjusted(.7,.7,-.7,-.7)
+            p.setPen(QPen(QColor(255,255,255,53 if dark else 170),1.2))
+            p.drawRoundedRect(r,23,23)
+        elif Path(desk.last).name not in ("Seda.jpg","Giz.jpg"):
+            p.fillRect(self.rect(),QColor(18,21,26,190) if dark else QColor(251,251,253,202))
+        elif desk.cfg.get("night"):
+            p.fillRect(self.rect(),QColor(255,136,35,42))
         p.end()
 
     def resizeEvent(self,e):
-        rounded(self,20)
+        if self.height()>40: rounded(self,24)
+        elif Path(desk.last).name not in ("Seda.jpg","Giz.jpg"): rounded(self,16)
+
+class Space(QPushButton):
+    def __init__(self,n):
+        super().__init__()
+        self.setFixedSize(24,28)
+        self.setAccessibleName(f"Ambiente {n+1}")
+        self.amount=0.
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+    def mark(self,active):
+        old=self.amount
+        def step(t):
+            self.amount=old+(float(active)-old)*t
+            self.update()
+        tween(self,"_marker",220,step)
+    def paintEvent(self,e):
+        p=QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        c=self.palette().windowText().color()
+        c.setAlphaF(1. if self.underMouse() else .5+.5*self.amount)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(c)
+        w=6+13*self.amount
+        p.drawRoundedRect(QRectF(12-w/2,11,w,6),3,3)
+        p.end()
 
 class DockItem(QToolButton):
     def __init__(self,key,title,fn):
@@ -414,11 +448,15 @@ class DockItem(QToolButton):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.clicked.connect(lambda:fn())
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.key=key
         self.pic=icon(key,True)
         self.lift=0.
-        self.setFixedSize(52,58)
+        self.setFixedSize(61,68)
+        self.aim=0.
 
     def hoverTo(self,value):
+        if self.aim==value: return
+        self.aim=value
         start=self.lift
         def step(t):
             self.lift=start+(value-start)*t
@@ -427,29 +465,30 @@ class DockItem(QToolButton):
 
     def enterEvent(self,e):
         super().enterEvent(e)
-        self.hoverTo(1.)
+        self.parentWidget().hover(self)
 
     def leaveEvent(self,e):
         super().leaveEvent(e)
-        self.hoverTo(0.)
+        self.parentWidget().hover(None)
 
     def paintEvent(self,event):
         p=QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        size=min(self.width()-3,round(38+6*self.lift)-(4 if self.isDown() else 0))
+        size=min(self.width()-3,round(47+6*self.lift)-(4 if self.isDown() else 0))
         x=(self.width()-size)//2
         y=(self.height()-size)//2-1-round(3*self.lift)
-        p.drawPixmap(x,y,size,size,self.pic.pixmap(64,64))
+        pic=icon(self.key,True) if self.key=="grid" else self.pic
+        p.drawPixmap(x,y,size,size,pic.pixmap(size,size))
         if self.property("opened"):
             w=15 if self.property("active") else 4
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(self.palette().windowText())
-            p.drawRoundedRect((self.width()-w)//2,52,w,3,1,1)
+            p.drawRoundedRect((self.width()-w)//2,62,w,3,1,1)
         p.end()
 
 class Panel(Island):
     def __init__(self):
-        super().__init__(64)
+        super().__init__(74)
         self.launcher=Launcher()
         self.quick=Quick()
         self.calendar=Sheet()
@@ -457,21 +496,22 @@ class Panel(Island):
         self.calendar.body.addWidget(button("agenda","Abrir calendário",lambda:self.calendar.launch(["vetra","agenda"]),22))
         self.brand=Island()
         logo=QPushButton(icon(START)," Vetra")
-        logo.setIconSize(QSize(23,23))
+        logo.setIconSize(QSize(24,24))
         logo.setStyleSheet("font-weight:600;font-size:11pt;padding:2px 6px;")
         logo.clicked.connect(lambda:self.toggle(self.launcher))
         self.brand.row.addWidget(logo)
+        self.brand.row.addSpacing(9)
+        self.brand.row.addWidget(button("tasks","Vista de tarefas",lambda:run("vetra","tasks"),18))
+        self.brand.row.addSpacing(4)
         self.spaces=[]
         self.workspace=None
         for n in range(3):
-            b=QPushButton(str(n+1))
-            b.setFixedSize(25,25)
+            b=Space(n)
             b.setToolTip(f"Ambiente {n+1}  ·  Super + {n+1}")
             b.clicked.connect(lambda _,i=n:run("wmctrl","-s",str(i)))
             self.brand.row.addWidget(b)
             self.spaces.append(b)
         self.row.addWidget(DockItem("grid","Aplicações",lambda:self.toggle(self.launcher)))
-        self.row.addWidget(DockItem("tasks","Vista de tarefas",lambda:run("vetra","tasks")))
         sep=QFrame()
         sep.setFixedSize(1,26)
         sep.setStyleSheet("background:rgba(143,140,170,100);")
@@ -493,7 +533,10 @@ class Panel(Island):
         tray.addWidget(button("audio-volume-high","Controlos rápidos",lambda:self.toggle(self.quick),18))
         self.clock=QPushButton()
         self.clock.clicked.connect(lambda:self.toggle(self.calendar))
+        self.clock.setFixedWidth(136)
+        self.clock.setStyleSheet("font-weight:500;")
         tray.addWidget(self.clock)
+        desk.surfaces=[self,self.brand,self.tray]
         self.groups={}
         self.tick()
         self.win=D.create_resource_object("window",int(self.winId()))
@@ -528,7 +571,7 @@ class Panel(Island):
 
     def position(self,*_):
         r=APP.primaryScreen().geometry()
-        self.win.change_property(atom("_NET_WM_STRUT"),Xatom.CARDINAL,32,[0,0,60,88])
+        self.win.change_property(atom("_NET_WM_STRUT"),Xatom.CARDINAL,32,[0,0,48,100])
         D.flush()
         self.align()
 
@@ -536,17 +579,25 @@ class Panel(Island):
         r=APP.primaryScreen().geometry()
         self.tray.adjustSize()
         self.brand.adjustSize()
-        self.brand.move(r.left()+16,r.top()+12)
-        self.tray.move(r.right()-self.tray.width()-15,r.top()+12)
-        count=2+len(self.pins)+len(self.extra)
-        size=min(52,max(26,(r.width()-64)//count-2))
+        self.brand.move(r.left()+6,r.top()+3)
+        self.tray.move(r.right()-self.tray.width()-5,r.top()+3)
+        count=1+len(self.pins)+len(self.extra)
+        size=min(61,max(26,(r.width()-64)//count-2))
         for b in self.findChildren(DockItem):
             if b.width()!=size: b.setFixedWidth(size)
         self.row.activate()
         width=self.row.sizeHint().width()
         if width!=self.width(): self.setFixedWidth(width)
         x=r.left()+16 if prefs().get("align")=="left" else r.center().x()-self.width()//2
-        self.move(x,r.bottom()-self.height()-13)
+        if not hasattr(self,"_glide") or self._glide is None or not self._glide.state().value:
+            self.move(x,r.bottom()-self.height()-14)
+
+    def hover(self,item):
+        items=[self.row.itemAt(i).widget() for i in range(self.row.count())]
+        icons=[w for w in items if isinstance(w,DockItem)]
+        index=icons.index(item) if item in icons else -3
+        for i,b in enumerate(icons):
+            b.hoverTo(1. if i==index else .35 if abs(i-index)==1 else 0.)
 
     def activate(self,i):
         windows=self.groups.get(i,[])
@@ -572,14 +623,15 @@ class Panel(Island):
             interfaces=[p.parent.name for p in Path("/sys/class/net").glob("*/operstate") if p.parent.name!="lo" and self.link_up(p)]
             self.network.setIcon(icon("net" if interfaces else "offline"))
             self.network.setToolTip(", ".join(interfaces) or "Sem ligação à rede")
-        self.clock.setText(datetime.now().strftime("%H:%M"))
+        now=datetime.now()
+        month="jan fev mar abr mai jun jul ago set out nov dez".split()[now.month-1]
+        self.clock.setText(f"{now.day} {month}     {now:%H:%M}")
         prop=ROOT.get_full_property(atom("_NET_CURRENT_DESKTOP"),Xatom.CARDINAL)
         current=prop.value[0] if prop is not None and len(prop.value) else 0
         if current!=self.workspace:
             self.workspace=current
             for n,b in enumerate(self.spaces):
-                b.setStyleSheet("border-radius:12px;padding:0;"+("background:palette(window-text);color:palette(window);" if n==current else ""))
-            if self.brand.isVisible(): shine(self.brand,350,18)
+                b.mark(n==current)
         self.groups={}
         prop=ROOT.get_full_property(atom("_NET_ACTIVE_WINDOW"),Xatom.WINDOW)
         self.active=prop.value[0] if prop is not None and len(prop.value) else 0
@@ -634,6 +686,5 @@ if __name__=="__main__":
     panel.show()
     panel.raise_()
     glide(panel,panel.pos()+QPoint(0,68),panel.pos(),305)
-    shine(panel,720,20)
     QTimer.singleShot(900,lambda:(RUNTIME/"vetra-ready").touch())
     sys.exit(APP.exec())

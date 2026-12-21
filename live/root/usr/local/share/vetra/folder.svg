@@ -1,11 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<defs>
-<linearGradient id="a" x2=".45" y2="1"><stop stop-color="#c1b2ff"/><stop offset="1" stop-color="#6551d9"/></linearGradient>
-<linearGradient id="b" x2=".3" y2="1"><stop stop-color="#d7ddff"/><stop offset=".4" stop-color="#aaa6ff"/><stop offset="1" stop-color="#7671da"/></linearGradient>
-</defs>
-<path fill="url(#a)" d="M3 16q0-7 7-7h11q3 0 6 3l4 4h23q7 0 7 7v25q0 7-7 7H10q-7 0-7-7z"/>
-<rect fill="#dbe4ff" x="8" y="19" width="48" height="21" rx="4"/>
-<rect fill="#fff" x="6" y="22" width="52" height="20" rx="4"/>
-<path fill="url(#b)" stroke="#d3d5ff" stroke-width=".65" d="M2 32q0-6 6-6h17q5 0 8-3t8-3h15q6 0 6 6l-2 22q0 7-7 7H11q-7 0-7-7z"/>
-<path d="M10 28h15q5 0 9-3t7-3h12" fill="none" stroke="#fff" opacity=".5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+ <defs>
+  <linearGradient id="spine" x2="0" y2="1"><stop stop-color="#ace4ff"/><stop offset="1" stop-color="#2273db"/></linearGradient>
+  <linearGradient id="cover" x2=".12" y2="1"><stop stop-color="#89d6ff"/><stop offset="1" stop-color="#3184ed"/></linearGradient>
+ </defs>
+ <path d="M2 14Q2 8 8 8H23C28 8 29 14 34 14H56Q62 14 62 20V48Q62 55 55 55H9Q2 55 2 48Z" fill="url(#spine)"/>
+ <rect x="7" y="17" width="50" height="32" fill="#cae1ff" rx="3"/>
+ <rect x="5" y="19" width="54" height="32" fill="#fff" rx="3"/>
+ <path d="M2 28Q2 22 8 22H56Q62 22 62 28V49Q62 56 55 56H9Q2 56 2 49Z" fill="url(#cover)" stroke="#d7f0ff" stroke-width=".7"/>
 </svg>

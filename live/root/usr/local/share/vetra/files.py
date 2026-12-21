@@ -13,7 +13,7 @@ app=QApplication(sys.argv)
 app.setDesktopFileName("org.vetra.files")
 app.setApplicationName("vetra-files")
 app.setStyle("Fusion")
-from art import icon as glyph,document
+from art import icon as glyph,document,place_icon
 from window import Window, STYLE
 HOME=Path.home()
 folder=glyph("files")
@@ -31,7 +31,7 @@ QTabBar::tab { background:transparent; padding: 9px 14px; min-width:118px; max-w
 QTabBar::close-button { image:url(/usr/local/share/vetra/close.svg); width:14px; height:14px; }
 QTabBar::close-button:hover { background:#e2e8f4; border-radius:4px; }
 QTabBar::tab:selected { background:#e9ebef; border-top-left-radius:9px; border-top-right-radius:9px; }
-QPushButton { text-align:left; border:none; padding:8px; border-radius:7px; }
+QPushButton { text-align:left; border:none; padding:7px; border-radius:8px; }
 QPushButton[here="true"] { background:#e4e9f2; color:#3562d3; font-weight:600; }
 QPushButton:hover { background:#e5e9f2; }
 QLineEdit { background:white; border:1px solid #e3e5e9; padding:7px 11px; border-radius:8px; }
@@ -60,7 +60,12 @@ class FolderSearch(QSortFilterProxyModel):
     def data(self,index,role=Qt.ItemDataRole.DisplayRole):
         if role==Qt.ItemDataRole.DecorationRole and index.column()==0 and index.isValid():
             source=self.mapToSource(index)
-            if self.sourceModel().isDir(source): return folder
+            if self.sourceModel().isDir(source):
+                file=Path(self.sourceModel().filePath(source))
+                symbols={"Ambiente de Trabalho":"display","Documentos":"writer","Modelos":"copy","Música":"media",
+                         "Imagens":"photos","Transferências":"download","Vídeos":"play","Público":"user"}
+                if file.parent==HOME: return place_icon(symbols.get(file.name))
+                return folder
         return super().data(index,role)
 
     def filterAcceptsRow(self,row,parent):
@@ -68,6 +73,14 @@ class FolderSearch(QSortFilterProxyModel):
         if self.sourceModel().filePath(parent)!=getattr(self,"directory",None):
             return True
         return super().filterAcceptsRow(row,parent)
+
+from PyQt6.QtWidgets import QStyledItemDelegate
+
+class GridLabels(QStyledItemDelegate):
+    def sizeHint(self,option,index):
+        size=super().sizeHint(option,index)
+        size.setWidth(self.parent().gridSize().width()-4)
+        return size
 
 class Page(QWidget):
     def __init__(self,path):
@@ -86,7 +99,7 @@ class Page(QWidget):
         self.filter.setRecursiveFilteringEnabled(False)
         layout=QVBoxLayout(self)
         layout.setContentsMargins(12,6,12,2)
-        layout.setSpacing(9)
+        layout.setSpacing(6)
         top=QHBoxLayout()
         self.prev=tool("go-previous","","Anterior",lambda:self.step(-1))
         self.next=tool("go-next","","Seguinte",lambda:self.step(1))
@@ -94,7 +107,7 @@ class Page(QWidget):
         top.addWidget(self.next)
         top.addWidget(tool("go-up","","Subir",lambda:self.go(self.path.parent)))
         self.address=QLineEdit()
-        self.address.addAction(folder,QLineEdit.ActionPosition.LeadingPosition)
+        self.address.addAction(glyph("home"),QLineEdit.ActionPosition.LeadingPosition)
         self.address.returnPressed.connect(lambda:self.go(Path(self.address.text()).expanduser()))
         top.addWidget(self.address,3)
         self.search=QLineEdit()
@@ -102,6 +115,7 @@ class Page(QWidget):
         self.search.setClearButtonEnabled(True)
         self.search.setPlaceholderText("Pesquisar nesta pasta")
         self.search.textChanged.connect(self.search_files)
+        self.search.setMinimumWidth(202)
         top.addWidget(self.search,1)
         layout.addLayout(top)
         controls=QHBoxLayout()
@@ -113,10 +127,16 @@ class Page(QWidget):
         controls.addWidget(tool("view-list-icons","Ícones","Mostrar ícones",lambda:self.stack.setCurrentIndex(0)))
         controls.addWidget(tool("view-list-details","Detalhes","Mostrar detalhes",lambda:self.stack.setCurrentIndex(1)))
         layout.addLayout(controls)
+        line=QFrame()
+        line.setFixedHeight(1)
+        line.setStyleSheet("background:rgba(138,144,157,48);")
+        layout.addWidget(line)
+        layout.addSpacing(6)
         main=QHBoxLayout()
         side=QVBoxLayout()
-        side.setSpacing(2)
-        caption=QLabel("LOCAIS")
+        side.setSpacing(3)
+        compact=QApplication.primaryScreen().geometry().height()<740
+        caption=QLabel("Locais")
         caption.setObjectName("section")
         side.addWidget(caption)
         self.places={}
@@ -126,27 +146,30 @@ class Page(QWidget):
                            ("Vídeos","folder-videos",HOME/"Vídeos"),("Computador","computer",Path("/"))]:
             if p.parent==HOME:
                 p.mkdir(exist_ok=True)
-            self.places[p]=tool(ico,title,str(p),lambda d=p:self.go(d))
+            self.places[p]=tool(ico,"  "+title,str(p),lambda d=p:self.go(d))
             self.places[p].setObjectName("place")
-            self.places[p].setMinimumWidth(166)
+            self.places[p].setMinimumWidth(179)
+            if compact: self.places[p].setStyleSheet("padding:4px 10px;")
             self.places[p].setIconSize(QSize(18,18))
             side.addWidget(self.places[p])
-        side.addWidget(tool("trash","Reciclagem","Reciclagem",lambda:subprocess.Popen(["vetra","trash"])))
         side.addStretch()
+        side.addWidget(tool("trash","  Reciclagem","Reciclagem",lambda:subprocess.Popen(["vetra","trash"])))
         main.addLayout(side)
         self.stack=QStackedWidget()
         grid=QListView()
         grid.setViewMode(QListView.ViewMode.IconMode)
         grid.setResizeMode(QListView.ResizeMode.Adjust)
         grid.setMovement(QListView.Movement.Static)
-        grid.setIconSize(QSize(62,62))
-        grid.setGridSize(QSize(148,119))
-        grid.setWordWrap(True)
+        grid.setIconSize(QSize(72,72))
+        grid.setGridSize(QSize(178,133))
+        grid.setWordWrap(False)
         details=QTreeView()
         details.setRootIsDecorated(False)
         details.setItemsExpandable(False)
         details.setSortingEnabled(True)
         self.views=[grid,details]
+        grid.setItemDelegate(GridLabels(grid))
+        grid.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         for view in self.views:
             view.setModel(self.filter)
             view.setSelectionMode(QListView.SelectionMode.ExtendedSelection)
@@ -164,6 +187,7 @@ class Page(QWidget):
         main.addWidget(self.stack,1)
         layout.addLayout(main,1)
         self.status=QLabel()
+        self.status.setContentsMargins(186,0,0,0)
         layout.addWidget(self.status)
         self.fs.directoryLoaded.connect(lambda _:self.count())
         self.go(path)
@@ -254,7 +278,7 @@ class Page(QWidget):
             self.cursor+=1
         self.prev.setEnabled(self.cursor>0)
         self.next.setEnabled(self.cursor+1<len(self.history))
-        self.address.setText("~"+str(self.path)[len(str(HOME)):] if self.path.is_relative_to(HOME) else str(self.path))
+        self.address.setText(str(self.path))
         self.filter.directory=str(self.path)
         self.search.clear()
         index=self.filter.mapFromSource(self.fs.setRootPath(str(self.path)))
@@ -290,8 +314,6 @@ strip.setUsesScrollButtons(True)
 strip.setElideMode(Qt.TextElideMode.ElideRight)
 strip.setDrawBase(False)
 strip.currentChanged.connect(tabs.setCurrentIndex)
-from motion import shine
-strip.currentChanged.connect(lambda _:shine(strip,320))
 header=win.caption.layout()
 header.itemAt(0).widget().hide()
 win.caption.title.hide()

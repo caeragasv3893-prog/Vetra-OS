@@ -3,10 +3,10 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QPalette,QColor
 from data import prefs
 
-THEMES={"Pérola":("#f3f2f8","#ffffff","#22212c","#e7e5ef","#ded9fc","#6552ca","#646178"),
+THEMES={"Pérola":("#f5f5f6","#ffffff","#191b20","#e8e9eb","#e1e6ed","#275bc9","#606570"),
         "Bruma":("#ebf3f5","#f9fefe","#172b38","#dae8ed","#c4e7ef","#147e92","#456677"),
         "Areia":("#faf6f0","#fffdfa","#342a21","#efe7dc","#f3dfc5","#ae5e24","#685649"),
-        "Noite":("#14141c","#1e1e29","#f5f4fc","#2c2c39","#393451","#6954ce","#b3b0c6"),
+        "Noite":("#191a1d","#222327","#f7f7f8","#323438","#35393f","#2762ca","#adb0b8"),
         "Ameixa":("#252232","#1c1926","#f7f2ff","#3a324b","#51416c","#8151c9","#bfb2d4"),
         "Contraste":("#000000","#0d0d0d","#ffffff","#292929","#155289","#1455b4","#efefef")}
 ACCENTS=["#3562d3","#7249c6","#16745c","#af4248","#af5f22","#12788e"]
@@ -62,7 +62,7 @@ def apply(app,css):
         QCheckBox::indicator {{width:17px;height:17px;border-radius:5px;border:1px solid {muted};background:{base};}}
         QCheckBox::indicator:checked {{background:{ac};border:3px solid {tint};width:13px;height:13px;}}
         """
-        ink="#c4bafb" if QColor(bg).lightness()<128 else ac
+        ink="#d5e0f0" if QColor(bg).lightness()<128 else ac
         out+=f"""
         QFrame#sheet {{border:1px solid {hover};border-radius:24px;background:{bg};}}
         QPushButton#digit {{background:{base};color:{fg};}}
@@ -84,11 +84,11 @@ def apply(app,css):
         QSlider::groove:horizontal {{background:{hover};height:6px;border-radius:3px;}}
         QSlider::sub-page:horizontal {{background:{ink};border-radius:3px;}}
         QSlider::handle:horizontal {{background:{fg};border:1px solid {hover};width:16px;margin:-6px 0;border-radius:9px;}}
-        QToolButton#appTile {{background:{base};border-radius:15px;}}
+        QToolButton#appTile {{background:transparent;border-radius:14px;font-size:9pt;}}
         QToolButton#appTile:hover {{background:{tint};}}
-        QLineEdit#find {{background:{base};border:1px solid {hover};border-radius:15px;font-size:12pt;padding:11px 15px;}}
-        QLineEdit#find:focus {{border-color:{ink};}}
-        QLabel#section {{color:{muted};font-weight:600;font-size:9pt;letter-spacing:1px;}}
+        QLineEdit#find {{background:transparent;border:none;font-size:13pt;padding:8px 0;}}
+        QLineEdit#find:focus {{border:none;}}
+        QLabel#section {{color:{muted};font-weight:500;font-size:10pt;}}
         """
         app.setStyleSheet(out)
         from art import symbol_names,icon
