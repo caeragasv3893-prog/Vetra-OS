@@ -17,6 +17,11 @@ from motion import glide,tween
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QToolButton,
     QLineEdit, QSlider, QFrame, QHBoxLayout, QVBoxLayout, QGridLayout, QCalendarWidget)
 from dock import DockItem,DockPeek
+from notch import Notch
+from PyQt6.QtGui import QRegion,QPainterPath
+from edge import VolumeEdge
+from daypane import DayPane
+from PyQt6.QtWidgets import QBoxLayout
 from notifications import Bell,Delivery
 from notification_menu import NotificationMenu
 from session_visibility import Visibility
@@ -46,7 +51,7 @@ APPS = [(label,name,["vetra",name]) for name,label in NAMES.items()]
 PINNED = [0,1,6,12,11,9,8]
 CSS = """
 QWidget { font: 10pt "Noto Sans"; color: #202630; }
-QFrame#sheet { background: #f6f7fa; border: 1px solid #cdd1d9; border-radius: 20px; }
+QFrame#sheet { background: #f6f7fa; border: 1px solid #cdd1d9; border-radius: 28px; }
 QToolButton,QPushButton { background: transparent; padding: 5px; border: 0; border-radius: 9px; }
 QToolButton:hover,QPushButton:hover { background: #e4e8f1; }
 QToolButton:pressed,QPushButton:pressed { background: #d3ddf2; }
@@ -112,7 +117,7 @@ class Sheet(QWidget):
 
     def present(self, rect, middle=False):
         self.adjustSize()
-        rounded(self,24)
+        rounded(self,30)
         x = rect.center().x()-self.width()//2 if middle else rect.right()-self.width()-10
         y=min(rect.center().y()-self.height()//2,rect.bottom()-self.height()-102) if middle else rect.top()+50
         target=QPoint(max(rect.x(),x),max(rect.y(),min(y,rect.bottom()-self.height()-4)))
@@ -637,23 +642,10 @@ class Island(QWidget):
         p=QPainter(self)
         role=self.property("vetraMaterialRole") or ("dock" if self.height()>40 else "top")
         if role=="top":
-            # Keep the original open top strip: no enclosure, border or pill behind the groups.
-            if getattr(desk,"live_glass_active",False) and not desk.cfg.get("solid_surfaces",False):
-                p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
-                base=QColor(theme.colors(desk.cfg)[0]);base.setAlpha(30)
-                p.fillRect(self.rect(),base)
-            else:
-                origin=desk.mapFromGlobal(self.mapToGlobal(QPoint(0,0)))
-                for image,opacity in ((desk.image,1.),(desk.previous,1.-desk.mix)):
-                    if image is None or opacity<=0: continue
-                    p.setOpacity(opacity)
-                    p.drawPixmap((desk.width()-image.width())//2-origin.x(),(desk.height()-image.height())//2-origin.y(),image)
-                p.setOpacity(1.)
-                if Path(desk.last).name not in ("Seda.jpg","Giz.jpg","Eclipse.jpg","Luz.jpg"):
-                    dark=QColor(theme.colors(desk.cfg)[0]).lightness()<128
-                    p.fillRect(self.rect(),QColor(18,21,26,190) if dark else QColor(251,251,253,202))
-                elif desk.cfg.get("night"):
-                    p.fillRect(self.rect(),QColor(255,136,35,42))
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor("#000000"))
+            r=QRectF(self.rect()).adjusted(0,3,0,-3)
+            p.drawRoundedRect(r,17,17)
         else:
             paint_material(p,self,desk,theme.colors(desk.cfg)[0],role,self.materialRadius())
         p.end()
@@ -661,7 +653,9 @@ class Island(QWidget):
     def resizeEvent(self,event):
         super().resizeEvent(event)
         if self.height()>40: rounded(self,self.materialRadius())
-        else: self.clearMask()
+        else:
+            path=QPainterPath();path.addRoundedRect(QRectF(self.rect()).adjusted(0,3,0,-3),17,17)
+            self.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
 class Space(QPushButton):
     """Expand only the active workspace, retaining a stable hit area for the others."""
@@ -715,8 +709,12 @@ class Panel(Island):
         super().__init__(60)
         self.setProperty("vetraMaterialRadius",21)
         self.setAccessibleName("Estante de aplicações")
+        self.row.setDirection(QBoxLayout.Direction.TopToBottom)
+        ink=self.palette()
+        for role in (ink.ColorRole.WindowText,ink.ColorRole.ButtonText): ink.setColor(role,QColor("#f4f4f5"))
+        self.setPalette(ink)
         self.row.setSpacing(2)
-        self.row.setContentsMargins(6,0,6,0)
+        self.row.setContentsMargins(7,12,7,12)
         self.peek=DockPeek(self,lambda wid:run("wmctrl","-ia",hex(wid)))
         self.windowInfo={}
         self.overflowKeys=[]
@@ -726,7 +724,9 @@ class Panel(Island):
         self.calendar=Sheet()
         from strip_calendar import StripCalendar
         cal=StripCalendar()
-        self.calendar.body.addWidget(cal)
+        side=QHBoxLayout();side.setSpacing(14)
+        side.addWidget(DayPane(desk));side.addWidget(cal)
+        self.calendar.body.addLayout(side)
         actions=QHBoxLayout()
         today=QPushButton("Hoje")
         def select_today():
@@ -742,14 +742,10 @@ class Panel(Island):
         actions.addWidget(full)
         self.calendar.body.addLayout(actions)
         self.brand=Island()
-        logo=QPushButton(icon(START)," Vetra")
-        logo.setIconSize(QSize(24,24))
-        logo.setStyleSheet("font-weight:600;font-size:11pt;padding:2px 6px;")
-        logo.clicked.connect(lambda:self.toggle(self.launcher))
-        self.brand.row.addWidget(logo)
-        self.brand.row.addSpacing(4)
         self.spaces=[]
         self.workspace=None
+        for group in (self.brand,):
+            group.setPalette(self.palette())
         for n in range(3):
             b=Space(n)
             b.setToolTip(f"{TITLES[n]}  ·  Super + {n+1}")
@@ -761,9 +757,9 @@ class Panel(Island):
         tasks.groupKey="tasks"
         self.row.addWidget(tasks)
         sep=QFrame()
-        sep.setFixedSize(1,21)
+        sep.setFixedSize(24,1)
         sep.setStyleSheet("background:rgba(143,140,170,100);")
-        self.row.addWidget(sep)
+        self.row.addWidget(sep,0,Qt.AlignmentFlag.AlignHCenter)
         self.row.addSpacing(3)
         self.pins={"tasks":tasks}
         for i in PINNED:
@@ -776,7 +772,9 @@ class Panel(Island):
         self.overflow=DockItem("more","Outras aplicações",self.showOverflow,utility=True)
         self.overflow.hide()
         self.row.addWidget(self.overflow)
+        self.row.addStretch()
         self.tray=Island()
+        self.tray.setPalette(self.palette())
         tray=self.tray.row
         tray.setSpacing(4)
         tray.setContentsMargins(7,0,6,0)
@@ -805,11 +803,13 @@ class Panel(Island):
         self.clock=StripClock()
         self.clock.clicked.connect(lambda:self.toggle(self.calendar))
         tray.addWidget(self.clock)
-        desk.surfaces=[self,self.brand,self.tray,self.quick,self.calendar,self.launcher,self.notificationMenu]
+        self.notch=Notch(FLAGS,self.visibility.obscured,lambda cmd:run(*cmd))
+        self.volume_edge=VolumeEdge(FLAGS,self.visibility.obscured)
+        desk.surfaces=[self,self.notch,self.brand,self.tray,self.quick,self.calendar,self.launcher,self.notificationMenu]
         self.groups={}
         self.tick()
         self.win=D.create_resource_object("window",int(self.winId()))
-        for surface in (self,self.brand,self.tray):
+        for surface in (self,self.brand,self.tray,self.notch):
             window=D.create_resource_object("window",int(surface.winId()))
             window.change_property(atom("_NET_WM_WINDOW_TYPE"),Xatom.ATOM,32,[atom("_NET_WM_WINDOW_TYPE_DOCK")])
         self.position()
@@ -848,10 +848,10 @@ class Panel(Island):
         # X11 and its work area use physical pixels, Qt measures the bars in
         # logical pixels. Publish the same reservation the shell actually uses.
         ratio=APP.primaryScreen().devicePixelRatio()
-        insets=(round(48*ratio),round(82*ratio))
+        insets=(round(48*ratio),0,round(64*ratio))
         if insets!=getattr(self,"_published_insets",None):
             self._published_insets=insets
-            self.win.change_property(atom("_NET_WM_STRUT"),Xatom.CARDINAL,32,[0,0,*insets])
+            self.win.change_property(atom("_NET_WM_STRUT"),Xatom.CARDINAL,32,[insets[2],0,insets[0],0])
             ROOT.change_property(atom("_VETRA_PANEL_INSETS"),Xatom.CARDINAL,32,insets)
             D.flush()
         self.align()
@@ -860,27 +860,34 @@ class Panel(Island):
         r=APP.primaryScreen().geometry()
         self.tray.adjustSize()
         self.brand.adjustSize()
-        self.brand.move(r.left()+6,r.top()+3)
+        self.brand.move(r.left()+70,r.top()+3)
         self.tray.move(r.right()-self.tray.width()-5,r.top()+3)
         items=[self.row.itemAt(i).widget() for i in range(self.row.count())]
         icons=[b for b in items if isinstance(b,DockItem) and b is not self.overflow]
-        capacity=max(3,(r.width()-56)//42)
+        capacity=max(3,(r.height()-70)//46)
         more=len(icons)>capacity
         shown=icons if not more else icons[:capacity-1]
         self.overflowKeys=[b.groupKey for b in icons[len(shown):] if b.groupKey is not None]
-        size=min(50,max(26,(r.width()-46)//(len(shown)+int(more))-2))
+        size=min(52,max(34,(r.height()-70)//(len(shown)+int(more))-2))
         for b in icons:
             visible=b in shown
             if b.isHidden()==visible: b.setVisible(visible)
-            if b.width()!=size: b.setFixedWidth(size)
-        self.overflow.setFixedWidth(size)
+            if b.height()!=size: b.setFixedHeight(size)
+        self.overflow.setFixedHeight(size)
         self.overflow.setVisible(more)
         self.row.activate()
-        width=self.row.sizeHint().width()
-        if width!=self.width(): self.setFixedWidth(width)
-        x=r.left()+16 if prefs().get("align")=="left" else r.center().x()-self.width()//2
+        self.setFixedSize(64,r.height())
         if not hasattr(self,"_glide") or self._glide is None or not self._glide.state().value:
-            self.move(x,r.bottom()-self.height()-11)
+            self.move(r.left(),r.top())
+
+    def paintEvent(self,event):
+        p=QPainter(self)
+        p.fillRect(self.rect(),QColor("#000000"))
+        p.end()
+
+    def resizeEvent(self,event):
+        QWidget.resizeEvent(self,event)
+        self.clearMask()
 
     def hover(self,item):
         if hasattr(self,"visibility") and self.visibility.obscured(): return
@@ -1034,6 +1041,6 @@ if __name__=="__main__":
     glass=GlassSession(APP,D,desk,[panel,panel.brand,panel.tray,panel.quick,panel.calendar,panel.notificationMenu])
     panel.show()
     panel.raise_()
-    glide(panel,panel.pos()+QPoint(0,68),panel.pos(),305)
+    glide(panel,panel.pos()-QPoint(64,0),panel.pos(),305)
     QTimer.singleShot(900,lambda:(RUNTIME/"vetra-ready").touch())
     sys.exit(APP.exec())

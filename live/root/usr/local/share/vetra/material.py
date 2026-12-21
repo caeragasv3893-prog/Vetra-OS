@@ -82,7 +82,7 @@ def paint_material(p, surface, desktop, base_color, role, radius=0):
         cfg = desktop.cfg
         bg = QColor(base_color)
         dark = bg.lightness() < 128
-        solid = cfg.get("solid_surfaces",False) or cfg.get("theme")=="Contraste"
+        solid = cfg.get("solid_surfaces",False) or cfg.get("theme") in (None,"Noite","Contraste")
         # ARGB is only used once OUR opt-in compositor is running. It supplies
         # the backdrop; foreground glyphs stay native, untinted and sharp.
         live = role != "overview" and getattr(desktop,"live_glass_active",False) and not solid

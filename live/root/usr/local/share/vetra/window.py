@@ -9,7 +9,7 @@ from art import icon
 STYLE="""
 QWidget { color:#202631; font:10pt 'Noto Sans'; }
 QMainWindow { background:#f7f8fb; }
-QFrame#outer { background:#f7f8fb; border:1px solid #aeb8c9; border-radius:14px; }
+QFrame#outer { background:#f7f8fb; border:1px solid #aeb8c9; border-radius:22px; }
 QWidget#caption { background:transparent; }
 QPushButton { background:transparent; border:none; border-radius:7px; padding:8px 11px; }
 QPushButton:hover { background:#e4e9f2; }
@@ -304,13 +304,13 @@ class Window(QMainWindow):
         width=1./max(1.,self.devicePixelRatioF())
         p.setPen(QPen(line,width))
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(width/2,width/2,-width/2,-width/2),17.,17.)
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(width/2,width/2,-width/2,-width/2),22.,22.)
 
     def updateFrameMask(self):
         if self.isMaximized() or self.isFullScreen():
             self.clearMask()
         else:
-            rounded(self,17.)
+            rounded(self,22.)
 
     def content(self,widget):
         self.column.addWidget(widget,1)

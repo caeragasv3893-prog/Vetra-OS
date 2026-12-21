@@ -91,7 +91,7 @@ class DockItem(QToolButton):
             dot = 13 if active else 4
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(tint(ink, 220 if active else 143))
-            p.drawRoundedRect(QRectF((w-dot)*.5,h-3.,dot,2.4),1.2,1.2)
+            p.drawRoundedRect(QRectF(0,(h-dot)*.5,2.4,dot),1.2,1.2)
         p.end()
 
 
@@ -269,9 +269,9 @@ class DockPeek(QWidget):
         self.outer.activate()
         self.adjustSize()
         self.resize(self.sizeHint())
-        a=self.anchor.mapToGlobal(QPoint(self.anchor.width()//2,0))
-        left=max(screen.x()+4,min(a.x()-self.width()//2,screen.right()-self.width()-3))
-        self.move(left,max(screen.y(),self.panel.y()-self.height()-5))
+        a=self.anchor.mapToGlobal(QPoint(0,self.anchor.height()//2))
+        top=max(screen.y()+4,min(a.y()-self.height()//2,screen.bottom()-self.height()-3))
+        self.move(self.panel.x()+self.panel.width()+6,top)
         rounded(self,13 if records else 9)
         self.show(); self.raise_()
 

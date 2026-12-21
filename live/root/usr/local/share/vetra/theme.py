@@ -8,7 +8,7 @@ from data import prefs
 THEMES={"Pérola":("#f5f5f6","#ffffff","#17171a","#e9e9ec","#e4e3ec","#5d569d","#575863"),
         "Bruma":("#ebf3f5","#f9fefe","#172b38","#dae8ed","#c4e7ef","#147e92","#456677"),
         "Areia":("#faf6f0","#fffdfa","#342a21","#efe7dc","#f3dfc5","#ae5e24","#685649"),
-        "Noite":("#101114","#191a1e","#f1f1f4","#292a30","#32313c","#5b569c","#abaeb7"),
+        "Noite":("#000000","#101012","#f4f4f5","#1c1c20","#28282d","#d9481c","#9a9aa2"),
         "Ameixa":("#16121d","#201a2a","#f6f1ff","#322740","#443454","#7756b4","#bfb2d4"),
         "Contraste":("#000000","#0d0d0d","#ffffff","#292929","#155289","#1455b4","#efefef")}
 ACCENTS=["#3562d3","#7249c6","#16745c","#af4248","#af5f22","#12788e"]
@@ -199,6 +199,19 @@ def apply(app,css):
         # Explicit historical font declarations in appended per-app rules must
         # resolve to the same family as the rest of the system.
         out=out.replace("Noto Sans",family)
+        out+=f"""
+        QPushButton,QToolButton#appTile {{border-radius:14px;}}
+        QLineEdit,QComboBox {{border-radius:16px;}}
+        QPlainTextEdit,QTextEdit,QTableView,QTreeView,QListView {{border-radius:16px;}}
+        QFrame#browser,QFrame#deskPane,QFrame#fileInspector {{border-radius:22px;}}
+        QMenu {{border-radius:14px;padding:8px;}}
+        QMenu::item,QListWidget::item,QListWidget#sidebar::item {{border-radius:12px;}}
+        QPushButton#primary {{background:{ac};color:#ffffff;border-radius:18px;}}
+        QPushButton#primary:hover {{background:{ac};color:#ffffff;}}
+        QSlider::groove:horizontal {{height:10px;border-radius:5px;}}
+        QSlider::sub-page:horizontal {{background:{fg};border-radius:5px;}}
+        QSlider::handle:horizontal {{width:14px;margin:-2px 0;border-radius:7px;}}
+        """
         app.setStyleSheet(out)
         from art import symbol_names,icon
         from PyQt6.QtWidgets import QAbstractButton

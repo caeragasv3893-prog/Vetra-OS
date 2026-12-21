@@ -130,7 +130,7 @@ class Desktop(QWidget):
         self.unit=self.cfg.get("icons",46)
         self.dx,self.dy=self.unit+54,self.unit+52
         self.rows=max(1,(self.height()-160)//self.dy)
-        self.cols=max(1,(self.width()-24)//self.dx)
+        self.cols=max(1,(self.width()-88)//self.dx)
         self.positions={}
         self.reserved=[]
         self.center_clock=Path(self.last).name in ("Eclipse.jpg","Luz.jpg")
@@ -145,7 +145,7 @@ class Desktop(QWidget):
             if self.cfg.get("stats",True): height+=117
             if self.cfg.get("calendar"): height+=94
             if height:
-                self.reserved.append(QRect(self.width()-254 if self.cfg.get("side","right")=="right" else 16,76,235,height))
+                self.reserved.append(QRect(self.width()-254 if self.cfg.get("side","right")=="right" else 80,76,235,height))
         if self.cfg.get("visible",True):
             stored=self.cfg.get("positions",{})
             order=sorted(self.entries,key=lambda k:k not in stored)
@@ -159,7 +159,7 @@ class Desktop(QWidget):
         x=max(0,min(x,self.cols-1))
         y=max(0,min(y,self.rows-1))
         def cell(i,j):
-            return QRect(12+i*self.dx,69+j*self.dy,self.dx-3,self.dy-4)
+            return QRect(76+i*self.dx,69+j*self.dy,self.dx-3,self.dy-4)
         def free(i,j):
             return (i,j) not in occupied and not any(cell(i,j).intersects(r) for r in self.reserved)
         if not free(x,y):
@@ -241,8 +241,8 @@ class Desktop(QWidget):
                 p.setBrush(QColor(16,54,77,5))
                 p.drawRoundedRect(r.adjusted(-i,4-i,i,4+i),16+i,16+i)
             p.setPen(QPen(QColor(255,255,255,32 if dark else 166),1))
-            p.setBrush(QColor(17,19,24,171) if dark else QColor(250,254,255,211))
-            p.drawRoundedRect(r,20,20)
+            p.setBrush(QColor(0,0,0,235) if dark else QColor(250,254,255,211))
+            p.drawRoundedRect(r,26,26)
             y+=h+9
             return r.y()
         def text(value,a,b,size=9,col=fg):

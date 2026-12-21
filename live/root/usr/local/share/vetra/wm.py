@@ -10,7 +10,7 @@ root = d.screen().root
 atom = lru_cache(None)(d.intern_atom)
 clients, order, hidden, saved, layouts = {}, [], set(), {}, {}
 active = None
-TOP,BOTTOM=48,82
+TOP,BOTTOM,LEFT=48,0,64
 workspace=0
 places={}
 offstage=set()
@@ -41,26 +41,29 @@ def supported():
     return guard
 
 def sync_panel_insets():
-    global TOP,BOTTOM
+    global TOP,BOTTOM,LEFT
     values=get(root,"_VETRA_PANEL_INSETS")
-    if len(values)!=2 or not (1<=values[0]<=384 and 1<=values[1]<=656):
-        values=(48,82)
+    values=list(values)
+    if len(values)==2: values.append(0)
+    if len(values)!=3 or not (1<=values[0]<=384 and 0<=values[1]<=656 and 0<=values[2]<=512):
+        values=[48,0,64]
     # A malformed property must never consume the entire work area.
-    if sum(values)>=root.get_geometry().height:
-        values=(0,0)
-    changed=(TOP,BOTTOM)!=tuple(values)
-    TOP,BOTTOM=values
+    g=root.get_geometry()
+    if values[0]+values[1]>=g.height or values[2]>=g.width:
+        values=[0,0,0]
+    changed=[TOP,BOTTOM,LEFT]!=values
+    TOP,BOTTOM,LEFT=values
     return changed
 
 def area():
     g = root.get_geometry()
-    return g.width, max(1, g.height-TOP-BOTTOM)
+    return max(1,g.width-LEFT), max(1, g.height-TOP-BOTTOM)
 
 def publish():
     property32(root,"_NET_CLIENT_LIST","WINDOW",list(clients))
     property32(root,"_NET_CLIENT_LIST_STACKING","WINDOW",order)
     property32(root,"_NET_ACTIVE_WINDOW","WINDOW",[active or 0])
-    property32(root,"_NET_WORKAREA","CARDINAL",[0,TOP,*area()]*3)
+    property32(root,"_NET_WORKAREA","CARDINAL",[LEFT,TOP,*area()]*3)
     d.flush()
 
 def status(w):
@@ -82,7 +85,7 @@ def layout(w, mode):
         geo = saved.pop(w.id,None)
         if geo:
             x,y,a,b=geo
-            w.configure(x=max(0,min(width-100,x)),y=max(TOP,min(TOP+height-40,y)),
+            w.configure(x=max(LEFT,min(LEFT+width-100,x)),y=max(TOP,min(TOP+height-40,y)),
                         width=min(a,width),height=min(b,height))
     else:
         if w.id not in saved:
@@ -90,8 +93,9 @@ def layout(w, mode):
             saved[w.id]=(geo.x,geo.y,geo.width,geo.height)
         layouts[w.id]=mode
         half = mode in ("left","right")
-        w.configure(x=width//2 if mode=="right" else 0,y=0 if mode=="full" else TOP,
-                    width=width//2 if half else width,
+        full = mode=="full"
+        w.configure(x=0 if full else LEFT+(width//2 if mode=="right" else 0),y=0 if full else TOP,
+                    width=width//2 if half else width+(LEFT if full else 0),
                     height=height+TOP+BOTTOM if mode=="full" else height)
     status(w)
 
@@ -165,7 +169,7 @@ def manage(w):
         width,height=area()
         a,b=min(g.width,width),min(g.height,height)
         step=(len(order)%4)*22
-        x=min(width-a,(width-a)//2+step)
+        x=LEFT+min(width-a,(width-a)//2+step)
         y=TOP+min(height-b,(height-b)//2+step)
         w.configure(x=x,y=y,width=a,height=b,border_width=0)
         clients[w.id]=w
