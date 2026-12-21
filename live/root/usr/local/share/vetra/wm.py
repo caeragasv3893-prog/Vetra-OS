@@ -10,6 +10,7 @@ root = d.screen().root
 atom = lru_cache(None)(d.intern_atom)
 clients, order, hidden, saved, layouts = {}, [], set(), {}, {}
 active = None
+TOP,BOTTOM=60,88
 workspace=0
 places={}
 offstage=set()
@@ -39,13 +40,13 @@ def supported():
 
 def area():
     g = root.get_geometry()
-    return g.width, max(1, g.height-52)
+    return g.width, max(1, g.height-TOP-BOTTOM)
 
 def publish():
     property32(root,"_NET_CLIENT_LIST","WINDOW",list(clients))
     property32(root,"_NET_CLIENT_LIST_STACKING","WINDOW",order)
     property32(root,"_NET_ACTIVE_WINDOW","WINDOW",[active or 0])
-    property32(root,"_NET_WORKAREA","CARDINAL",[0,0,*area()]*3)
+    property32(root,"_NET_WORKAREA","CARDINAL",[0,TOP,*area()]*3)
     d.flush()
 
 def status(w):
@@ -67,7 +68,7 @@ def layout(w, mode):
         geo = saved.pop(w.id,None)
         if geo:
             x,y,a,b=geo
-            w.configure(x=max(0,min(width-100,x)),y=max(0,min(height-40,y)),
+            w.configure(x=max(0,min(width-100,x)),y=max(TOP,min(TOP+height-40,y)),
                         width=min(a,width),height=min(b,height))
     else:
         if w.id not in saved:
@@ -75,9 +76,9 @@ def layout(w, mode):
             saved[w.id]=(geo.x,geo.y,geo.width,geo.height)
         layouts[w.id]=mode
         half = mode in ("left","right")
-        w.configure(x=width//2 if mode=="right" else 0,y=0,
+        w.configure(x=width//2 if mode=="right" else 0,y=0 if mode=="full" else TOP,
                     width=width//2 if half else width,
-                    height=height+52 if mode=="full" else height)
+                    height=height+TOP+BOTTOM if mode=="full" else height)
     status(w)
 
 def focus(w):
@@ -138,7 +139,7 @@ def manage(w):
         a,b=min(g.width,width),min(g.height,height)
         step=(len(order)%4)*22
         x=min(width-a,(width-a)//2+step)
-        y=min(height-b,(height-b)//2+step)
+        y=TOP+min(height-b,(height-b)//2+step)
         w.configure(x=x,y=y,width=a,height=b,border_width=0)
         clients[w.id]=w
         order.append(w.id)

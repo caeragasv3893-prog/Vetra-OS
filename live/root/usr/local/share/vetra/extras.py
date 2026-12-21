@@ -28,6 +28,8 @@ def cards(group=column):
         stack.addWidget(page)
         return panel
     nav.currentRowChanged.connect(stack.setCurrentIndex)
+    from motion import shine
+    nav.currentRowChanged.connect(lambda _:shine(stack,380))
     return nav,section
 
 def toggle(box,title,key,default):
@@ -67,13 +69,19 @@ def personal():
     choices=[(title,Path(__file__).with_name(title+".jpg")) for title in STYLES]
     choices.append(("Lago",STATE/"lago.png"))
     layout=QGridLayout()
-    panel.addLayout(layout)
+    gallery=QWidget()
+    gallery.setLayout(layout)
+    scroll=QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setWidget(gallery)
+    scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+    panel.addWidget(scroll,1)
     for n,(title,path) in enumerate(choices):
         from PyQt6.QtWidgets import QToolButton
         b=QToolButton()
         b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-        b.setIcon(QIcon(QPixmap(str(path)).scaledToWidth(208,Qt.TransformationMode.SmoothTransformation)))
-        b.setIconSize(QSize(208,117))
+        b.setIcon(QIcon(QPixmap(str(path)).scaledToWidth(178,Qt.TransformationMode.SmoothTransformation)))
+        b.setIconSize(QSize(178,100))
         b.setText(title)
         b.setStyleSheet("QToolButton{padding:6px;border:1px solid transparent;border-radius:10px;}QToolButton:hover{border-color:#5981e1;}")
         b.clicked.connect(lambda _,p=path:modify(wall=str(p)))
@@ -90,7 +98,7 @@ def personal():
     panel.addWidget(size)
     panel.addWidget(button("Organizar ícones",lambda:modify(positions={}),"grid"))
     panel.addWidget(button("Escolher fundo",lambda:sp.Popen(["vetra","settings","wall"]),"photos"))
-    panel.addWidget(label("Alinhamento da barra de tarefas"))
+    panel.addWidget(label("Posição do dock"))
     align=row(panel)
     for title,key in [("Esquerda","left"),("Centro","center")]:
         align.addWidget(button(title,lambda k=key:modify(align=k),primary=True))
@@ -104,7 +112,7 @@ def personal():
     for text in ["Ctrl + Esc      Menu Iniciar","Super + Tab      Vista de tarefas","Super + 1, 2 ou 3      Mudar de ambiente","Super + E      Ficheiros","Super + T      Terminal","Super + D      Mostrar o ambiente","Super + setas      Encaixar ou restaurar","Print Screen      Captura de ecrã"]:
         panel.addWidget(label(text))
     panel.addStretch()
-    nav.setCurrentRow(0)
+    nav.setCurrentRow(1 if args and args[0]=="wall" else 0)
 
 def tasks():
     column.addWidget(label("Ambientes de trabalho","title"))

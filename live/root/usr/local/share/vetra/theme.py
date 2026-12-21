@@ -3,23 +3,26 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QPalette,QColor
 from data import prefs
 
-THEMES={"Pérola":("#f6f7fa","#ffffff","#202631","#e7eaf0","#dce7fe","#3562d3","#58677c"),
+THEMES={"Pérola":("#f3f2f8","#ffffff","#22212c","#e7e5ef","#ded9fc","#6552ca","#646178"),
         "Bruma":("#ebf3f5","#f9fefe","#172b38","#dae8ed","#c4e7ef","#147e92","#456677"),
         "Areia":("#faf6f0","#fffdfa","#342a21","#efe7dc","#f3dfc5","#ae5e24","#685649"),
-        "Noite":("#1c202b","#141821","#f2f4fb","#2b3140","#364772","#426de4","#aab4ca"),
+        "Noite":("#14141c","#1e1e29","#f5f4fc","#2c2c39","#393451","#6954ce","#b3b0c6"),
         "Ameixa":("#252232","#1c1926","#f7f2ff","#3a324b","#51416c","#8151c9","#bfb2d4"),
         "Contraste":("#000000","#0d0d0d","#ffffff","#292929","#155289","#1455b4","#efefef")}
 ACCENTS=["#3562d3","#7249c6","#16745c","#af4248","#af5f22","#12788e"]
 
 def colors(config=None):
     cfg=prefs() if config is None else config
-    bg,base,fg,hover,tint,ac,muted=THEMES.get(cfg.get("theme"),THEMES["Pérola"])
+    bg,base,fg,hover,tint,ac,muted=THEMES.get(cfg.get("theme"),THEMES["Noite"])
     return bg,base,fg,hover,tint,cfg["accent"] if cfg.get("accent") in ACCENTS else ac,muted
 
 def apply(app,css):
+    import motion
+    motion.install(app)
     app._theme_key=None
     def refresh():
         cfg=prefs()
+        app.still=cfg.get("still",False)
         key=(cfg.get("theme"),cfg.get("accent"),cfg.get("large"))
         if app._theme_key==key: return
         app._theme_key=key
@@ -59,6 +62,34 @@ def apply(app,css):
         QCheckBox::indicator {{width:17px;height:17px;border-radius:5px;border:1px solid {muted};background:{base};}}
         QCheckBox::indicator:checked {{background:{ac};border:3px solid {tint};width:13px;height:13px;}}
         """
+        ink="#c4bafb" if QColor(bg).lightness()<128 else ac
+        out+=f"""
+        QFrame#sheet {{border:1px solid {hover};border-radius:24px;background:{bg};}}
+        QPushButton#digit {{background:{base};color:{fg};}}
+        QPushButton#digit:hover {{background:{hover};}}
+        QPushButton#digit:pressed {{background:{tint};}}
+        QComboBox::drop-down {{border:0;width:28px;}}
+        QWidget#caption QLabel {{font-weight:600;color:{fg};background:transparent;}}
+        QLabel#title {{font-size:18pt;font-weight:500;}}
+        QPushButton#primary {{background:{fg};color:{bg};padding:9px 15px;border-radius:12px;font-weight:600;}}
+        QPushButton#primary:hover {{background:{ink};color:{bg};}}
+        QPushButton#close:hover {{background:#c54a63;}}
+        QPushButton[here="true"] {{color:{ink};background:{tint};}}
+        QPushButton#place {{text-align:left;padding:10px 12px;border-radius:12px;}}
+        QTabBar::tab:selected {{background:{base};color:{fg};border-radius:12px;}}
+        QListWidget::item {{padding:8px;border-radius:9px;}}
+        QListWidget::item:selected {{background:{tint};color:{fg};}}
+        QLineEdit,QComboBox {{padding:9px 12px;border-radius:11px;border:1px solid {hover};}}
+        QLineEdit:focus,QPlainTextEdit:focus {{border:1px solid {ink};}}
+        QSlider::groove:horizontal {{background:{hover};height:6px;border-radius:3px;}}
+        QSlider::sub-page:horizontal {{background:{ink};border-radius:3px;}}
+        QSlider::handle:horizontal {{background:{fg};border:1px solid {hover};width:16px;margin:-6px 0;border-radius:9px;}}
+        QToolButton#appTile {{background:{base};border-radius:15px;}}
+        QToolButton#appTile:hover {{background:{tint};}}
+        QLineEdit#find {{background:{base};border:1px solid {hover};border-radius:15px;font-size:12pt;padding:11px 15px;}}
+        QLineEdit#find:focus {{border-color:{ink};}}
+        QLabel#section {{color:{muted};font-weight:600;font-size:9pt;letter-spacing:1px;}}
+        """
         app.setStyleSheet(out)
         from art import symbol_names,icon
         from PyQt6.QtWidgets import QAbstractButton
@@ -66,6 +97,7 @@ def apply(app,css):
             if isinstance(widget,QAbstractButton):
                 name=symbol_names.get(widget.icon().cacheKey())
                 if name: widget.setIcon(icon(name))
+    app.refresh_theme=refresh
     refresh()
     app.theme_timer=QTimer(app)
     app.theme_timer.timeout.connect(refresh)

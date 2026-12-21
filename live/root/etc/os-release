@@ -1,8 +1,8 @@
-PRETTY_NAME="Vetra OS 0.7.0 Live"
+PRETTY_NAME="Vetra OS 0.8.0 Live"
 NAME="Vetra OS"
 ID=vetra
 ID_LIKE=debian
-VERSION_ID="0.7.0"
+VERSION_ID="0.8.0"
 VERSION_CODENAME=trixie
 DEBIAN_CODENAME=trixie
 HOME_URL="https://github.com/caeragasv3893-prog/Vetra-OS"

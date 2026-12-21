@@ -88,11 +88,16 @@ def cached_icon(name,tile,ink):
     stroke=ink
     if tile:
         a,b=colors.get(name,("#77a8fb","#3661c7"))
-        body=f'<defs><linearGradient id="t" x2="0.35" y2="1"><stop stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient></defs><rect x="1" y="1" width="38" height="38" rx="10" fill="url(#t)"/>'
-        stroke="#ffffff"
+        body=f"""<defs>
+        <linearGradient id="t" x2=".42" y2="1"><stop stop-color="{a}"/><stop offset=".6" stop-color="{b}"/><stop offset="1" stop-color="#18192b"/></linearGradient>
+        <linearGradient id="rim" x2=".55" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient></defs>
+        <rect x="1" y="1" width="38" height="38" rx="13" fill="#171822"/>
+        <rect x="1" y="1" width="38" height="38" rx="13" fill="url(#t)" opacity=".42" stroke="url(#rim)" stroke-width="1.2"/>
+        <path d="M3 16Q3 3 16 3H25Q35 3 36 11Q16 10 3 26Z" fill="#fff" opacity=".055"/>"""
+        stroke="#f8f6ff"
     path=paths.get(name,paths["grid"])
-    transform="translate(6 6) scale(1.16)" if tile else "translate(2 2) scale(1.5)"
-    svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">{body}<path d="{path}" fill="none" stroke="{stroke}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" transform="{transform}"/></svg>'
+    transform="translate(6.8 6.8) scale(1.10)" if tile else "translate(2 2) scale(1.5)"
+    svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">{body}<path d="{path}" fill="none" stroke="{stroke}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" transform="{transform}"/></svg>'
     renderer=QSvgRenderer(QByteArray(svg.encode()))
     return render(renderer)
 

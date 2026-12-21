@@ -19,9 +19,9 @@ wmctrl -m | grep 'Name: Vetra'
 test ! -d "$HOME/Documents"
 test -d "$HOME/Documentos"
 # Drag the first shortcut into another cell and check that the desktop saved it.
-xdotool mousemove 51 51 mousedown 1
+xdotool mousemove 51 103 mousedown 1
 sleep .3
-xdotool mousemove 151 52
+xdotool mousemove 151 104
 sleep .4
 xdotool mouseup 1
 sleep .4
@@ -44,7 +44,9 @@ archive.unlink()
 (DESK/"teste").rmdir()
 write_json(STATE/"events.json",[])
 PY
-xdotool mousemove 610 385 click 1
+read -r sw sh < <(xdotool getdisplaygeometry)
+echo "VETRA_RESOLUTION ${sw}x${sh}"
+xdotool mousemove 196 240 click 1
 echo VETRA_DESKTOP_READY
 for n in {1..320}; do
     if has Ficheiros; then break; fi
@@ -53,7 +55,7 @@ done
 has Ficheiros
 echo VETRA_FILES_READY
 sleep 7
-xdotool mousemove 1140 772 click 1
+xdotool mousemove "$((sw-96))" 32 click 1
 sleep 1.3
 echo VETRA_QUICK
 sleep 3

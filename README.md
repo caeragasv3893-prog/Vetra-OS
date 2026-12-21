@@ -1,13 +1,19 @@
 # Vetra OS
 
-**Vetra OS 0.6.0 Live** arranca diretamente no Vetra Desktop. O gestor de janelas, a barra, o menu Iniciar e as aplicações são desenvolvidos neste repositório. A base usa Linux, pacotes Debian 13, Xorg e Qt 6. A sessão funciona sem KDE, GNOME ou outro ambiente de trabalho pré-instalado.
+**Vetra OS 0.8.0 Live** arranca diretamente no Vetra Desktop. O gestor de janelas, a barra, o menu Iniciar e as aplicações são desenvolvidos neste repositório. A base usa Linux, pacotes Debian 13, Xorg e Qt 6. A sessão funciona sem KDE, GNOME ou outro ambiente de trabalho pré-instalado.
 
-![Menu Iniciar do Vetra em QEMU](docs/start.jpg)
+## Órbita
+
+O Vetra 0.8 abre com o tema Noite e o fundo Eclipse. Em **Personalizar**, escolhe Pérola para a variante clara Luz. Os fundos definidos pelo utilizador têm prioridade. Para voltar à seleção automática usa **Definições → Fundo → Usar o fundo do tema**.
+
+O botão Vetra e o primeiro ícone do dock abrem Aplicações. Os números ao lado do símbolo mudam de ambiente. O canto superior direito reúne os avisos, a rede, o som e o calendário. Em **Personalizar → Aparência → Reduzir movimento** podes desligar as animações de entrada, os reflexos e a elevação dos ícones.
+
+As builds de teste desta branch ficam em **Actions → Vetra Live → Artifacts → Vetra-Live-amd64** após aprovação dos testes automáticos. As Releases correspondem à branch principal.
 
 ## Experimentar no VirtualBox
 
 1. Na página [Releases](https://github.com/caeragasv3893-prog/Vetra-OS/releases/latest), transfere a ISO e o ficheiro com o mesmo nome terminado em `.sha256`. Guarda ambos na mesma pasta.
-2. Para configurar manualmente, cria uma VM Debian de 64 bits com **4 GB de RAM, 2 CPUs, VMSVGA, 128 MB de vídeo e 3D desligado**. Podes dispensar o disco. Monta a ISO na unidade ótica e inicia a VM com BIOS.
+2. Para configurar manualmente, cria uma VM Debian de 64 bits com **4 GB de RAM, 2 CPUs, VMSVGA, 128 MB de vídeo e 3D desligado**. Para guardar a pasta pessoal, liga o Vetra-Data.vdi vazio na primeira sessão e conserva-o nas atualizações. Também podes dispensar o disco. Monta a ISO na unidade ótica e inicia a VM com BIOS.
 3. Deixa arrancar a primeira opção. Se o ecrã ficar preto, experimenta o modo de compatibilidade. Usa **Ctrl+Esc** para abrir o menu Iniciar e **Alt+Tab** para mudar de janela.
 
 ### Arranque assistido no Windows
@@ -15,12 +21,12 @@
 Também podes transferir `Test-Vetra.ps1` da mesma versão e executar no PowerShell a partir da pasta das transferências.
 
 ```powershell
-.\Test-Vetra.ps1 -Iso .\Vetra-OS-0.6.0-Live-amd64.iso -FullScreen
+.\Test-Vetra.ps1 -Iso .\Vetra-OS-0.8.0-Live-amd64.iso -FullScreen
 ```
 
 O script verifica a soma SHA-256 e cria uma VM sem disco chamada **Vetra Live - Preview**. Se a encontrares já criada por este script, desliga-a antes de mudar de imagem. As outras VMs ficam intactas. A resolução disponível depende do adaptador virtual.
 
-**Sessão de teste.** O utilizador local `vetra` entra automaticamente e pode usar sudo sem palavra-passe. Os dados e pacotes da sessão desaparecem ao desligar. Evita anexar discos com dados pessoais. Ainda não há instalação persistente, encriptação de disco, compatibilidade Windows ou reversão automática.
+**Sessão de teste.** O utilizador local `vetra` entra automaticamente e pode usar sudo sem palavra-passe. Apenas a pasta pessoal fica guardada entre sessões se ligares o disco de dados. Os pacotes instalados desaparecem ao desligar. Evita anexar discos com dados pessoais. Ainda não há instalação persistente, encriptação de disco, compatibilidade Windows ou reversão automática.
 
 ## Atualizar
 
@@ -30,13 +36,13 @@ O script verifica a soma SHA-256 e cria uma VM sem disco chamada **Vetra Live - 
 
 ## Ambiente de trabalho
 
-![Ficheiros no Vetra](docs/files.jpg)
 
-A barra mostra janelas abertas e aplicações fixadas. O menu inclui pesquisa, atalhos, definições e gestão de energia. Clica nos controlos à direita para abrir os ajustes rápidos. Em Ficheiros, usa Ctrl+T para um separador, Ctrl+L para o caminho e Ctrl+F para pesquisar.
+
+O dock mostra janelas abertas e aplicações fixadas. O lançador inclui pesquisa, atalhos, definições e gestão de energia. Clica nos controlos à direita para abrir os ajustes rápidos. Em Ficheiros, usa Ctrl+T para um separador, Ctrl+L para o caminho e Ctrl+F para pesquisar.
 
 | Atalho | Função |
 | --- | --- |
-| Ctrl+Esc | Menu Iniciar |
+| Ctrl+Esc | Aplicações |
 | Alt+Tab | Alternar entre as duas janelas ativas mais recentes |
 | Alt+F4 | Fechar a janela |
 | Super + ← ou → | Encostar à metade esquerda ou direita |

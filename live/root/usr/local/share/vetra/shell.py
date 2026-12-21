@@ -11,7 +11,9 @@ from window import rounded
 from PyQt6.QtGui import QPixmap,QPainter,QColor
 from Xlib import X, XK, Xatom, display, error
 from PyQt6.QtCore import Qt, QTimer, QSize, QSocketNotifier, QPropertyAnimation, QEasingCurve, QPoint
-from PyQt6.QtGui import QIcon
+from PyQt6.QtGui import QIcon,QPen,QLinearGradient
+from PyQt6.QtCore import QRectF
+from motion import glide,shine,tween
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QToolButton,
     QLineEdit, QSlider, QFrame, QHBoxLayout, QVBoxLayout, QGridLayout, QCalendarWidget)
 from desktop import Desktop
@@ -31,7 +33,7 @@ NAMES = {"files":"Ficheiros", "web":"Navegador","mail":"Correio","writer":"Escre
          "monitor":"Monitor","devices":"Dispositivos","display":"Ecrã","personal":"Personalizar","backup":"Cópias","remote":"Remoto",
          "trash":"Reciclagem","events":"Avisos","history":"Histórico","tasks":"Tarefas","updates":"Atualizações"}
 APPS = [(label,name,["vetra",name]) for name,label in NAMES.items()]
-PINNED = [0,1,2,7,8]
+PINNED = [0,1,6,12,11,9,8]
 CSS = """
 QWidget { font: 10pt "Noto Sans"; color: #202630; }
 QFrame#sheet { background: #f6f7fa; border: 1px solid #cdd1d9; border-radius: 20px; }
@@ -100,54 +102,70 @@ class Sheet(QWidget):
 
     def present(self, rect, middle=False):
         self.adjustSize()
-        rounded(self,20)
+        rounded(self,24)
         x = rect.center().x()-self.width()//2 if middle else rect.right()-self.width()-10
-        self.move(max(rect.x(),x),max(rect.y(),rect.bottom()-self.height()-62))
-        target=self.pos()
+        y=rect.center().y()-self.height()//2 if middle else rect.top()+62
+        target=QPoint(max(rect.x(),x),max(rect.y(),min(y,rect.bottom()-self.height()-4)))
+        start=target+QPoint(0,24 if middle else -14)
+        self.move(target if APP.still else start)
         self.show()
         self.activateWindow()
-        if not prefs().get("still"):
-            self.slide=QPropertyAnimation(self,b"pos",self)
-            self.slide.setDuration(155)
-            self.slide.setStartValue(target+QPoint(0,14))
-            self.slide.setEndValue(target)
-            self.slide.setEasingCurve(QEasingCurve.Type.OutCubic)
-            self.slide.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        glide(self,start,target)
+        shine(self,540,24)
 
 class Launcher(Sheet):
     def __init__(self):
         super().__init__()
-        self.setFixedWidth(644)
+        self.setFixedWidth(min(APP.primaryScreen().size().width()-24,756))
+        self.split=self.width()>=720
+        header=QHBoxLayout()
+        title=label("Aplicações")
+        title.setStyleSheet("font-size:18pt;font-weight:500;")
+        header.addWidget(title)
+        header.addStretch()
+        header.addWidget(button("personal","Personalizar",lambda:self.launch(["vetra","personal"]),19))
+        header.addWidget(button("close","Fechar",self.close,18))
+        self.body.addLayout(header)
         self.search = QLineEdit()
+        self.search.setObjectName("find")
         self.search.addAction(icon("search"),QLineEdit.ActionPosition.LeadingPosition)
         self.search.setPlaceholderText("Pesquisar aplicações ou ficheiros")
         self.body.addWidget(self.search)
+        content=QHBoxLayout()
+        content.setSpacing(20)
+        self.body.addLayout(content)
+        apps=QVBoxLayout()
+        content.addLayout(apps,1)
         top = QHBoxLayout()
-        self.heading=label("Fixadas")
+        self.heading=label("Fixadas","section")
         top.addWidget(self.heading)
         top.addStretch()
         self.more=QPushButton("Todas as aplicações  ›")
         self.more.clicked.connect(self.flip)
         top.addWidget(self.more)
-        self.body.addLayout(top)
+        apps.addLayout(top)
         grid=QGridLayout()
-        grid.setHorizontalSpacing(5)
-        grid.setVerticalSpacing(3)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(8)
         self.buttons=[]
         for i in range(12):
             b=button("grid","",partial(self.select,i),35)
             b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            b.setFixedSize(94,71)
+            b.setObjectName("appTile")
+            b.setFixedSize(112 if self.split else (self.width()-68)//4,80 if APP.primaryScreen().size().height()>=700 else 64)
             b.setStyleSheet("font-size:9pt;")
             b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             b.customContextMenuRequested.connect(lambda pos,n=i:self.options(n,pos))
-            grid.addWidget(b,i//6,i%6)
+            grid.addWidget(b,i//4,i%4)
             self.buttons.append(b)
-        self.body.addLayout(grid)
+        apps.addLayout(grid)
         self.page=0
         self.search.textChanged.connect(self.filter)
         self.search.returnPressed.connect(self.enter)
-        self.body.addWidget(label("Retomar"))
+        rail=QVBoxLayout()
+        content.addLayout(rail)
+        rail.addWidget(label("Retomar","section"))
+        rail.setContentsMargins(0,10,0,0)
         recent=QGridLayout()
         self.recent=[]
         for i in range(4):
@@ -155,9 +173,15 @@ class Launcher(Sheet):
             b.setIconSize(QSize(24,24))
             b.setStyleSheet("text-align:left;padding:7px;")
             b.clicked.connect(lambda _,n=i:self.launch(self.shortcuts[n][2]))
-            recent.addWidget(b,i//2,i%2)
+            b.setFixedSize(198,46)
+            recent.addWidget(b,i,0)
             self.recent.append(b)
-        self.body.addLayout(recent)
+        rail.addLayout(recent)
+        rail.addStretch()
+        if not self.split:
+            for n in range(rail.count()):
+                if rail.itemAt(n).widget(): rail.itemAt(n).widget().hide()
+            for b in self.recent: b.hide()
         bottom = QHBoxLayout()
         bottom.addWidget(button("user-identity","Pasta pessoal",lambda:self.launch(["vetra-files"])))
         bottom.addWidget(label("Vetra  ·  "+("Disco pessoal" if Path("/run/vetra-persistent").exists() else "Sessão Live"),"hint"))
@@ -251,7 +275,7 @@ class Launcher(Sheet):
         self.shortcuts.extend([(p,"files",["vetra","files",str(HOME/p)]) for p in ["Documentos","Transferências","Imagens","Vídeos"]])
         for i,b in enumerate(self.recent):
             title,key,_=self.shortcuts[i]
-            b.setText(b.fontMetrics().elidedText(title,Qt.TextElideMode.ElideRight,218))
+            b.setText(b.fontMetrics().elidedText(title,Qt.TextElideMode.ElideRight,142))
             b.setIcon(icon(key,True))
         super().present(rect, True)
         self.search.setFocus()
@@ -260,6 +284,13 @@ class Quick(Sheet):
     def __init__(self):
         super().__init__()
         self.setFixedWidth(420)
+        head=QHBoxLayout()
+        title=label("Controlos")
+        title.setStyleSheet("font-size:17pt;font-weight:500;")
+        head.addWidget(title)
+        head.addStretch()
+        head.addWidget(button("close","Fechar",self.close,18))
+        self.body.addLayout(head)
         grid=QGridLayout()
         self.tiles={}
         for i,(name,image,key) in enumerate([("Rede","net","net"),("Som","audio","sound"),("Ecrã","display","display"),
@@ -291,6 +322,7 @@ class Quick(Sheet):
         row.addWidget(self.vol)
         self.body.addLayout(row)
         self.status=label("","hint")
+        self.status.setMaximumWidth(260)
         footer=QHBoxLayout()
         footer.addWidget(self.status)
         footer.addStretch()
@@ -305,19 +337,24 @@ class Quick(Sheet):
     def action(self,key):
         cfg=prefs()
         if key in ("net","sound","display"): self.launch(["vetra","settings",key])
-        elif key=="dark": modify(theme="Pérola" if cfg.get("theme")=="Noite" else "Noite")
+        elif key=="dark": modify(theme="Pérola" if cfg.get("theme","Noite") in ("Noite","Ameixa","Contraste") else "Noite")
         else: modify(**{key:not cfg.get(key)})
         self.paint_tiles()
+        if key=="dark":
+            desk.refresh()
+            APP.refresh_theme()
+            self.paint_tiles()
+            shine(self,540,24)
 
     def paint_tiles(self):
         cfg=prefs()
         bg,base,fg,hover,tint,ac,muted=theme.colors(cfg)
-        flags={"quiet":cfg.get("quiet"),"night":cfg.get("night"),"dark":cfg.get("theme")=="Noite",
+        flags={"quiet":cfg.get("quiet"),"night":cfg.get("night"),"dark":cfg.get("theme","Noite") in ("Noite","Ameixa","Contraste"),
                "net":self.status.text()!="Sem ligação à rede","sound":self.vol.isEnabled()}
         for name,b in self.tiles.items():
             active=flags.get(name)
             color="white" if active else fg
-            b.setStyleSheet(f"QToolButton {{border-radius:13px;background:{ac if active else hover};color:{color};font-size:9pt;}} QToolButton:hover {{border:1px solid {muted};}}")
+            b.setStyleSheet(f"QToolButton {{border-radius:17px;background:{ac if active else base};color:{color};font-size:9pt;}} QToolButton:hover {{border:1px solid {muted};}}")
             from art import cached_icon
             b.setIcon(cached_icon({"sound":"audio","quiet":"events","night":"theme","dark":"personal"}.get(name,name),False,color))
 
@@ -336,48 +373,134 @@ class Quick(Sheet):
         self.paint_tiles()
         super().present(rect)
 
-class Panel(QWidget):
-    def __init__(self):
-        super().__init__(None,Qt.WindowType.FramelessWindowHint | Qt.WindowType.BypassWindowManagerHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.WindowDoesNotAcceptFocus)
-        self.setObjectName("bar")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+FLAGS=(Qt.WindowType.FramelessWindowHint | Qt.WindowType.BypassWindowManagerHint |
+       Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.WindowDoesNotAcceptFocus)
+
+class Island(QWidget):
+    def __init__(self, height=40):
+        super().__init__(None,FLAGS)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setFixedHeight(height)
+        self.row=QHBoxLayout(self)
+        self.row.setSpacing(2)
+        self.row.setContentsMargins(9,0,9,0)
+
+    def paintEvent(self,event):
+        bg,base,fg,hover,tint,ac,muted=theme.colors()
+        p=QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r=QRectF(self.rect()).adjusted(.7,.7,-.7,-.7)
+        g=QLinearGradient(0,0,0,self.height())
+        g.setColorAt(0,QColor(base))
+        g.setColorAt(1,QColor(bg))
+        p.fillRect(self.rect(),QColor(bg))
+        p.setBrush(g)
+        c=QColor(fg)
+        c.setAlpha(43)
+        p.setPen(QPen(c,1))
+        p.drawRoundedRect(r,19,19)
+        p.end()
+
+    def resizeEvent(self,e):
+        rounded(self,20)
+
+class DockItem(QToolButton):
+    def __init__(self,key,title,fn):
+        super().__init__()
+        self.setToolTip(title)
+        self.setAccessibleName(title)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.clicked.connect(lambda:fn())
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pic=icon(key,True)
+        self.lift=0.
+        self.setFixedSize(52,58)
+
+    def hoverTo(self,value):
+        start=self.lift
+        def step(t):
+            self.lift=start+(value-start)*t
+            self.update()
+        tween(self,"_lift",165,step)
+
+    def enterEvent(self,e):
+        super().enterEvent(e)
+        self.hoverTo(1.)
+
+    def leaveEvent(self,e):
+        super().leaveEvent(e)
+        self.hoverTo(0.)
+
+    def paintEvent(self,event):
+        p=QPainter(self)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        size=min(self.width()-3,round(38+6*self.lift)-(4 if self.isDown() else 0))
+        x=(self.width()-size)//2
+        y=(self.height()-size)//2-1-round(3*self.lift)
+        p.drawPixmap(x,y,size,size,self.pic.pixmap(64,64))
+        if self.property("opened"):
+            w=15 if self.property("active") else 4
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(self.palette().windowText())
+            p.drawRoundedRect((self.width()-w)//2,52,w,3,1,1)
+        p.end()
+
+class Panel(Island):
+    def __init__(self):
+        super().__init__(64)
         self.launcher=Launcher()
         self.quick=Quick()
         self.calendar=Sheet()
         self.calendar.body.addWidget(QCalendarWidget())
         self.calendar.body.addWidget(button("agenda","Abrir calendário",lambda:self.calendar.launch(["vetra","agenda"]),22))
-        self.center=QWidget(self)
-        self.row=QHBoxLayout(self.center)
-        self.row.setSpacing(4)
-        self.row.setContentsMargins(0,0,0,0)
-        self.row.addWidget(button(START,"Iniciar",lambda:self.toggle(self.launcher),32))
-        self.row.addWidget(button("tasks","Vista de tarefas",lambda:run("vetra","tasks"),23))
+        self.brand=Island()
+        logo=QPushButton(icon(START)," Vetra")
+        logo.setIconSize(QSize(23,23))
+        logo.setStyleSheet("font-weight:600;font-size:11pt;padding:2px 6px;")
+        logo.clicked.connect(lambda:self.toggle(self.launcher))
+        self.brand.row.addWidget(logo)
+        self.spaces=[]
+        self.workspace=None
+        for n in range(3):
+            b=QPushButton(str(n+1))
+            b.setFixedSize(25,25)
+            b.setToolTip(f"Ambiente {n+1}  ·  Super + {n+1}")
+            b.clicked.connect(lambda _,i=n:run("wmctrl","-s",str(i)))
+            self.brand.row.addWidget(b)
+            self.spaces.append(b)
+        self.row.addWidget(DockItem("grid","Aplicações",lambda:self.toggle(self.launcher)))
+        self.row.addWidget(DockItem("tasks","Vista de tarefas",lambda:run("vetra","tasks")))
+        sep=QFrame()
+        sep.setFixedSize(1,26)
+        sep.setStyleSheet("background:rgba(143,140,170,100);")
+        self.row.addWidget(sep)
+        self.row.addSpacing(3)
         self.pins={}
         for i in PINNED:
             name,image,cmd=APPS[i]
-            b=button(image,name,partial(self.activate,i),29)
-            b.setFixedSize(44,44)
+            b=DockItem(image,name,partial(self.activate,i))
             self.pins[i]=b
             self.row.addWidget(b)
         self.extra={}
-        self.tray=QWidget(self)
-        tray=QHBoxLayout(self.tray)
-        tray.setContentsMargins(0,0,0,0)
-        tray.setSpacing(0)
-        tray.addWidget(button("events","Notificações",lambda:run("vetra","events"),18))
-        self.network=button("network-wired","Rede e som",lambda:self.toggle(self.quick),19)
+        self.tray=Island()
+        tray=self.tray.row
+        tray.addWidget(button("events","Notificações",lambda:run("vetra","events"),17))
+        self.network=button("network-wired","Rede e som",lambda:self.toggle(self.quick),17)
         tray.addWidget(self.network)
         self.next_status=0
-        tray.addWidget(button("audio-volume-high","Controlos rápidos",lambda:self.toggle(self.quick),19))
+        tray.addWidget(button("audio-volume-high","Controlos rápidos",lambda:self.toggle(self.quick),18))
         self.clock=QPushButton()
         self.clock.clicked.connect(lambda:self.toggle(self.calendar))
         tray.addWidget(self.clock)
         self.groups={}
         self.tick()
         self.win=D.create_resource_object("window",int(self.winId()))
-        self.win.change_property(atom("_NET_WM_WINDOW_TYPE"),Xatom.ATOM,32,[atom("_NET_WM_WINDOW_TYPE_DOCK")])
+        for surface in (self,self.brand,self.tray):
+            window=D.create_resource_object("window",int(surface.winId()))
+            window.change_property(atom("_NET_WM_WINDOW_TYPE"),Xatom.ATOM,32,[atom("_NET_WM_WINDOW_TYPE_DOCK")])
         self.position()
+        self.brand.show()
+        self.tray.show()
         APP.primaryScreen().geometryChanged.connect(self.position)
         self.watch=QTimer(self)
         self.watch.timeout.connect(self.tick)
@@ -403,19 +526,24 @@ class Panel(QWidget):
 
     def position(self,*_):
         r=APP.primaryScreen().geometry()
-        self.setGeometry(r.left(),r.bottom()-51,r.width(),52)
-        self.win.change_property(atom("_NET_WM_STRUT_PARTIAL"),Xatom.CARDINAL,32,
-                                 [0,0,0,52,0,0,0,0,0,0,r.left(),r.right()])
-        self.win.change_property(atom("_NET_WM_STRUT"),Xatom.CARDINAL,32,[0,0,0,52])
+        self.win.change_property(atom("_NET_WM_STRUT"),Xatom.CARDINAL,32,[0,0,60,88])
         D.flush()
         self.align()
 
     def align(self):
-        self.center.adjustSize()
+        r=APP.primaryScreen().geometry()
         self.tray.adjustSize()
-        self.tray.move(self.width()-self.tray.width()-12,(52-self.tray.height())//2)
-        self.center.move(max(5,min(9 if prefs().get("align")=="left" else (self.width()-self.center.width())//2,
-                        self.tray.x()-self.center.width()-4)),(52-self.center.height())//2)
+        self.brand.adjustSize()
+        self.brand.move(r.left()+16,r.top()+12)
+        self.tray.move(r.right()-self.tray.width()-15,r.top()+12)
+        count=2+len(self.pins)+len(self.extra)
+        size=min(52,max(26,(r.width()-64)//count-2))
+        for b in self.findChildren(DockItem):
+            if b.width()!=size: b.setFixedWidth(size)
+        self.row.activate()
+        self.setFixedWidth(self.row.sizeHint().width())
+        x=r.left()+16 if prefs().get("align")=="left" else r.center().x()-self.width()//2
+        self.move(x,r.bottom()-self.height()-13)
 
     def activate(self,i):
         windows=self.groups.get(i,[])
@@ -441,7 +569,14 @@ class Panel(QWidget):
             interfaces=[p.parent.name for p in Path("/sys/class/net").glob("*/operstate") if p.parent.name!="lo" and self.link_up(p)]
             self.network.setIcon(icon("net" if interfaces else "offline"))
             self.network.setToolTip(", ".join(interfaces) or "Sem ligação à rede")
-        self.clock.setText(datetime.now().strftime("%H:%M\n%d/%m/%Y"))
+        self.clock.setText(datetime.now().strftime("%H:%M"))
+        prop=ROOT.get_full_property(atom("_NET_CURRENT_DESKTOP"),Xatom.CARDINAL)
+        current=prop.value[0] if prop is not None and len(prop.value) else 0
+        if current!=self.workspace:
+            self.workspace=current
+            for n,b in enumerate(self.spaces):
+                b.setStyleSheet("border-radius:12px;padding:0;"+("background:palette(window-text);color:palette(window);" if n==current else ""))
+            if self.brand.isVisible(): shine(self.brand,350,18)
         self.groups={}
         prop=ROOT.get_full_property(atom("_NET_ACTIVE_WINDOW"),Xatom.WINDOW)
         self.active=prop.value[0] if prop is not None and len(prop.value) else 0
@@ -476,8 +611,7 @@ class Panel(QWidget):
                 del self.extra[i]
         for i in self.groups:
             if i not in self.pins and i not in self.extra:
-                b=button(i,NAMES.get(i,i),partial(self.activate,i),28)
-                b.setFixedSize(42,44)
+                b=DockItem(i,NAMES.get(i,i),partial(self.activate,i))
                 self.extra[i]=b
                 self.row.addWidget(b)
         for i,b in {**self.pins,**self.extra}.items():
@@ -486,6 +620,7 @@ class Panel(QWidget):
                     b.setProperty(name,val)
                     b.style().unpolish(b)
                     b.style().polish(b)
+                    b.update()
         self.align()
 
 if __name__=="__main__":
@@ -495,5 +630,7 @@ if __name__=="__main__":
     panel=Panel()
     panel.show()
     panel.raise_()
+    glide(panel,panel.pos()+QPoint(0,68),panel.pos(),305)
+    shine(panel,720,20)
     QTimer.singleShot(900,lambda:(RUNTIME/"vetra-ready").touch())
     sys.exit(APP.exec())

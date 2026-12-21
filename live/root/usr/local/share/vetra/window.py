@@ -1,5 +1,6 @@
 """Client-side Vetra window border, controls and resizing."""
 import subprocess
+from motion import shine,glide
 from PyQt6.QtCore import Qt, QPoint, QRect, QSize
 from PyQt6.QtGui import QRegion, QPainterPath
 from PyQt6.QtWidgets import QApplication,QMainWindow,QWidget,QHBoxLayout,QVBoxLayout,QLabel,QPushButton,QFrame
@@ -28,7 +29,7 @@ QSlider::sub-page:horizontal { background:#3466dd; }
 QSlider::handle:horizontal { background:white; border:1px solid #aab4c4; width:17px; margin:-7px 0; border-radius:9px; }
 """
 
-def rounded(w,r=14):
+def rounded(w,r=19):
     path=QPainterPath()
     path.addRoundedRect(0.,0.,float(w.width()),float(w.height()),r,r)
     w.setMask(QRegion(path.toFillPolygon().toPolygon()))
@@ -39,7 +40,7 @@ class Caption(QWidget):
         self.owner=owner
         self.drag=None
         self.setObjectName("caption")
-        self.setFixedHeight(39)
+        self.setFixedHeight(46)
         row=QHBoxLayout(self)
         row.setContentsMargins(10,0,2,0)
         row.setSpacing(2)
@@ -54,7 +55,8 @@ class Caption(QWidget):
             b=QPushButton(icon(glyph),"")
             b.setIconSize(QSize(16,16))
             b.setObjectName(glyph)
-            b.setFixedSize(40,31)
+            b.setFixedSize(34,32)
+            b.setStyleSheet("padding:0;border-radius:15px;")
             b.setToolTip(tip)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             b.clicked.connect(fn)
@@ -104,10 +106,17 @@ class Window(QMainWindow):
         self.column.addWidget(self.caption)
         self.setCentralWidget(self.container)
         self.container.setAttribute(Qt.WidgetAttribute.WA_StyledBackground,False)
-        self.setContentsMargins(5,5,5,5)
+        self.setContentsMargins(7,5,7,7)
         screen=QApplication.primaryScreen().geometry()
-        self.resize(min(width,screen.width()-48),min(height,screen.height()-86))
+        self.resize(min(width,screen.width()-48),min(height,screen.height()-154))
         self.setMinimumSize(min(380,width),min(260,height))
+
+    def showEvent(self,event):
+        super().showEvent(event)
+        if not event.spontaneous():
+            target=self.container.pos()
+            glide(self.container,target+QPoint(0,12),target)
+            shine(self,540,19)
 
     def content(self,widget):
         self.column.addWidget(widget,1)

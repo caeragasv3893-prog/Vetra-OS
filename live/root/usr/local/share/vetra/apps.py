@@ -211,7 +211,8 @@ def calc():
     for n,key in enumerate("C±%÷789×456−123+⌫0,="):
         b=button(key,lambda k=key:press(k),primary=key=="=")
         b.setMinimumHeight(44)
-        b.setStyleSheet("font-size:14pt;"+("background:white;" if key.isdigit() else ""))
+        if key.isdigit() or key==",": b.setObjectName("digit")
+        b.setStyleSheet("font-size:14pt; border-radius:14px;")
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         grid.addWidget(b,n//4,n%4)
     for k in "0123456789": shortcut(k,lambda key=k:press(key))
@@ -238,7 +239,11 @@ def web():
     view.titleChanged.connect(lambda title:win.caption.title.setText(title[:52] or "Navegador"))
     view.page().newWindowRequested.connect(lambda req:req.openIn(view.page()) if req.requestedUrl().scheme() in ("http","https") else None)
     column.addWidget(view,1)
-    view.setHtml("<style>body{background:#edf3ff;color:#203154;font:16px sans-serif;text-align:center;padding:18vh}b{color:#3562d3;font-size:34px}</style><b>Vetra</b><p>Pesquisa ou abre um endereço na barra acima.</p>")
+    bg,base,fg,hover,tint,ac,muted=theme.colors()
+    view.setHtml(f"""<style>body{{margin:0;background:radial-gradient(ellipse at 50% 110%,{tint},transparent 64%),{bg};
+    color:{muted};font:15px 'Noto Sans',sans-serif;text-align:center;padding:30vh 0;height:40vh}}
+    b{{color:{fg};font:500 48px 'Noto Sans';letter-spacing:-2px}}</style>
+    <b>Vetra</b><p>Pesquisa ou abre um endereço na barra acima.</p>""")
     shortcut("Ctrl+L",lambda:(url.setFocus(),url.selectAll()))
     shortcut("Ctrl+R",view.reload)
     url.setFocus()
@@ -346,13 +351,14 @@ def settings():
     layout=row()
     nav=QListWidget()
     nav.setFixedWidth(174)
-    nav.setStyleSheet("QListWidget::item{padding:10px;border-radius:8px} QListWidget::item:selected{background:#dce7fe;color:#1b3c78}")
+    nav.setIconSize(QSize(18,18))
     stack=QStackedWidget()
     layout.addWidget(nav)
     layout.addWidget(stack,1)
     groups=["display","wall","sound","net","system"]
     for title in ["Ecrã","Fundo","Som","Rede","Sistema"]:
-        nav.addItem(title)
+        from PyQt6.QtWidgets import QListWidgetItem
+        nav.addItem(QListWidgetItem(icon(["display","photos","audio","net","settings"][nav.count()])," "+title))
     def section(title):
         w=QWidget()
         stack.addWidget(w)
@@ -398,7 +404,8 @@ def settings():
         if file and not QPixmap(str(file)).isNull():
             data.modify(wall=str(file))
     box.addWidget(button("Escolher imagem",wall,"photos"))
-    box.addWidget(button("Repor Lago",lambda:wall(HOME/".local/share/vetra/lago.png"),"updates"))
+    box.addWidget(button("Galeria de fundos",lambda:sp.Popen(["vetra","personal","wall"]),"photos"))
+    box.addWidget(button("Usar o fundo do tema",lambda:data.modify(wall=None),"updates"))
     box.addStretch()
     box=section("Som")
     volume=QSlider(Qt.Orientation.Horizontal)
@@ -423,12 +430,14 @@ def settings():
     box.addWidget(button("Atualizar",network,"updates"))
     box.addStretch()
     storage_status="Disco pessoal ligado. A pasta pessoal é persistente." if Path("/run/vetra-persistent").exists() else "Sessão Live sem disco. Os dados perdem-se ao desligar."
-    box=section("Vetra OS  0.7.0")
+    box=section("Vetra OS  0.8.0")
     box.addWidget(label(f"Linux {os.uname().release}   ·   {os.uname().machine}\nVetra WM   ·   X11\n\n{storage_status}"))
     box.addWidget(button("Monitor do sistema",lambda:sp.Popen(["vetra","monitor"]),"monitor"))
     box.addWidget(button("Atualizações",lambda:sp.Popen(["vetra","updates"]),"updates"))
     box.addStretch()
     nav.currentRowChanged.connect(stack.setCurrentIndex)
+    from motion import shine
+    nav.currentRowChanged.connect(lambda _:shine(stack,380))
     nav.setCurrentRow(groups.index(args[0]) if args and args[0] in groups else 0)
 
 def monitor():

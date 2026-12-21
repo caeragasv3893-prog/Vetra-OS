@@ -48,7 +48,7 @@ kill "$pid" 2>/dev/null || true
 wait "$pid" || true
 trap - EXIT
 for pic in desktop start quick files; do
-    convert "$pic.ppm" -resize '1280x900>' "evidence/$pic.jpg"
+    convert "$pic.ppm" -quality 95 "evidence/$pic.jpg"
     echo "VETRA_VIEW_$pic"
     base64 -w 512 "evidence/$pic.jpg"
     echo "VETRA_END_$pic"

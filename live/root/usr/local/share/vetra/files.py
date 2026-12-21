@@ -27,7 +27,7 @@ from PyQt6.QtCore import QMimeData
 theme.apply(app,STYLE+"""
 QWidget { font: 10pt "Noto Sans"; color: #242831; background: #f7f8fa; }
 QTabWidget::pane { border:0; }
-QTabBar::tab { background:transparent; padding: 8px 12px; min-width:100px; max-width:192px; }
+QTabBar::tab { background:transparent; padding: 9px 14px; min-width:118px; max-width:192px; }
 QTabBar::close-button { image:url(/usr/local/share/vetra/close.svg); width:14px; height:14px; }
 QTabBar::close-button:hover { background:#e2e8f4; border-radius:4px; }
 QTabBar::tab:selected { background:#e9ebef; border-top-left-radius:9px; border-top-right-radius:9px; }
@@ -36,7 +36,7 @@ QPushButton[here="true"] { background:#e4e9f2; color:#3562d3; font-weight:600; }
 QPushButton:hover { background:#e5e9f2; }
 QLineEdit { background:white; border:1px solid #e3e5e9; padding:7px 11px; border-radius:8px; }
 QLineEdit:focus { border:1px solid #5981e1; }
-QListView,QTreeView { border:0; border-radius:10px; background:#fff; outline:0; padding:8px; }
+QListView,QTreeView { border:0; border-radius:17px; background:#fff; outline:0; padding:14px; }
 QListView::item, QTreeView::item { border:1px solid transparent; padding:3px; border-radius:7px; }
 QListView::item:selected, QTreeView::item:selected { background:#e0e9fb; border-color:#afc5ef; color:#152b51; }
 QListView::item:hover, QTreeView::item:hover { background:#edf2fc; }
@@ -85,7 +85,8 @@ class Page(QWidget):
         self.filter.setFilterKeyColumn(0)
         self.filter.setRecursiveFilteringEnabled(False)
         layout=QVBoxLayout(self)
-        layout.setContentsMargins(8,6,8,2)
+        layout.setContentsMargins(12,6,12,2)
+        layout.setSpacing(9)
         top=QHBoxLayout()
         self.prev=tool("go-previous","","Anterior",lambda:self.step(-1))
         self.next=tool("go-next","","Seguinte",lambda:self.step(1))
@@ -93,9 +94,11 @@ class Page(QWidget):
         top.addWidget(self.next)
         top.addWidget(tool("go-up","","Subir",lambda:self.go(self.path.parent)))
         self.address=QLineEdit()
+        self.address.addAction(folder,QLineEdit.ActionPosition.LeadingPosition)
         self.address.returnPressed.connect(lambda:self.go(Path(self.address.text()).expanduser()))
         top.addWidget(self.address,3)
         self.search=QLineEdit()
+        self.search.addAction(glyph("search"),QLineEdit.ActionPosition.LeadingPosition)
         self.search.setClearButtonEnabled(True)
         self.search.setPlaceholderText("Pesquisar nesta pasta")
         self.search.textChanged.connect(self.search_files)
@@ -112,6 +115,10 @@ class Page(QWidget):
         layout.addLayout(controls)
         main=QHBoxLayout()
         side=QVBoxLayout()
+        side.setSpacing(2)
+        caption=QLabel("LOCAIS")
+        caption.setObjectName("section")
+        side.addWidget(caption)
         self.places={}
         for title,ico,p in [("Início","user-home",HOME),("Ambiente","display",data.DESK),("Documentos","folder-documents",HOME/"Documentos"),
                            ("Transferências","folder-downloads",HOME/"Transferências"),
@@ -120,6 +127,9 @@ class Page(QWidget):
             if p.parent==HOME:
                 p.mkdir(exist_ok=True)
             self.places[p]=tool(ico,title,str(p),lambda d=p:self.go(d))
+            self.places[p].setObjectName("place")
+            self.places[p].setMinimumWidth(166)
+            self.places[p].setIconSize(QSize(18,18))
             side.addWidget(self.places[p])
         side.addWidget(tool("trash","Reciclagem","Reciclagem",lambda:subprocess.Popen(["vetra","trash"])))
         side.addStretch()
@@ -130,7 +140,7 @@ class Page(QWidget):
         grid.setResizeMode(QListView.ResizeMode.Adjust)
         grid.setMovement(QListView.Movement.Static)
         grid.setIconSize(QSize(62,62))
-        grid.setGridSize(QSize(138,108))
+        grid.setGridSize(QSize(148,119))
         grid.setWordWrap(True)
         details=QTreeView()
         details.setRootIsDecorated(False)
@@ -280,6 +290,8 @@ strip.setUsesScrollButtons(True)
 strip.setElideMode(Qt.TextElideMode.ElideRight)
 strip.setDrawBase(False)
 strip.currentChanged.connect(tabs.setCurrentIndex)
+from motion import shine
+strip.currentChanged.connect(lambda _:shine(strip,320))
 header=win.caption.layout()
 header.itemAt(0).widget().hide()
 win.caption.title.hide()

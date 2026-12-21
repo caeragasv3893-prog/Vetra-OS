@@ -5,6 +5,11 @@ exec > "$XDG_RUNTIME_DIR/vetra.log" 2>&1
 if grep -qsx VetraCI /sys/class/dmi/id/product_name; then
     exec > >(sudo tee /dev/ttyS0) 2>&1
 fi
+# Prefer Full HD when offered by the virtual adapter. Keep the current mode otherwise.
+if grep -Eqs '^(VetraCI|VirtualBox|Standard PC.*)$' /sys/class/dmi/id/product_name; then
+    output=$(xrandr --query | awk '/ connected /{dev=$1} / disconnected /{dev=""} $1=="1920x1080" && dev {print dev;exit}')
+    if [[ -n "$output" ]]; then xrandr --output "$output" --mode 1920x1080 || true; fi
+fi
 setxkbmap pt
 xsetroot -cursor_name left_ptr
 xset s off

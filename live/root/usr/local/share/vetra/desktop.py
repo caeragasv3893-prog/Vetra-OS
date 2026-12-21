@@ -49,7 +49,10 @@ class Desktop(QWidget):
 
     def refresh(self):
         self.cfg=prefs()
-        path=self.cfg.get("wall",str(Path(__file__).with_name("Maré.jpg")))
+        self.cfg.setdefault("theme","Noite")
+        night=self.cfg["theme"] in ("Noite","Ameixa","Contraste")
+        default="Eclipse.jpg" if night else "Luz.jpg"
+        path=self.cfg.get("wall") or str(Path(__file__).with_name(default))
         if path!=self.last:
             self.last=path
             pic=QPixmap(path)
@@ -71,7 +74,7 @@ class Desktop(QWidget):
         self.rects={}
         self.unit=self.cfg.get("icons",46)
         self.dx,self.dy=self.unit+54,self.unit+52
-        self.rows=max(1,(self.height()-76)//self.dy)
+        self.rows=max(1,(self.height()-160)//self.dy)
         self.cols=max(1,(self.width()-24)//self.dx)
         self.positions={}
         if self.cfg.get("visible",True):
@@ -92,13 +95,13 @@ class Desktop(QWidget):
                 if (x,y) not in occupied: break
             else: return
         self.positions[key]=(x,y)
-        self.rects[key]=QRect(12+x*self.dx,13+y*self.dy,self.dx-3,self.dy-4)
+        self.rects[key]=QRect(12+x*self.dx,69+y*self.dy,self.dx-3,self.dy-4)
 
     def paintEvent(self,event):
         p=QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.drawPixmap((self.width()-self.image.width())//2,(self.height()-self.image.height())//2,self.image)
-        if self.cfg.get("theme") in ("Noite","Ameixa","Contraste"):
+        if Path(self.last).name!="Eclipse.jpg" and self.cfg.get("theme") in ("Noite","Ameixa","Contraste"):
             p.fillRect(self.rect(),QColor(7,15,34,105))
         if self.cfg.get("night"): p.fillRect(self.rect(),QColor(255,136,35,42))
         for key,r in self.rects.items():
@@ -122,7 +125,7 @@ class Desktop(QWidget):
             p.setFont(QFont("Noto Sans",9,QFont.Weight.Medium))
             line=QRect(r.x(),y+px+4,r.width(),22)
             title=p.fontMetrics().elidedText(title,Qt.TextElideMode.ElideRight,line.width()-4)
-            light=Path(self.last).name in ("Maré.jpg","Íris.jpg") and self.cfg.get("theme") not in ("Noite","Ameixa","Contraste")
+            light=Path(self.last).name in ("Maré.jpg","Íris.jpg","Luz.jpg") and self.cfg.get("theme") not in ("Noite","Ameixa","Contraste")
             for off in ([] if light else [(-1,0),(0,1),(1,0),(0,2)]):
                 p.setPen(QColor(15,27,51,127))
                 p.drawText(line.translated(*off),Qt.AlignmentFlag.AlignCenter,title)
@@ -144,11 +147,11 @@ class Desktop(QWidget):
         self.widget_rects={}
         if self.width()<720: return
         x=self.width()-254 if self.cfg.get("side","right")=="right" else 16
-        y=20
+        y=76
         dark=self.cfg.get("theme") in ("Noite","Ameixa","Contraste")
         fg=QColor("#f5f8ff" if dark else "#1a273f")
         sub=QColor("#d3dae9" if dark else "#45536a")
-        accent=QColor("#9fc1ff" if dark else colors(self.cfg)[5])
+        accent=QColor("#c4b5ff" if dark else colors(self.cfg)[5])
         def card(name,h):
             nonlocal y
             r=QRect(x,y,235,h)
@@ -158,7 +161,7 @@ class Desktop(QWidget):
                 p.setBrush(QColor(16,54,77,5))
                 p.drawRoundedRect(r.adjusted(-i,4-i,i,4+i),16+i,16+i)
             p.setPen(QPen(QColor(255,255,255,48 if dark else 166),1))
-            p.setBrush(QColor(17,26,43,218) if dark else QColor(250,254,255,211))
+            p.setBrush(QColor(24,24,34,214) if dark else QColor(250,254,255,211))
             p.drawRoundedRect(r,16,16)
             y+=h+9
             return r.y()
@@ -168,27 +171,48 @@ class Desktop(QWidget):
             p.drawText(x+a,b,str(value))
         now=datetime.now()
         if self.cfg.get("clock",True):
-            t=card("agenda",106)
-            text(now.strftime("%H:%M"),17,t+49,28)
-            text(QLocale("pt_PT").toString(QDate.currentDate(),"dddd, d 'de' MMMM").capitalize(),18,t+76,10)
-            text("Lisboa   ·   "+now.astimezone().tzname(),18,t+94,8,sub)
-            text(now.strftime("·  %S"),141,t+47,12,sub)
+            native=Path(self.last).name in ("Eclipse.jpg","Luz.jpg")
+            rect=QRect(0,0,320,154)
+            rect.moveCenter(self.rect().center())
+            if not native:
+                rect.moveTopLeft(QPoint(x,y))
+                rect.setWidth(235)
+                card("agenda",154)
+            self.widget_rects["agenda"]=rect
+            p.setPen(fg)
+            font=QFont("Noto Sans")
+            font.setWeight(QFont.Weight.Light)
+            font.setPixelSize(80 if native else 61)
+            font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing,-3)
+            p.setFont(font)
+            p.drawText(rect.adjusted(0,0,0,-36),Qt.AlignmentFlag.AlignCenter,now.strftime("%H:%M"))
+            font.setPixelSize(15 if native else 13)
+            font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing,.45)
+            font.setWeight(QFont.Weight.Normal)
+            p.setFont(font)
+            p.setPen(sub)
+            date=QLocale("pt_PT").toString(QDate.currentDate(),"dddd, d 'de' MMMM").capitalize()
+            p.drawText(rect.adjusted(0,91,0,-15),Qt.AlignmentFlag.AlignCenter,date)
+            p.setPen(Qt.PenStyle.NoPen)
+            for i in range(12):
+                p.setBrush(accent if i==now.second//5 else QColor(145,144,177,116))
+                p.drawEllipse(rect.center().x()-57+i*10,rect.bottom()-13,5,3)
         if self.cfg.get("stats",True):
-            t=card("monitor",132)
+            t=card("monitor",119)
             text("Processador",16,t+24,9,sub)
             text(f"{self.graph[-1]:.0%}",170,t+25,11)
             points=QPainterPath()
             for i,v in enumerate(self.graph):
-                (points.moveTo if i==0 else points.lineTo)(x+17+i*4.55,t+73-39*v)
+                (points.moveTo if i==0 else points.lineTo)(x+17+i*4.55,t+65-31*v)
             p.setPen(QPen(accent,1.8))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawPath(points)
-            text("Memória",16,t+99,9,sub)
-            text(f"{self.cpu[2]:.0%}",170,t+99,11)
+            text("Memória",16,t+90,9,sub)
+            text(f"{self.cpu[2]:.0%}",170,t+90,11)
             p.setPen(Qt.PenStyle.NoPen)
             for width,color in [(201,"#475060" if dark else "#d7e1ed"),(int(201*self.cpu[2]),accent)]:
                 p.setBrush(QColor(color))
-                p.drawRoundedRect(x+17,t+110,width,5,2,2)
+                p.drawRoundedRect(x+17,t+101,width,5,2,2)
         if self.cfg.get("calendar",False):
             t=card("agenda-list",85)
             text("Hoje",16,t+25,11)
