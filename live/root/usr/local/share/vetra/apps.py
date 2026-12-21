@@ -19,6 +19,7 @@ from window import Window, STYLE
 HOME=Path.home()
 RUNTIME=Path(os.environ["XDG_RUNTIME_DIR"])
 name,*args=sys.argv[1:]
+if name=="events": sys.exit("As notificações estão no sino da barra superior.")
 if name=="open" and args:
     what=mimetypes.guess_type(args[0])[0] or ""
     supported={".docx":"writer",".xlsx":"tables",".pptx":"slides",".zip":"archive"}
@@ -34,7 +35,7 @@ if name=="web":
 titles={"notes":"Notas","web":"Navegador","photos":"Imagens","media":"Multimédia",
         "pdf":"Documentos","monitor":"Monitor","settings":"Definições","display":"Ecrã",
         "terminal":"Terminal","calc":"Calculadora","updates":"Atualizações","unsupported":"Ficheiros"}
-extra_titles={"writer":"Escrever","tables":"Tabelas","slides":"Slides","events":"Notificações",
+extra_titles={"writer":"Escrever","tables":"Tabelas","slides":"Slides",
  "mail":"Correio","remote":"Remoto","agenda":"Calendário","capture":"Captura","voice":"Gravador",
  "history":"Histórico","personal":"Personalizar","tasks":"Tarefas","archive":"Arquivo",
  "backup":"Cópias","store":"Loja","trash":"Reciclagem","devices":"Dispositivos"}

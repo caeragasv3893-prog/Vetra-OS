@@ -1,22 +1,3 @@
-#!/bin/bash
-# No overlay or switch-to-greeter fallback: only the real session locker may protect a seat.
-set -eu
-export PATH=/usr/bin:/bin LC_ALL=C
-case ${1:-} in --configured|--available|'') ;; *) exit 2 ;; esac
-configured() {
-    [[ -f /etc/vetra/installed && -f /etc/vetra/lock-seat-validated && -x /usr/bin/light-locker-command &&
-       -n ${XDG_SESSION_ID:-} && -n ${DBUS_SESSION_BUS_ADDRESS:-} && -n ${XDG_SEAT_PATH:-} ]] || return 1
-    [[ $(loginctl show-session "$XDG_SESSION_ID" -p Service --value 2>/dev/null) = lightdm ]] || return 1
-    [[ $(loginctl show-session "$XDG_SESSION_ID" -p Type --value 2>/dev/null) = x11 ]] || return 1
-    [[ $(loginctl show-session "$XDG_SESSION_ID" -p Remote --value 2>/dev/null) = no ]] || return 1
-}
-configured || { [[ -n ${1:-} ]] || echo 'Bloqueio indisponível: requer uma sessão instalada e validada.' >&2; exit 1; }
-[[ ${1:-} != --configured ]] || exit 0
-# Other screen savers may implement the same bus API; only accept the installed
-# light-locker binary. Asking the bus daemon for its owner does not auto-activate it.
-owner=$(gdbus call --session --timeout 2 --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.GetConnectionUnixProcessID org.freedesktop.ScreenSaver 2>/dev/null) || exit 1
-[[ $owner =~ ^\(uint32\ ([0-9]+),\)$ ]] || exit 1
-[[ /proc/${BASH_REMATCH[1]}/exe -ef /usr/bin/light-locker ]] || exit 1
-[[ ${1:-} != --available ]] || exit 0
-# A successful reply means the daemon received the request, not that an unlock was authenticated.
-/usr/bin/light-locker-command --lock
+#!/bin/sh
+# Use only the package-owned implementation and isolated system Python.
+exec /usr/bin/python3 -I /usr/local/share/vetra/lock_service.py "$@"

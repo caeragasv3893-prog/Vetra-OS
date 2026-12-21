@@ -34,18 +34,27 @@ def main():
         def type_(s):
             for c in s:key(c)
             key("ret")
-        def retry():
-            # QPushButton accepts Space when focused, in either a Qt main window or dialog.
-            key("spc");time.sleep(1.0);type_(password)
-        actions=[("GREETER_READY",lambda:(time.sleep(.7),type_("betatester"),time.sleep(1),type_("incorrectpass"))),
-                 ("LOGIN_REJECTED",retry),("LOGIN_OK",lambda:(time.sleep(1.5),key("meta_l-l"))),
-                 ("LOCK_READY",lambda:(time.sleep(.8),type_("betatester"))),
-                 ("LOCK_NEEDS_WRONG",lambda:type_("incorrectpass")),
-                 ("LOCK_REJECTED",retry)]
-        done=set();end=time.monotonic()+240
+        def write_fixture_text(text):
+            # Fixed harmless ASCII input to the synthetic user's desktop. No
+            # commands, paths or typed characters are taken from external files.
+            assert text in ("vetra notes vetraseatwitness","notaguardadadepois")
+            for c in text:key("spc" if c==" " else c)
+        # Every form action has a fresh guest-side visible + keyboard focus
+        # attestation. Do not guess when a password field is ready.
+        actions=[("GREETER_READY",lambda:type_("betatester")),
+                 ("LOGIN_WRONG_READY",lambda:type_("incorrectpass")),
+                 ("LOGIN_REJECTED",lambda:key("spc")),("LOGIN_SECRET_READY",lambda:type_(password)),
+                 ("LOGIN_OK",lambda:key("meta_l-t")),
+                 ("APP_TERMINAL_READY",lambda:(write_fixture_text("vetra notes vetraseatwitness"),key("ret"))),
+                 ("APP_NOTE_READY",lambda:(write_fixture_text("notaguardadadepois"),key("meta_l-l"))),
+                 ("LOCK_USER_READY",lambda:type_("betatester")),
+                 ("LOCK_WRONG_READY",lambda:type_("incorrectpass")),
+                 ("LOCK_REJECTED",lambda:key("spc")),("LOCK_SECRET_READY",lambda:type_(password)),
+                 ("APP_RESTORED_READY",lambda:key("ctrl-s"))]
+        done=set();end=time.monotonic()+600
         while time.monotonic()<end:
             content=log.read_text(errors="replace") if log.exists() else ""
-            if "VETRA_CI_SAME_SESSION_UNLOCKED" in content:return
+            if "VETRA_CI_APP_DRAFT_PRESERVED" in content:return
             if "VETRA_INSTALLED_BOOT_FAILED" in content:raise RuntimeError("guest check failed")
             for name,act in actions:
                 if name not in done and "VETRA_CI_"+name in content:

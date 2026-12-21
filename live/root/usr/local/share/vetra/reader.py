@@ -2,7 +2,7 @@
 from pathlib import Path
 from PyQt6.QtCore import Qt, QModelIndex, QPointF, QSignalBlocker, QTimer
 from PyQt6.QtGui import QKeySequence,QShortcut
-from PyQt6.QtWidgets import QComboBox,QFileDialog,QHBoxLayout,QLineEdit,QSpinBox,QWidget
+from PyQt6.QtWidgets import QApplication,QComboBox,QFileDialog,QHBoxLayout,QLineEdit,QSpinBox,QWidget
 from PyQt6.QtPdf import QPdfDocument,QPdfSearchModel
 from PyQt6.QtPdfWidgets import QPdfView
 
@@ -97,8 +97,11 @@ def start():
     column.setStretchFactor(desk,1)
     rail.clicked.connect(lambda index:go(index.row()))
     rail.activated.connect(lambda index:go(index.row()))
+    finished=False
     def finish():
-        nonlocal document
+        nonlocal document,finished
+        if finished:return True
+        finished=True
         rail.finish()
         # Close the PDF while its view, search model and Qt event loop are alive.
         # Trixie's Qt 6.8 otherwise crashes during process teardown.
@@ -107,6 +110,8 @@ def start():
             document=None
         return True
     win.on_close=finish
+    # Application/session exit need not send a close event to the window.
+    QApplication.instance().aboutToQuit.connect(finish)
     status=label("Abre um PDF para começar.","hint");column.addWidget(status)
     def sync(*_):
         total=document.pageCount() if document else 0

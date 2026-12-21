@@ -10,6 +10,7 @@ chmod 0755 "$rootmnt/usr/local/sbin/vetra-ci-install"
 # /run is moved to the real root by initramfs-tools.
 cp /vetra-ci-firstboot /run/vetra-ci-firstboot
 cp /vetra-ci-session /run/vetra-ci-session
+cp /vetra-ci-greeter-ready /run/vetra-ci-greeter-ready
 cp /vetra-ci-pass /run/vetra-ci-pass
 chmod 0600 /run/vetra-ci-pass
 cat > "$rootmnt/etc/systemd/system/vetra-ci-install.service" <<'UNIT'

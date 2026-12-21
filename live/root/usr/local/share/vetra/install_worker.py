@@ -65,6 +65,10 @@ def eligible(d, platform, virtio, holders, block, marker, signatures):
             "confirm":"INSTALAR "+name.upper()+" "+serial[-6:].upper()}
 
 
+def signatures(dev):
+    return run(["wipefs","--no-act","--noheadings","--output","TYPE",dev])
+
+
 def disks():
     platform=live_platform()
     objects=json.loads(run(["lsblk","--json","--bytes","-o",
@@ -81,7 +85,7 @@ def disks():
             with dev.open("rb",buffering=0) as f: marker=f.read(512)
             if not marker.startswith(MAGIC): continue
             found=eligible(d,platform,"/virtio" in str(sysdev.resolve()),any((sysdev/"holders").iterdir()),
-                     True,marker,run(["wipefs","-n","--noheadings","-o","TYPE",dev]))
+                     True,marker,signatures(dev))
             if found: result.append(found)
         except (OSError,ValueError,Refused): continue
     return result

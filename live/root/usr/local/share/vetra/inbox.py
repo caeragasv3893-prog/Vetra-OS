@@ -2,16 +2,40 @@
 import json
 import os
 import sqlite3
+import stat
 import time
 from pathlib import Path
 from datetime import datetime
+
+def _private_file(dirfd,name,create=False,read_only=False):
+    """Only alter permissions on regular, singly linked, user-owned files opened without following links."""
+    flags=(os.O_RDONLY if read_only else os.O_RDWR)|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK
+    try:fd=os.open(name,flags|(os.O_CREAT if create else 0),0o600,dir_fd=dirfd)
+    except FileNotFoundError:return None
+    try:
+        meta=os.fstat(fd)
+        if not stat.S_ISREG(meta.st_mode) or meta.st_uid!=os.getuid() or meta.st_nlink!=1:
+            raise PermissionError("O arquivo local não pertence a esta sessão.")
+        if stat.S_IMODE(meta.st_mode)!=0o600:os.fchmod(fd,0o600)
+        return fd
+    except Exception:
+        os.close(fd);raise
 
 class Inbox:
     def __init__(self, base=None):
         base=Path(base) if base is not None else (Path.home()/".local/share/vetra")
         private=base/"inbox"
         private.mkdir(mode=0o700,parents=True,exist_ok=True)
-        self.db=sqlite3.connect(private/"events.sqlite3",timeout=1.5)
+        directory=os.open(private,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+        try:
+            meta=os.fstat(directory)
+            if meta.st_uid!=os.getuid():raise PermissionError("A caixa não pertence a este utilizador.")
+            if stat.S_IMODE(meta.st_mode)!=0o700:os.fchmod(directory,0o700)
+            for name in ("events.sqlite3","events.sqlite3-wal","events.sqlite3-shm","events.sqlite3-journal"):
+                fd=_private_file(directory,name,name=="events.sqlite3")
+                if fd is not None:os.close(fd)
+            self.db=sqlite3.connect(private/"events.sqlite3",timeout=1.5)
+        finally:os.close(directory)
         self.db.row_factory=sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         with self.db:
@@ -26,11 +50,21 @@ class Inbox:
             """)
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            if self.db.execute("INSERT OR IGNORE INTO metadata VALUES('migrated',1)").rowcount:
-                try:
-                    path=base/"events.json"
-                    legacy=json.loads(path.read_text()) if path.stat().st_size<256_000 else []
-                except (OSError,ValueError): legacy=[]
+            needs_legacy=self.db.execute("INSERT OR IGNORE INTO metadata VALUES('migrated',1)").rowcount
+            # Tighten the legacy archive even if an earlier release already imported it.
+            old=None
+            parent=os.open(base,os.O_RDONLY|os.O_DIRECTORY|os.O_CLOEXEC)
+            try:
+                try:old=_private_file(parent,"events.json",read_only=True)
+                except OSError:old=None
+            finally:os.close(parent)
+            legacy=[]
+            if old is not None:
+                with os.fdopen(old,"rb") as f:
+                    if needs_legacy and os.fstat(f.fileno()).st_size<256_000:
+                        try:legacy=json.loads(f.read(256_000))
+                        except (ValueError,OSError):pass
+            if needs_legacy:
                 for item in reversed(legacy[:50] if isinstance(legacy,list) else []):
                     if not (isinstance(item,list) and len(item)==2 and all(isinstance(s,str) for s in item)): continue
                     # Legacy records contain only HH:MM; keep them undated instead of inventing a day.

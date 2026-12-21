@@ -47,7 +47,7 @@ class WindowCycle:
         if key in ("Up","Down","Page_Up","Page_Down"):
             p=self.root.get_property(self.atom("_VETRA_SWITCHER_COLUMNS"),Xatom.CARDINAL,0,2)
             if p is not None and len(p.value)==2:
-                self.cols,self.rows=max(1,min(3,int(p.value[0]))),max(1,min(2,int(p.value[1])))
+                self.cols,self.rows=max(1,min(3,int(p.value[0]))),max(1,min(8,int(p.value[1])))
         steps={"Tab":-1 if e.state & X.ShiftMask else 1,"Right":1,"Left":-1,"Down":self.cols,"Up":-self.cols,
                "Page_Up":-self.cols*self.rows,"Page_Down":self.cols*self.rows}
         if key in steps: self.index=(self.index+steps[key])%len(self.ids); self.publish()

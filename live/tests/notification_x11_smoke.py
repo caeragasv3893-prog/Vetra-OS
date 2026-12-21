@@ -50,8 +50,8 @@ try:
     files=launch("Ficheiros",d/"files.py",doc); until(lambda:prop("_NET_ACTIVE_WINDOW")==[files])
     signal(conn.create_resource_object("window",notes),"WM_CHANGE_STATE",3)
     until(lambda:is_hidden(notes))
-    center=launch("Notificações",d/"apps.py","events"); until(lambda:prop("_NET_ACTIVE_WINDOW")==[center])
-    screenshot("notifications-center")
+    center=launch("Calendário",d/"apps.py","agenda"); until(lambda:prop("_NET_ACTIVE_WINDOW")==[center])
+    subprocess.run([sys.executable,str(Path(__file__).with_name("notification_panel_x11.py")),str(out)],check=True)
     key("Alt_L",True); tap("Tab"); until(lambda:len(prop("_VETRA_SWITCHER"))>=4)
     assert prop("_VETRA_SWITCHER")[0]==files and prop("_NET_ACTIVE_WINDOW")==[center],"MRU/early focus"
     tap("Right"); until(lambda:prop("_VETRA_SWITCHER")[0]==notes)
@@ -74,6 +74,16 @@ try:
     tasks=launch("Tarefas",d/"apps.py","tasks")
     until(lambda:prop("_NET_ACTIVE_WINDOW")==[tasks])
     screenshot("tasks")
+    # Inspect the widget model on the isolated X server with real managed clients.
+    from task_library import TaskLibrary
+    desk=TaskLibrary(None); desk.refresh()
+    assert {notes,files,center}.issubset(desk.ids),desk.ids
+    desk.places[1].click(); assert files in desk.ids and center in desk.ids and notes not in desk.ids
+    assert desk.jump.isVisibleTo(desk) and any(b.maps for b in desk.places)
+    desk.jump.click();until(lambda:prop("_NET_CURRENT_DESKTOP")==[1])
+    desk.clear.click();assert {notes,files,center}.issubset(desk.ids)
+    signal(root,"_NET_CURRENT_DESKTOP",0);until(lambda:prop("_NET_CURRENT_DESKTOP")==[0])
+    print("PASS: actual window map, workspace filter/all and selected workspace navigation")
     print("PASS: native centre, Alt+Tab MRU/Right, focus retained while browsing, release restores minimized window across desktops, Shift+Tab/Escape cancel, move via Super+Shift and EWMH, native Tarefas")
 finally:
     key("Alt_L",False); key("Shift_L",False)

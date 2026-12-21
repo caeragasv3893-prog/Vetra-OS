@@ -116,6 +116,35 @@ class Gates(unittest.TestCase):
         self.assertTrue(self.w.back.isVisible())
         self.assertFalse(self.w.card.geometry().intersects(self.w.artbox()))
 
+    def test_lock_has_its_own_full_seat_and_no_extra_dismissal(self):
+        self.make(True,"teste")
+        self.b.emit("show-prompt","Password:","secret")
+        for width,height in [(640,480),(800,600),(1280,800),(1920,1080)]:
+            self.w.resize(width,height);self.app.processEvents()
+            self.assertEqual(self.w.artbox(),self.w.rect())
+            self.assertTrue(self.w.rect().contains(self.w.card.geometry()))
+            self.assertLess(self.w.date.geometry().bottom(),self.w.card.geometry().top())
+            self.assertLess(abs(self.w.clock.geometry().center().x()-self.w.width()/2),2)
+            self.assertTrue(self.w.entry.isEnabled())
+        self.enter("resposta-da-fixture")
+        self.assertEqual(self.b.responses,1)
+        self.b.emit("authentication-complete")
+        self.assertEqual(self.b.starts,0)
+
+    def test_pam_question_wraps_without_hiding_response_or_action(self):
+        for locked in (False,True):
+            self.make(locked,"teste" if locked else "")
+            self.w.resize(640,480)
+            if not locked:self.enter("teste")
+            question="Introduz o código de verificação de seis dígitos apresentado pela aplicação da tua organização."
+            self.b.emit("show-prompt",question,"secret");self.app.processEvents()
+            self.assertTrue(self.w.field_label.wordWrap())
+            self.assertGreater(self.w.field_label.height(),self.w.field_label.fontMetrics().height())
+            self.assertTrue(self.w.rect().contains(self.w.card.geometry()))
+            self.assertGreaterEqual(self.w.card.height(),self.w.action.y()+self.w.action.height())
+            self.assertEqual(self.b.starts,0)
+            self.w.close()
+
     def test_seat_fills_screen_even_without_a_window_manager(self):
         self.make()
         seat = greeter.SeatScreens(self.app, self.w)

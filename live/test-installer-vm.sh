@@ -18,6 +18,7 @@ chmod u+w "$work/initrd"
 install -m755 live/tests/installed-boot/zz-vetra-install-fixture "$work/overlay/scripts/init-bottom/zz-vetra-installer"
 install -m755 live/tests/installed-boot/install "$work/overlay/vetra-ci-install"
 install -m755 live/tests/installed-boot/firstboot "$work/overlay/vetra-ci-firstboot"
+install -m644 live/tests/installed-boot/greeter-ready.py "$work/overlay/vetra-ci-greeter-ready"
 install -m644 live/tests/installed-boot/session-probe.py "$work/overlay/vetra-ci-session"
 install -m600 "$work/test-secret" "$work/overlay/vetra-ci-pass"
 # initramfs-tools runs the precomputed ORDER files. Append only the new entry to the REAL list.

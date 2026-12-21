@@ -25,6 +25,26 @@ class Policy(unittest.TestCase):
         self.assertIsNotNone(self.allowed(dict(DISK,kname="sdb",model="VBOX HARDDISK"),"oracle",False))
         self.assertIsNotNone(self.allowed(dict(DISK,kname="sda",model="QEMU HARDDISK"),"qemu",False))
 
+    def test_real_signature_probe(self):
+        # Both inputs are regular files in a private directory; never probe a host block device.
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            image=Path(tmp)/"candidate.raw"
+            image.write_bytes(MARK)
+            self.assertEqual(engine.signatures(image),"")
+            self.assertEqual(image.read_bytes(),MARK)
+            # Even a disk which bears the correct Vetra marker must be rejected if formatted.
+            with image.open("r+b") as f:f.truncate(4*1024**2)
+            image.chmod(0o600)
+            subprocess.run(["mkswap",image],capture_output=True,check=True)
+            with image.open("r+b") as f:f.write(MARK)
+            before=image.read_bytes()
+            found=engine.signatures(image)
+            self.assertIn("swap",found)
+            self.assertIsNone(self.allowed(signatures=found))
+            self.assertEqual(image.read_bytes(),before)
+
     def test_disk_guards(self):
         for kv in [
             {"kname":"nvme0n1"},{"kname":"vda1"},{"kname":"loop0"},{"kname":"../sda"},

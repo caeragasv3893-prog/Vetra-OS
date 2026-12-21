@@ -232,7 +232,12 @@ class Workspace(QWidget):
 
     def sync_skin(self):
         import theme
-        cfg=data.prefs();token=(cfg.get("theme"),bool(cfg.get("large")),theme.colors())
+        cfg=data.prefs()
+        for control,key in self.access_switches.items():
+            value=cfg.get("theme")=="Contraste" if key=="contrast" else bool(cfg.get(key))
+            if control.isChecked()!=value:
+                with QSignalBlocker(control):control.setChecked(value)
+        token=(cfg.get("theme"),bool(cfg.get("large")),theme.colors(cfg))
         if self._skin==token:return
         self._skin=token;dark,fg,muted,side,stroke=settings_colors()
         large=token[1];title=25 if large else 22.5
@@ -432,15 +437,17 @@ class Workspace(QWidget):
 
     def access(self):
         p=Page("Acessibilidade","Leitura, movimento e contraste.")
+        self.access_switches={}
         sample=Preview("access");p.add(sample);p.body.setSpacing(3)
         for title,key,description in (
                 ("Texto maior","large","Aumenta o corpo de texto nos controlos do Vetra."),
                 ("Reduzir movimento","still","Remove as transições animadas da interface."),
                 ("Usar superfícies opacas","solid_surfaces","Substitui o vidro nas superfícies do ambiente.")):
-            w=SettingSwitch(title,description);w.setChecked(bool(data.prefs().get(key)));w.toggled.connect(lambda on,k=key:data.modify(**{k:on}));w.toggled.connect(sample.update);p.add(w)
+            w=SettingSwitch(title,description);self.access_switches[w]=key;w.setChecked(bool(data.prefs().get(key)));w.toggled.connect(lambda on,k=key:data.modify(**{k:on}));w.toggled.connect(sample.update);p.add(w)
         contrast=SettingSwitch("Alto contraste","Aplica o tema Contraste. Desativar restaura o tema anterior.");contrast.setChecked(data.prefs().get("theme")=="Contraste");p.add(contrast)
         def switch(on):
             cfg=data.prefs();data.modify(theme="Contraste",before_contrast=cfg.get("theme","Noite")) if on else data.modify(theme=cfg.get("before_contrast","Noite"))
+        self.access_switches[contrast]="contrast"
         contrast.toggled.connect(switch);contrast.toggled.connect(sample.update);return p
 
     def wall(self):

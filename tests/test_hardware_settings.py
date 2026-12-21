@@ -53,6 +53,14 @@ class Adapters(unittest.TestCase):
         with patch("hardware.call",return_value=MODE_A) as c:
             with self.assertRaises(DeviceError):guard("eDP-1","INVALID")
             self.assertEqual(c.call_count,1)
+    def test_external_resize_is_not_confirmed_or_overwritten(self):
+        changed=MODE_A.replace("1920x1080","800x600")
+        with patch("hardware.call",side_effect=[MODE_A,"",MODE_B,changed,changed]) as c,patch("hardware.select.select",return_value=([1],[],[])):
+            with self.assertRaises(DeviceError):guard("eDP-1","1280x720",.01,io.StringIO("keep\n"),lambda:None)
+        self.assertEqual(len([v for v in c.call_args_list if "--output" in v.args]),1)
+    def test_incomplete_rollback_is_not_reported_as_success(self):
+        with patch("hardware.call",side_effect=[MODE_A,"",MODE_B,MODE_B,"",MODE_B]),patch("hardware.select.select",return_value=([],[],[])):
+            with self.assertRaises(DeviceError):guard("eDP-1","1280x720",.01,io.StringIO(""),lambda:None)
     def test_security_flavours(self):
         self.assertEqual([ap_mode(*x) for x in [(0,0,0),(1,0,1024),(1,256,256),(1,0,512),(1,0,2048),(1,0,0)]],
                          ["open","sae","wpa-psk","enterprise","owe","unsupported"])
@@ -153,6 +161,13 @@ class Widgets(unittest.TestCase):
         self.assertEqual([self.w.nav.item(i).text() for i in range(self.w.nav.count()) if not self.w.nav.item(i).isHidden()],["Ecrã"])
         self.w.find.setText("wifi-nada");self.assertFalse(self.w.empty.isHidden())
         self.w.find.clear();self.assertTrue(self.w.empty.isHidden())
+    def test_open_access_page_mirrors_external_preferences_without_writes(self):
+        page=self.page("access")
+        sil=next(x for x in page.findChildren(ui.SettingSwitch) if x.text()=="Usar superfícies opacas")
+        with patch("data.prefs",return_value={"solid_surfaces":True}),patch("data.modify") as writer:
+            self.w.sync_skin();self.assertTrue(sil.isChecked());writer.assert_not_called()
+        with patch("data.prefs",return_value={}),patch("data.modify") as writer:
+            self.w.sync_skin();self.assertFalse(sil.isChecked());writer.assert_not_called()
     def test_compact_picker_keeps_real_page_selection(self):
         self.w.resize(620,450);app.processEvents()
         self.assertTrue(self.w.rail.isHidden());self.assertFalse(self.w.compactNav.isHidden())

@@ -40,6 +40,18 @@ def supported():
     root.change_property(atom("_NET_DESKTOP_NAMES"),atom("UTF8_STRING"),8,b"1\x002\x003\x00")
     return guard
 
+def sync_panel_insets():
+    global TOP,BOTTOM
+    values=get(root,"_VETRA_PANEL_INSETS")
+    if len(values)!=2 or not (1<=values[0]<=384 and 1<=values[1]<=656):
+        values=(48,82)
+    # A malformed property must never consume the entire work area.
+    if sum(values)>=root.get_geometry().height:
+        values=(0,0)
+    changed=(TOP,BOTTOM)!=tuple(values)
+    TOP,BOTTOM=values
+    return changed
+
 def area():
     g = root.get_geometry()
     return g.width, max(1, g.height-TOP-BOTTOM)
@@ -261,7 +273,12 @@ def handle(e):
                 ("x",X.CWX),("y",X.CWY),("width",X.CWWidth),("height",X.CWHeight))
                 if e.value_mask & flag}
             if changes: w.configure(**changes)
+    elif e.type==X.PropertyNotify and e.window==root and e.atom==atom("_VETRA_PANEL_INSETS"):
+        if sync_panel_insets():
+            for i,mode in list(layouts.items()): layout(clients[i],mode)
+            publish()
     elif e.type==X.ConfigureNotify and e.window==root:
+        sync_panel_insets()
         for i,mode in list(layouts.items()): layout(clients[i],mode)
         publish()
     elif e.type==X.DestroyNotify or (e.type==X.UnmapNotify and e.window.id not in hidden and e.window.id not in offstage):
@@ -278,7 +295,8 @@ def handle(e):
         message(e)
 
 if __name__=="__main__":
-    root.change_attributes(event_mask=X.SubstructureRedirectMask|X.SubstructureNotifyMask|X.StructureNotifyMask)
+    root.change_attributes(event_mask=X.SubstructureRedirectMask|X.SubstructureNotifyMask|X.StructureNotifyMask|X.PropertyChangeMask)
+    sync_panel_insets()
     d.sync()
     guard=supported()
     keys={}

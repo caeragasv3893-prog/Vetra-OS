@@ -50,10 +50,13 @@ class Backdrop(QWidget):
 
     def artbox(self):
         w,h=self.width(),self.height()
-        pad=max(6,min(13,round(w*.009)))
+        if getattr(self,"locked",False):
+            return QRect(0,0,w,h)
+        # Contrast comes from two large planes, not from a card behind another card.
         if w>=790 and h>=485:
-            return QRect(pad,pad,round(w*.535)-pad,h-2*pad)
-        return QRect(pad,pad,w-2*pad,max(76,min(round(h*.31),210)))
+            x=round(w*.465)
+            return QRect(x,0,w-x,h)
+        return QRect(0,0,w,max(76,min(round(h*.27),180)))
 
     def paintEvent(self,_):
         p=QPainter(self)
@@ -62,7 +65,7 @@ class Backdrop(QWidget):
         p.fillRect(self.rect(),QColor("#090a0d"))
         frame=QRectF(self.artbox())
         clip=QPainterPath()
-        clip.addRoundedRect(frame,19,19)
+        clip.addRect(frame)
         p.setClipPath(clip)
         if not self.photo.isNull():
             size=QSizeF(self.photo.size())
@@ -75,6 +78,15 @@ class Backdrop(QWidget):
             for stop,color in ((0,"#66458b"),(.30,"#423d86"),(.68,"#231b38"),(1,"#11111b")):
                 g.setColorAt(stop,QColor(color))
             p.fillRect(frame,g)
+        if getattr(self,"locked",False):
+            # The physical LightDM greeter owns this optical field. An ink veil
+            # never samples (or reveals) any portion of the locked user's screen.
+            shade=QLinearGradient(0,0,0,max(1,self.height()))
+            stops=(((0,115),(.25,135),(.43,167),(.65,216),(1,248)) if self.height()<560 else
+                   ((0,86),(.24,104),(.42,150),(.64,211),(1,245)))
+            for where,alpha in stops:
+                shade.setColorAt(where,QColor(9,9,16,alpha))
+            p.fillRect(frame,shade)
         p.setClipping(False)
 
 
@@ -90,7 +102,7 @@ class Gate(Backdrop):
         self.setStyleSheet("""
             QLabel { color:#f0f0f4; background:transparent; }
             QLabel#wordmark { font-size:17px;font-weight:550; }
-            QLabel#title { font-size:40px;font-weight:450; }
+            QLabel#title { font-size:39px;font-weight:450; }
             QLabel#caption { font-size:15px;color:#a6a6b0; }
             QLabel#fieldLabel { font-size:13px;font-weight:500; }
             QLabel#note { font-size:13px;color:#efc6bc;padding-top:7px; }
@@ -119,19 +131,23 @@ class Gate(Backdrop):
         self.clock.setParent(self)
         self.date=label("","date")
         self.date.setParent(self)
+        if self.locked: self.date.setStyleSheet("color:#eceaf2;")
         self.card=QFrame(self)
         self.card.setObjectName("card")
         col=QVBoxLayout(self.card)
         col.setContentsMargins(0,0,0,0)
         col.setSpacing(0)
-        self.title = label("Retomar sessão" if self.locked else "Iniciar sessão", "title")
+        self.title = label("Sessão bloqueada" if self.locked else "Iniciar sessão", "title")
+        if self.locked: self.title.setStyleSheet("font-size:23px;font-weight:500;")
         col.addWidget(self.title)
         col.addSpacing(7)
         self.caption = label("Entra na tua conta local.", "caption")
         self.caption.setWordWrap(True)
+        if self.locked: self.caption.setStyleSheet("color:#d7d4e0;")
         col.addWidget(self.caption)
         col.addSpacing(30)
         self.field_label = label("Utilizador", "fieldLabel")
+        self.field_label.setWordWrap(True)
         col.addWidget(self.field_label)
         col.addSpacing(7)
         self.entry = QLineEdit()
@@ -182,13 +198,16 @@ class Gate(Backdrop):
         art=self.artbox()
         w,h=self.width(),self.height()
         split=w>=790 and h>=485
+        if self.locked:
+            return self.place_locked(w,h)
         inset=max(19,min(52,round(art.width()*.071)))
         if not split:
             inset=19
         self.mark.adjustSize()
-        self.mark.move(art.left()+inset,art.top()+inset)
+        # A local user starts at the form, to the left of the panoramic field.
+        self.mark.move(inset,inset) if split else self.mark.move(art.left()+inset,art.top()+inset)
         clock_font=native_font()
-        clock_font.setPixelSize(min(108,max(62,round(art.width()*.143))) if split else (43 if art.height()>120 else 26))
+        clock_font.setPixelSize(min(96,max(54,round(art.width()*.137))) if split else (39 if art.height()>112 else 26))
         clock_font.setWeight(QFont.Weight.Light)
         self.clock.setFont(clock_font)
         self.clock.adjustSize();self.date.adjustSize()
@@ -196,9 +215,9 @@ class Gate(Backdrop):
             baseline=art.bottom()-inset
             self.date.move(art.left()+inset,baseline-self.date.height())
             self.clock.move(art.left()+inset-3,self.date.y()-self.clock.height()-2)
-            left,right=art.right()+1,w
-            width=min(370,right-left-64)
-            top,bottom=0,h
+            left,right=0,art.left()
+            width=min(390,right-left-64)
+            top,bottom=self.mark.y()+self.mark.height()+16,h-18
         else:
             self.clock.move(art.right()-inset-self.clock.width(),art.top()+inset-4)
             self.date.move(art.left()+inset,art.bottom()-inset-self.date.height())
@@ -210,6 +229,32 @@ class Gate(Backdrop):
         if height<0:
             height=lay.sizeHint().height()
         self.card.setGeometry(left+(right-left-width)//2,max(top,top+(bottom-top-height)//2),width,height)
+
+    def place_locked(self,w,h):
+        # No first-touch/key splash to dismiss: the real PAM field retains
+        # input focus, and denial/retry stay in the same LightDM conversation.
+        self.mark.adjustSize()
+        inset=max(16,min(38,w//40))
+        self.mark.move(inset,inset)
+        compact=h<560
+        font=native_font()
+        font.setPixelSize(min(104,max(42,int(h*(.108 if compact else .13)))))
+        font.setWeight(QFont.Weight.Light)
+        self.clock.setFont(font)
+        self.clock.adjustSize();self.date.adjustSize()
+        width=max(144,min(360,w-46))
+        lay=self.card.layout()
+        ch=lay.heightForWidth(width)
+        if ch<0:ch=lay.sizeHint().height()
+        gap=11 if compact else 28
+        # Keep clock, day and authentication controls in one geometrical
+        # column, including the longest refusal and retry at 640x480.
+        required=self.clock.height()+self.date.height()+gap+ch
+        top=max(15,min(round(h*.22),int((h-required)*.50)))
+        self.clock.move((w-self.clock.width())//2,top)
+        self.date.move((w-self.date.width())//2,self.clock.y()+self.clock.height()-3)
+        cy=min(h-10-ch,self.date.y()+self.date.height()+gap)
+        self.card.setGeometry((w-width)//2,max(4,cy),width,ch)
 
     def tick(self):
         now=QDateTime.currentDateTime()
@@ -252,7 +297,7 @@ class Gate(Backdrop):
         self.account = name
         self.entry.clear()
         self.feedback()
-        self.caption.setText(name)
+        self.caption.setText("Conta local · "+name)
         self.busy("waiting")
         try:
             if not self.backend.authenticate(name):

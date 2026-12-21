@@ -17,8 +17,16 @@ subprocess.run([w,"apply"],input=json.dumps(request)+"\n",text=True,check=True)
 PY
 mount /dev/vda3 /run/vetra-test
 trap 'umount /run/vetra-test || true' EXIT
-install -d -m755 /run/vetra-test/etc/vetra
-install -m644 /dev/null /run/vetra-test/etc/vetra/lock-seat-validated
+test -e /run/vetra-test/etc/vetra/installed
+test ! -e /run/vetra-test/etc/vetra/lock-seat-validated
+# Test-only observer. Use the actual installed greeter code and real LightDM;
+# add a read-only focus observer in this disposable installation only.
+install -m644 /run/vetra-ci-greeter-ready /run/vetra-test/usr/local/sbin/vetra-ci-greeter-ready.py
+mkdir -p /run/vetra-test/etc/tmpfiles.d
+echo 'd /run/vetra-ci-greeter-ready 0700 lightdm lightdm -' > /run/vetra-test/etc/tmpfiles.d/vetra-ci-greeter-ready.conf
+greeter=/run/vetra-test/usr/share/xgreeters/vetra-greeter.desktop
+grep -qxF 'Exec=/usr/bin/python3 -I /usr/local/share/vetra/greeter.py' "$greeter"
+sed -i 's|^Exec=/usr/bin/python3 -I /usr/local/share/vetra/greeter.py$|Exec=/usr/bin/python3 -I /usr/local/sbin/vetra-ci-greeter-ready.py /usr/local/share/vetra/greeter.py|' "$greeter"
 install -m755 /run/vetra-ci-session /run/vetra-test/usr/local/sbin/vetra-ci-session.py
 install -m 755 /run/vetra-ci-firstboot /run/vetra-test/usr/local/sbin/vetra-ci-firstboot
 cat > /run/vetra-test/etc/systemd/system/vetra-ci-firstboot.service <<'UNIT'

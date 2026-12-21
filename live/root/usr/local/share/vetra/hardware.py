@@ -59,7 +59,12 @@ def guard(output,mode,seconds=15,stdin=None,signal=None):
             raise DeviceError("Não foi possível aplicar a resolução.")
         announce()
         readable,_,_=select.select([inp],[],[],seconds)
-        keep=bool(readable and inp.readline().strip()=="keep")
+        requested=bool(readable and inp.readline().strip()=="keep")
+        # A virtual monitor can resize or disappear while the question is open.
+        if requested:
+            if displays(call("xrandr","--query")).get(output,{}).get("current")!=mode:
+                raise DeviceError("O ecrã mudou durante a confirmação.")
+            keep=True
         return "kept" if keep else "restored"
     finally:
         if not keep:
@@ -68,6 +73,9 @@ def guard(output,mode,seconds=15,stdin=None,signal=None):
                 cmd=["xrandr","--output",output,"--mode",old["current"]]
                 if old["rate"]: cmd+=["--rate",old["rate"]]
                 call(*cmd)
+                d=displays(call("xrandr","--query")).get(output,{})
+            if d.get("current")!=old["current"] or (old["rate"] and old["rate"]!=d.get("rate")):
+                raise DeviceError("Não foi possível confirmar a reposição do modo anterior.")
 
 def ap_mode(flags,wpa,rsn):
     auth=wpa|rsn

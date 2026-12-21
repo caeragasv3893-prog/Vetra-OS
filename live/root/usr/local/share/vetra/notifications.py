@@ -1,8 +1,8 @@
 """Native notification centre, compact status bell and non-activating banners."""
 from datetime import datetime
 import time
-from PyQt6.QtCore import Qt, QTimer, QSize, QRectF
-from PyQt6.QtGui import QPainter,QColor,QPen,QFont
+from PyQt6.QtCore import Qt, QTimer, QSize, QRectF, QDate, QLocale, QEvent
+from PyQt6.QtGui import QPainter,QColor,QPen,QFont,QFontMetrics,QKeySequence,QShortcut
 from PyQt6.QtWidgets import (QApplication,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QFrame,
     QPushButton,QListWidget,QListWidgetItem,QToolButton,QMenu,QPlainTextEdit,QStyledItemDelegate,QStyle)
 from art import icon
@@ -33,44 +33,40 @@ def action(title,fn,key=None):
     b.clicked.connect(fn)
     return b
 
+class Daymark(QWidget):
+    """Small date impression, typeset at device DPI rather than a calendar bitmap."""
+    def __init__(self,parent=None):
+        super().__init__(parent); self.setFixedSize(72,68)
+    def paintEvent(self,event):
+        p=QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); fg=self.palette().windowText().color()
+        day=QDate.currentDate(); loc=QLocale(QLocale.Language.Portuguese,QLocale.Country.Portugal)
+        muted=QColor(fg); muted.setAlpha(170); p.setPen(muted)
+        f=self.font(); f.setPointSizeF(8); f.setWeight(QFont.Weight.DemiBold); p.setFont(f)
+        p.drawText(QRectF(1,1,65,16),Qt.AlignmentFlag.AlignCenter,loc.toString(day,"MMM").strip(".").upper()+"  /")
+        f.setPointSizeF(31); f.setWeight(QFont.Weight.Light); p.setFont(f); p.setPen(fg)
+        p.drawText(QRectF(0,13,65,51),Qt.AlignmentFlag.AlignCenter,str(day.day()))
+        p.setPen(QPen(col(fg.name(),46),1)); p.drawLine(71,5,71,62); p.end()
+
 class SignalRail(QWidget):
-    """Status, filters and quiet controls belong to one coherent narrow instrument."""
+    """Horizontal filters, not a second navigation sidebar."""
     def __init__(self,parent):
-        super().__init__(parent); self.panel=parent; self.count=0; self.unread=0
-        self.setObjectName("vetraSignalRail"); self.setFixedWidth(155)
-        v=QVBoxLayout(self); v.setContentsMargins(11,14,9,10); v.setSpacing(3)
-        self.top=line("Biblioteca"); v.addWidget(self.top); v.addSpacing(10)
-        # Accessible count lives in the filter, not in an oversized passive numeral.
-        self.number=line("0"); self.number.hide()
-        self.filters=[]
-        for text,unread in (("Todas",False),("Por ler",True)):
-            b=QPushButton(text); b.setCheckable(True); b.setFixedHeight(34); b.setAccessibleName("Mostrar "+text.lower())
+        super().__init__(parent); self.panel=parent; self.number=line("0"); self.number.hide()
+        v=QHBoxLayout(self); v.setContentsMargins(0,0,0,0); v.setSpacing(3); self.filters=[]
+        for text,unread in (("Tudo",False),("Por ler",True)):
+            b=QPushButton(text); b.setCheckable(True); b.setAccessibleName("Mostrar "+text.lower())
             b.clicked.connect(lambda _,f=unread:self.panel.filter(f)); self.filters.append(b); v.addWidget(b)
-        v.addStretch(1)
-        self.quiet=action("Não incomodar",self.panel.chooseQuiet,"mute")
-        self.quiet.setMinimumHeight(32); v.addWidget(self.quiet)
-        self.stylekey=None; self.paletteUpdate()
+        v.addStretch(); self.stylekey=None; self.paletteUpdate()
     def paletteUpdate(self):
         dark=self.palette().windowText().color().lightness()>145
         if self.stylekey==dark:return
         self.stylekey=dark
-        fg="#f4f3f9" if dark else "#202237"; muted="#b2aec1" if dark else "#55586c"
-        self.top.setStyleSheet(f"font-size:10pt;font-weight:500; background:transparent;color:{muted};")
+        fg,muted,selected,focus=("#f3f2f7","#b5b4be","#35353e","#c5c0e8") if dark else ("#191b25","#515260","#e3e3ed","#4f437e")
         for b in self.filters:
-            b.setStyleSheet(f"QPushButton{{border:0;border-radius:8px;padding:4px 11px;text-align:left;background:transparent;color:{muted};}}QPushButton:checked{{background:{'#30303a' if dark else '#dcdde8'};color:{fg};font-weight:600;}}QPushButton:hover{{background:{'#26262e' if dark else '#e4e5ed'};}}")
-        self.quiet.setStyleSheet(f"QPushButton{{padding:4px 7px;text-align:left;font-size:9pt;background:transparent;color:{muted};}}QPushButton:hover{{color:{fg};}}")
+            b.setStyleSheet(f"QPushButton{{border:1px solid transparent;border-radius:12px;padding:4px 11px;background:transparent;color:{muted};}}QPushButton:checked,QPushButton:hover{{background:{selected};color:{fg};}}QPushButton:focus{{border:1px solid {focus};}}")
     def updateState(self,total,unread,selected):
         self.paletteUpdate(); self.number.setText(str(unread))
         for i,b in enumerate(self.filters):
-            b.setText(("Por ler    "+str(unread)) if i else ("Todas    "+str(total))); b.setChecked(bool(i)==selected)
-    def paintEvent(self,e):
-        from PyQt6.QtGui import QLinearGradient
-        p=QPainter(self); r=QRectF(self.rect()); dark=self.palette().windowText().color().lightness()>145
-        # The reading area and rail share one surface: only the seam catches light.
-        w=QLinearGradient(r.right()-13,0,r.right(),0)
-        w.setColorAt(0,col("#978cdb",0)); w.setColorAt(.91,col("#978cdb",12 if dark else 8)); w.setColorAt(1,col("#aaa4c6",42 if dark else 30))
-        p.fillRect(r.adjusted(r.width()-14,7,0,-7),w); p.end()
-
+            b.setText(("Por ler  "+str(unread)) if i else ("Tudo  "+str(total))); b.setChecked(bool(i)==selected)
 
 class TimelineRow(QStyledItemDelegate):
     def paint(self,p,option,index):
@@ -82,64 +78,79 @@ class TimelineRow(QStyledItemDelegate):
         selected=bool(option.state & QStyle.StateFlag.State_Selected)
         over=bool(option.state & QStyle.StateFlag.State_MouseOver)
         p.setPen(Qt.PenStyle.NoPen)
+        # One time spine; neither duplicate timestamps nor a frame for every item.
+        x,y,w=rect.left(),rect.top(),rect.width(); anchor=x+68.; bright=QColor(fg)
+        p.setPen(QPen(col(muted,55),1)); p.drawLine(int(anchor),int(y),int(anchor),int(rect.bottom()+2))
         if selected or over:
-            p.setBrush(QColor(tint if selected else hover)); p.drawRoundedRect(rect,9,9)
-        if r.get("daybreak"):
-            p.setPen(QPen(col(muted,48),.8)); p.drawLine(rect.topLeft().toPoint(),rect.topRight().toPoint())
-        x,y,w=rect.left(),rect.top(),rect.width()
-        key={"Ficheiros":"files","Arquivo":"archive","Vetra":"events","Notas":"notes","Captura":"capture","Correio":"mail"}.get(r["app"],"events")
-        icon(key,True).paint(p,QRectF(x+11,y+16,31,31).toRect())
+            pane=rect.adjusted(78,2,-1,-1); p.setBrush(col("#b2a7ed" if dark else "#77649c",18 if selected else 9)); p.setPen(Qt.PenStyle.NoPen); p.drawRoundedRect(pane,11,11)
+        if selected and option.state & QStyle.StateFlag.State_HasFocus:
+            p.setPen(QPen(col(fg,185),1.6)); p.drawLine(int(x+79),int(y+12),int(x+79),int(y+39))
+        p.setBrush(bright if r["unread"] else QColor(tint));p.setPen(QPen(col(muted,190),1));p.drawEllipse(QRectF(anchor-3,y+22,6,6))
+        key={"Ficheiros":"files","Arquivo":"archive","Vetra":"events","Notas":"notes","Captura":"capture","Correio":"mail","Calendário":"agenda"}.get(r["app"],"events")
         def text(box,value,pt,color,bold=False,align=Qt.AlignmentFlag.AlignLeft):
-            f=option.font; f.setPointSizeF(pt); f.setBold(bold); p.setFont(f); p.setPen(QColor(color))
-            text=p.fontMetrics().elidedText(value.replace("\n"," "),Qt.TextElideMode.ElideRight,int(box.width()))
+            f=QFont(option.font); f.setPointSizeF(pt); f.setBold(bold); p.setFont(f); p.setPen(QColor(color))
+            text=p.fontMetrics().elidedText(value.replace("\n"," "),Qt.TextElideMode.ElideRight,max(1,int(box.width())))
             p.drawText(box,align|Qt.AlignmentFlag.AlignVCenter,text)
-        text(QRectF(x+51,y+6,w-141,24),r["summary"] or r["app"],10.5,fg,bool(r["unread"]))
-        text(QRectF(x+51,y+32,w-70,16),r["app"]+("  ·  "+r["body"] if r["body"] else ""),8.5,muted)
-        text(QRectF(rect.right()-84,y+6,64,20),when(r["stamp"]),8.5,muted,False,Qt.AlignmentFlag.AlignRight)
-        if r["unread"]:
-            p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(fg)); p.drawEllipse(QRectF(rect.right()-13,y+15,4,4))
+        stamp=datetime.fromtimestamp(r["stamp"]) if r["stamp"] else None
+        text(QRectF(x+1,y+13,55,22),stamp.strftime("%H:%M") if stamp else "—",9,muted,False,Qt.AlignmentFlag.AlignRight)
+        if r.get("daybreak") and stamp: text(QRectF(x,y+36,57,17),stamp.strftime("%d/%m"),8,muted,False,Qt.AlignmentFlag.AlignRight)
+        icon(key,True).paint(p,QRectF(x+90,y+11,21,21).toRect())
+        text(QRectF(x+119,y+9,w-134,22),r["app"],9,muted)
+        text(QRectF(x+90,y+33,w-109,24),r["summary"] or r["app"],12.3,fg,True)
+        if r["body"]: text(QRectF(x+90,y+58,w-106,19),r["body"],9.3,muted)
         p.restore()
 
 class NotificationCenter(QWidget):
-    def __init__(self,parent=None,book=None):
-        super().__init__(parent)
+    def __init__(self,parent=None,book=None,*,menu=False):
+        super().__init__(parent); self.menuMode=menu
         self.book=book or local(); self.last=-1
         self.setObjectName("vetraNotificationCenter")
         self.unreadOnly=False
-        host=QHBoxLayout(self); host.setContentsMargins(0,0,0,0); host.setSpacing(17)
-        self.rail=SignalRail(self); host.addWidget(self.rail)
-        self.quiet=self.rail.quiet
-        self.reading=QFrame(); self.reading.setObjectName("vetraInboxReading")
-        host.addWidget(self.reading,1)
-        v=QVBoxLayout(self.reading); v.setContentsMargins(12,13,12,10); v.setSpacing(7)
-        head=QHBoxLayout(); v.addLayout(head)
-        self.header=line("Caixa de entrada","pageTitle"); head.addWidget(self.header); head.addStretch()
-        self.stats=line("","hint"); v.addWidget(self.stats)
+        host=QVBoxLayout(self); host.setContentsMargins(5,2,5,4) if menu else host.setContentsMargins(14,8,14,10); host.setSpacing(0)
+        self.reading=QFrame(); self.reading.setObjectName("vetraInboxReading"); host.addWidget(self.reading)
+        v=QVBoxLayout(self.reading); v.setContentsMargins(0,0,0,0);v.setSpacing(7)
+        head=QHBoxLayout(); head.setSpacing(14); v.addLayout(head)
+        if not menu: head.addWidget(Daymark(self))
+        titlecol=QVBoxLayout(); titlecol.setSpacing(1); head.addLayout(titlecol,1)
+        self.header=line("Notificações" if menu else "Atividade"); self.header.setStyleSheet("font-size:15pt;font-weight:600;" if menu else "font-size:21pt;font-weight:600;");titlecol.addWidget(self.header)
+        self.stats=line("","hint");titlecol.addWidget(self.stats)
+        self.quiet=action("Não incomodar",self.chooseQuiet,"mute");self.quiet.setAccessibleName("Configurar Não incomodar"); head.addWidget(self.quiet)
+        nav=QHBoxLayout(); v.addLayout(nav); self.rail=SignalRail(self);nav.addWidget(self.rail,1)
+        self.all=action("Marcar todas como lidas",self.markAll); nav.addWidget(self.all)
         self.list=QListWidget(); self.list.setAccessibleName("Histórico de notificações")
         self.list.setStyleSheet("QListWidget{background:transparent;border:0;padding:0;outline:0;}"); self.list.setItemDelegate(TimelineRow(self.list)); self.list.setMouseTracking(True)
-        self.list.setAlternatingRowColors(False); self.list.setUniformItemSizes(True); v.addWidget(self.list,3)
+        self.list.setAlternatingRowColors(False); self.list.setUniformItemSizes(False); v.addWidget(self.list,3)
         self.empty=line("Ainda não recebeste notificações."); self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         v.addWidget(self.empty,2)
         self.detail=QPlainTextEdit(); self.detail.setReadOnly(True); self.detail.setAccessibleName("Detalhe da notificação")
         self.detail.setMaximumHeight(100); v.addWidget(self.detail)
-        foot=QHBoxLayout(); v.addLayout(foot)
-        self.read=action("Marcar como lida",self.mark)
-        self.all=action("Ler todas",self.markAll)
-        self.remove=action("Dispensar",self.dismiss,"close")
-        for b in (self.read,self.all,self.remove): b.setStyleSheet("QPushButton{font-size:9pt;padding:5px 8px;}"); foot.addWidget(b)
-        foot.addStretch()
+        self.tools=QWidget(self.list.viewport()); self.tools.setAccessibleName("Ações da notificação selecionada")
+        foot=QHBoxLayout(self.tools); foot.setContentsMargins(0,0,0,0); foot.setSpacing(4)
+        self.read=action("Marcar como lida",self.mark); self.remove=action("Dispensar",self.dismiss)
+        for q in (self.read,self.remove):
+            q.setStyleSheet("QPushButton{font-size:8.5pt; padding:2px 6px; min-height:20px; border:0;}QPushButton:focus{border:1px solid palette(highlight);}")
+            foot.addWidget(q)
+        self.tools.adjustSize(); self.list.verticalScrollBar().valueChanged.connect(self.placeActions)
+        self.list.viewport().installEventFilter(self)
+        self.shortDelete=QShortcut(QKeySequence(Qt.Key.Key_Delete),self.list,activated=self.dismiss); self.shortDelete.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.list.currentItemChanged.connect(self.selected); self.list.itemActivated.connect(lambda *_:self.mark(True))
         self.poll=QTimer(self); self.poll.timeout.connect(self.refresh); self.poll.start(1000)
         self.byid={}; self._palettekey=None; self.refresh(True)
     def filter(self,value):
         self.unreadOnly=value
-        self.header.setText("Por ler" if value else "Caixa de entrada")
+        self.header.setText("Notificações" if self.menuMode else "Atividade")
         self.refresh(True)
-    def resizeEvent(self,event):
-        super().resizeEvent(event)
-        self.rail.setFixedWidth(131 if self.width()<590 else 155)
-    def paintEvent(self,event):
-        super().paintEvent(event)
+    def eventFilter(self,obj,event):
+        if hasattr(self,"list") and obj is self.list.viewport() and event.type()==QEvent.Type.Resize:
+            QTimer.singleShot(0,self.placeActions)
+            if hasattr(self,"detail"):QTimer.singleShot(0,self.updateDetail)
+        return super().eventFilter(obj,event)
+    def placeActions(self,*_):
+        item=self.list.currentItem()
+        if item is None or not self.list.isVisible(): self.tools.hide(); return
+        r=self.list.visualItemRect(item); self.tools.adjustSize()
+        self.tools.move(r.left()+89,r.top()+83)
+        self.tools.setVisible(self.list.viewport().rect().intersects(r)); self.tools.raise_()
     def applyColors(self):
         dark=self.palette().windowText().color().lightness()>145
         if dark==self._palettekey: return
@@ -164,8 +175,9 @@ class NotificationCenter(QWidget):
             r["daybreak"]=lastday is not None and lastday!=day; lastday=day
             text=r["summary"].replace("\n"," ") or r["app"]
             item=QListWidgetItem(text); item.setData(Qt.ItemDataRole.UserRole+1,r)
-            item.setData(Qt.ItemDataRole.UserRole,r["id"]); item.setSizeHint(QSize(0,64))
+            item.setData(Qt.ItemDataRole.UserRole,r["id"]); item.setSizeHint(QSize(0,83))
             item.setData(Qt.ItemDataRole.AccessibleTextRole,("Por ler: " if r["unread"] else "")+text)
+            item.setData(Qt.ItemDataRole.AccessibleDescriptionRole,r["body"])
             self.list.addItem(item)
             if r["id"]==wid: selected=item
         if selected: self.list.setCurrentItem(selected)
@@ -181,10 +193,30 @@ class NotificationCenter(QWidget):
         return item.data(Qt.ItemDataRole.UserRole) if item else None
     def selected(self,*_):
         r=self.byid.get(self.selectedId())
-        self.detail.setVisible(bool(r and r["body"] and (len(r["body"])>65 or "\n" in r["body"]))); self.read.setEnabled(bool(r)); self.remove.setEnabled(bool(r))
+        item=self.list.currentItem()
+        for i in range(self.list.count()):
+            row=self.list.item(i); size=QSize(0,115 if row==item else 83)
+            if row.sizeHint()!=size: row.setSizeHint(size)
+        self.updateDetail(); self.read.setEnabled(bool(r)); self.remove.setEnabled(bool(r))
         if r:
-            self.detail.setPlainText(r['body'])
             self.read.setText("Marcar como lida" if r['unread'] else "Marcar por ler")
+        self.placeActions(); QTimer.singleShot(0,self.placeActions)
+    def updateDetail(self):
+        # Compare actual glyph advances in the two row fonts. A short string can
+        # still elide on a narrow panel; never hide the end of the selected notice.
+        row=getattr(self,"byid",{}).get(self.selectedId())
+        if not row:self.detail.clear();self.detail.hide();return
+        width=self.list.viewport().width(); title=row["summary"] or row["app"];body=row["body"]
+        def clipped(value,pt,bold,gutter):
+            f=QFont(self.list.font());f.setPointSizeF(pt);f.setBold(bold)
+            return "\n" in value or QFontMetrics(f).horizontalAdvance(value)>max(1,width-gutter-4)
+        head=clipped(title,12.3,True,109);tail=clipped(body,9.3,False,106)
+        text=("\n".join(filter(None,(title,body))) if head else body) if head or tail else ""
+        if self.detail.toPlainText()!=text:self.detail.setPlainText(text)
+        if text:
+            self.detail.setMaximumHeight(min(122,max(64,self.height()//4)))
+            self.detail.setAccessibleName("Texto integral da notificação")
+        self.detail.setVisible(bool(text))
     def mark(self,only_read=False):
         r=self.byid.get(self.selectedId())
         if r: self.book.mark(r['id'],True if only_read else bool(r['unread']))
@@ -227,13 +259,13 @@ class Toast(QWidget):
         flags=Qt.WindowType
         super().__init__(None,flags.Tool|flags.FramelessWindowHint|flags.BypassWindowManagerHint|flags.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating); self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setObjectName("vetraNotificationBanner"); self.openCenter=openCenter; self.mid=None
+        self.setWindowTitle("Aviso do painel"); self.setObjectName("vetraNotificationBanner"); self.openCenter=openCenter; self.mid=None
         self.layout_=QVBoxLayout(self); self.layout_.setContentsMargins(50,10,15,12); self.layout_.setSpacing(1)
         self.meta=line("","hint"); self.title=line(""); self.body=line("","hint")
         self.title.setStyleSheet("font-weight:600;"); self.layout_.addWidget(self.meta); self.layout_.addWidget(self.title); self.layout_.addWidget(self.body)
     def present(self,r):
         g=QApplication.primaryScreen().availableGeometry()
-        self.mid=r["id"]; self.symbol={"Ficheiros":"files","Arquivo":"archive","Correio":"mail"}.get(r["app"],"events"); self.setFixedWidth(min(348,max(120,g.width()-32)))
+        self.mid=r["id"]; self.symbol={"Ficheiros":"files","Arquivo":"archive","Correio":"mail","Calendário":"agenda"}.get(r["app"],"events"); self.setFixedWidth(min(348,max(120,g.width()-32)))
         self.meta.setText(self.meta.fontMetrics().elidedText(r['app']+"    ·    "+when(r['stamp']),Qt.TextElideMode.ElideRight,self.width()-70))
         for w,k in ((self.title,'summary'),(self.body,'body')):
             w.setText(w.fontMetrics().elidedText(r[k].replace("\n"," "),Qt.TextElideMode.ElideRight,self.width()-70))
@@ -250,25 +282,39 @@ class Toast(QWidget):
         p.fillRect(r,col("#0f1015" if dark else "#fbfbfe")); lens(p,QRectF(0,0,45,self.height()),dark,"#9c91d8",.54)
         icon(getattr(self,"symbol","events"),True).paint(p,QRectF(9,r.center().y()-13,26,26).toRect())
         p.setClipping(False); p.setPen(QPen(col("#a59db9",62),1)); p.setBrush(Qt.BrushStyle.NoBrush); p.drawPath(clip); p.end()
+    def scrub(self):
+        self.hide(); self.mid=None; self.setAccessibleName("")
+        for label in (self.meta,self.title,self.body): label.clear()
     def mouseReleaseEvent(self,e):
         if e.button()==Qt.MouseButton.LeftButton:
             self.hide(); self.openCenter()
         super().mouseReleaseEvent(e)
 
 class Delivery:
-    def __init__(self,bell,openCenter,locked=lambda:False):
-        self.book=local(); self.bell=bell; self.toast=Toast(openCenter); self.locked=locked
+    def __init__(self,bell,openCenter,locked=lambda:False,panelVisible=lambda:False):
+        self.book=local(); self.bell=bell; self.toast=Toast(openCenter); self.locked=locked;self.panelVisible=panelVisible;self.wasLocked=bool(locked())
         self.seen=self.book.sequence(); self.rev=None; self.end=0; self.last=None
         self.timer=QTimer(bell); self.timer.timeout.connect(self.tick); self.timer.start(550)
+    def privacy(self):
+        # Consume this whole interval without reading text (even when lock and unlock
+        # both arrive before the polling timer). Nothing replays onto the unlock screen.
+        locked=bool(self.locked())
+        if self.wasLocked!=locked:
+            self.wasLocked=locked;self.seen=self.book.sequence();self.rev=None
+        if locked:
+            if self.toast.mid is not None or self.toast.isVisible():self.toast.scrub()
+            if self.bell.count or self.bell.muted:self.bell.state(0,False)
+        return locked
     def tick(self):
-        cfg=prefs(); hush=quiet(cfg); l=self.locked()
+        if self.privacy():return
+        cfg=prefs(); hush=quiet(cfg); l=False
         revision=self.book.version(); seq=self.book.sequence()
         if self.rev!=revision or self.last!=hush:
             self.bell.state(self.book.unread(),hush); self.rev,self.last=revision,hush
         if seq>self.seen:
             r=self.book.latest(); self.seen=seq
-            if r and r['seq']==seq and (not r['deadline'] or r['deadline']>time.time()) and cfg.get('alerts',True) and not hush and not l:
+            if r and r['seq']==seq and (not r['deadline'] or r['deadline']>time.time()) and cfg.get('alerts',True) and not hush and not l and not self.panelVisible():
                 self.toast.present(r); self.end=r['deadline']
         if self.toast.isVisible():
-            if l or hush or not cfg.get('alerts',True) or (self.end and time.time()>=self.end) or not self.book.db.execute("SELECT id FROM messages WHERE id=? AND unread=1",(self.toast.mid,)).fetchone():
+            if l or self.panelVisible() or hush or not cfg.get('alerts',True) or (self.end and time.time()>=self.end) or not self.book.db.execute("SELECT id FROM messages WHERE id=? AND unread=1",(self.toast.mid,)).fetchone():
                 self.toast.hide()

@@ -28,9 +28,7 @@ class Switcher(QWidget):
         selected,*members=map(int,v)
         if selected not in members: return
         g=QApplication.primaryScreen().availableGeometry()
-        cols=max(1,min(3,(g.width()-22)//167,len(members)))
-        rows=2 if g.height()>=395 else 1
-        span=cols*rows
+        cols=1;rows=max(1,min(6,(g.height()-95)//51));span=rows
         start=members.index(selected)//span*span; page=tuple(members[start:start+span])
         self.columns=cols; self.selected=selected; self.members=members; self.start=start
         page_changed=page!=self.pageids
@@ -52,13 +50,10 @@ class Switcher(QWidget):
                     if pid and not hidden and win.get_attributes().map_state==X.IsViewable:
                         def arrived(pix,i=wid,generation=tag):
                             if self.generation==generation and self.isVisible() and pix and not pix.isNull():
-                                self.images[i]=pix; self.update()
+                                self.images[i]=pix; self.fit(); self.update()
                         request_window(self,wid,pid,arrived)
                 except (error.XError,UnicodeError,TypeError,IndexError): pass
-        width=min(g.width()-8,cols*190+28); ch=min(140,max(80,(g.height()-100)//rows))
-        self.gh=ch
-        self.setFixedSize(width,15+ch*((len(page)+cols-1)//cols)+32)
-        self.move(g.center()-QPoint(self.width()//2,self.height()//2)); rounded(self,21)
+        self.fit()
         self.setAccessibleName("Alternar janelas: "+self.meta.get(selected,("Janela",))[0])
         self.root.change_property(self.atom("_VETRA_SWITCHER_COLUMNS"),Xatom.CARDINAL,32,[cols,rows])
         self.display.flush()
@@ -70,56 +65,55 @@ class Switcher(QWidget):
                 self.marker=start+(position-start)*t; self.update()
             tween(self,"_markerMotion",145,move)
         self.show(); self.raise_(); self.update()
+    def fit(self):
+        g=QApplication.primaryScreen().availableGeometry()
+        self.hasPreview=self.selected in self.images and g.width()>=580
+        self.columnW=min(366,max(120,g.width()-32))
+        self.gh=min(51,max(28,(g.height()-95)//max(1,len(self.pageids))))
+        width=min(g.width()-8,self.columnW+(min(280,g.width()-self.columnW-24) if self.hasPreview else 0))
+        height=56+self.gh*len(self.pageids)
+        if self.hasPreview:
+            height=max(height,min(205,g.height()-12))
+        self.setFixedSize(width,height); self.move(g.center()-QPoint(width//2,height//2));rounded(self,18)
     def paintEvent(self,e):
-        p=QPainter(self); p.setRenderHints(QPainter.RenderHint.Antialiasing|QPainter.RenderHint.SmoothPixmapTransform)
+        from PyQt6.QtGui import QFont
+        p=QPainter(self);p.setRenderHints(QPainter.RenderHint.Antialiasing|QPainter.RenderHint.SmoothPixmapTransform)
         dark=self.palette().windowText().color().lightness()>145
-        if dark: bg,base,fg,hover,tint,muted="#0b0b0f","#111119","#f2f1f7","#19191f","#25242f","#acabb7"
-        else: bg,base,fg,hover,tint,muted="#fafafd","#f1f1f7","#1c1c25","#e5e5ee","#dedeea","#5b5c6e"
-        shell=QRectF(self.rect()).adjusted(.55,.55,-.55,-.55)
-        path=QPainterPath(); path.addRoundedRect(shell,21,21)
-        p.setClipPath(path); p.fillRect(shell,QColor(bg))
-        halo=QRadialGradient(QPointF(shell.left()+22,shell.top()-30),shell.width()*.56)
-        halo.setColorAt(0,col("#8c86db",34 if dark else 24)); halo.setColorAt(1,col("#8c86db",0))
-        p.fillRect(shell,halo); p.setClipping(False); p.setBrush(Qt.BrushStyle.NoBrush); p.setPen(QPen(col(muted,72),1)); p.drawPath(path)
-        def txt(rect,s,size,color,bold=False):
-            f=self.font(); f.setPointSizeF(size); f.setBold(bold); p.setFont(f); p.setPen(QColor(color))
-            text=p.fontMetrics().elidedText(s,Qt.TextElideMode.ElideRight,int(rect.width()))
-            p.drawText(rect,Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,text)
-        self.cards=[]
-        if not self.members: p.end(); return
-        width=(self.width()-24)/self.columns
+        bg,fg,muted,active=("#101014","#f5f4fa","#adaeba","#2a2932") if dark else ("#f8f8fb","#23212a","#606272","#e4e3eb")
+        rect=QRectF(self.rect()).adjusted(.6,.6,-.6,-.6);frame=QPainterPath();frame.addRoundedRect(rect,18,18)
+        p.setPen(QPen(col(muted,103),1));p.setBrush(QColor(bg));p.drawPath(frame);self.cards=[]
+        if not self.members:p.end();return
+        def txt(rect,s,pt,color,weight=QFont.Weight.Normal,align=Qt.AlignmentFlag.AlignLeft):
+            f=QFont(self.font());f.setPointSizeF(pt);f.setWeight(weight);p.setFont(f);p.setPen(QColor(color))
+            text=p.fontMetrics().elidedText(s,Qt.TextElideMode.ElideRight,max(1,int(rect.width())))
+            p.drawText(rect,align|Qt.AlignmentFlag.AlignVCenter,text)
+        if self.hasPreview:
+            # Only real, opt-in window surface pixels appear here; never draw a stand-in.
+            bounds=QRectF(self.columnW+7,10,self.width()-self.columnW-18,self.height()-20)
+            raw=self.images[self.selected]; size=raw.size().scaled(bounds.size().toSize(),Qt.AspectRatioMode.KeepAspectRatio)
+            # Do not enlarge source pixels above their logical dimensions.
+            if size.width()>raw.width():size=raw.size()
+            dest=QRectF(0,0,size.width(),size.height());dest.moveCenter(bounds.center());clip=QPainterPath();clip.addRoundedRect(dest,7,7)
+            p.save();p.setClipPath(clip);p.drawPixmap(dest,raw,QRectF(raw.rect()));p.restore()
+            p.setPen(QPen(col(muted,62),1));p.drawLine(self.columnW,16,self.columnW,self.height()-16)
+        # One continuous reading order, whether or not a content preview exists.
+        txt(QRectF(16,6,self.columnW-60,22),"ALTERNAR",8.1,muted,QFont.Weight.DemiBold)
+        txt(QRectF(self.columnW-52,6,36,22),f"{self.members.index(self.selected)+1}/{len(self.members)}",8.5,muted,align=Qt.AlignmentFlag.AlignRight)
         for n,i in enumerate(self.pageids):
-            r=QRectF(12+n%self.columns*width,12+n//self.columns*self.gh,width-6,self.gh-5); self.cards.append((r,i))
-            active=i==self.selected
-            border=col("#ecebf7" if dark else "#393546",153 if active else 0)
-            p.setBrush(QColor(tint) if active else Qt.BrushStyle.NoBrush); p.setPen(QPen(border,1.1))
-            p.drawRoundedRect(r,12,12)
+            r=QRectF(8,31+n*self.gh,self.columnW-16,self.gh-2);self.cards.append((r,i))
+            if i==self.selected:
+                p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor(active));p.drawRoundedRect(r,9,9)
+            # Marker moves with keyboard without ever changing the real focus.
             title,key,space,hidden=self.meta.get(i,("Janela","tasks","",False))
-            slot=r.adjusted(4,4,-4,-43); clip=QPainterPath(); clip.addRoundedRect(slot,9,9)
-            p.save(); p.setClipPath(clip)
-            if i in self.images: p.fillRect(slot,QColor(base))
-            if i in self.images:
-                image=self.images[i]; sz=image.size().scaled(slot.size().toSize(),Qt.AspectRatioMode.KeepAspectRatio)
-                dest=QRectF(0,0,sz.width(),sz.height()); dest.moveCenter(slot.center())
-                p.drawPixmap(dest,image,QRectF(image.rect()))
-            else:
-                # If unavailable or minimized, show its actual identity, not a fake thumbnail.
-                size=min(42,max(12,int(slot.height()-8))); target=QRectF(0,0,size,size)
-                target.moveCenter(slot.center()); icon(key,True).paint(p,target.toRect())
-            p.restore()
-            split=title.split(" · ",1); caption=split[-1]
-            context=(" · ".join((split[0],space)) if len(split)==2 else space)+(" · minimizada" if hidden else "")
-            txt(QRectF(r.left()+11,r.bottom()-41,r.width()-20,21),caption,10.5,fg,True)
-            txt(QRectF(r.left()+11,r.bottom()-22,r.width()-20,17),context,8.5,muted)
-        # A soft optical index glides along the shelf independently of keyboard focus.
+            icon(key,True).paint(p,QRectF(r.left()+11,r.center().y()-14,28,28).toRect())
+            parts=title.split(" · ",1); context=(parts[0]+"   ·   " if len(parts)>1 else "")+space
+            if hidden:context+="   ·   minimizada"
+            txt(QRectF(r.left()+49,r.top()+2,r.width()-60,r.height()*.51),parts[-1],11,fg,QFont.Weight.DemiBold)
+            txt(QRectF(r.left()+49,r.top()+r.height()*.51,r.width()-60,r.height()*.45),context,8.5,muted)
         if self.pageids and self.markerTarget is not None:
-            marker=min(len(self.pageids)-1,max(0.,self.marker)); row=self.markerTarget//self.columns
-            x=12+(marker%self.columns+.5)*width
-            y=12+row*self.gh+self.gh-4
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(col("#b4adff" if dark else "#655a91",188)); p.drawRoundedRect(QRectF(x-13,y-1.6,26,2),1,1)
-        txt(QRectF(18,self.height()-29,self.width()-100,20),"Solta Alt para mudar.",8.5,muted)
-        txt(QRectF(self.width()-54,self.height()-29,46,20),f"{self.members.index(self.selected)+1} / {len(self.members)}",8.5,muted)
+            marker=min(len(self.pageids)-1,max(0.,self.marker));y=31+(marker+.5)*self.gh
+            p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor(fg));p.drawRoundedRect(QRectF(4,y-6,2,12),1,1)
+        txt(QRectF(16,self.height()-22,self.columnW-32,15),"Solta Alt para mudar",8,muted)
         p.end()
     def mouseReleaseEvent(self,e):
         if e.button()==Qt.MouseButton.LeftButton:

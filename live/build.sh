@@ -19,7 +19,7 @@ rm -f "$root/etc/os-release"
 cp -a live/root/. "$root/"
 # Ship the native test gate alongside the CI-only guest checks.
 mkdir -p "$root/usr/local/share/vetra/tests"
-cp live/tests/dock_preview_smoke.py live/tests/native_apps_smoke.py live/tests/notification_bus_smoke.py live/tests/notification_ui_smoke.py tools/test_vector_icons.py tools/test-desktop-refresh.py tools/test_preferences.py "$root/usr/local/share/vetra/tests/"
+cp live/tests/dock_preview_smoke.py live/tests/native_apps_smoke.py live/tests/notification_bus_smoke.py live/tests/notification_ui_smoke.py live/tests/notification_panel_x11.py tools/test_vector_icons.py tools/test-desktop-refresh.py tools/test_preferences.py "$root/usr/local/share/vetra/tests/"
 find "$root/usr/local/bin" -type f -exec chmod 755 {} +
 chmod 0755 "$root/usr/local/sbin/vetra-enable-login"
 mkdir -p "$root/home/vetra"/{"Ambiente de Trabalho",Transferências,Modelos,Público,Documentos,Música,Imagens,Vídeos}

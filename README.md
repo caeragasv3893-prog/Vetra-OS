@@ -1,6 +1,6 @@
 # Vetra OS
 
-**Vetra OS 0.12.0 Live** arranca diretamente no Vetra Desktop. O gestor de janelas, a barra, o menu Iniciar e as aplicações são desenvolvidos neste repositório. A base usa Linux, pacotes Debian 13, Xorg e Qt 6. A sessão funciona sem KDE, GNOME ou outro ambiente de trabalho pré-instalado.
+**Vetra OS 0.13.0 Live** arranca diretamente no Vetra Desktop. O gestor de janelas, a barra, o menu Iniciar e as aplicações são desenvolvidos neste repositório. A base usa Linux, pacotes Debian 13, Xorg e Qt 6. A sessão funciona sem KDE, GNOME ou outro ambiente de trabalho pré-instalado.
 
 ## Visão geral
 
@@ -12,7 +12,7 @@ Em Ficheiros, a barra de localização mostra a pasta atual. Ctrl + L permite es
 
 ## Aparência
 
-O Vetra 0.12 abre com o tema Noite e o fundo Eclipse. Em **Personalizar**, escolhe Pérola para a variante clara Luz. Seda e Giz estão disponíveis na galeria. Os fundos definidos pelo utilizador têm prioridade. Para voltar à seleção automática usa **Definições → Fundo → Usar o fundo do tema**.
+O Vetra 0.13 abre com o tema Noite e o fundo Eclipse. Em **Personalizar**, escolhe Pérola para a variante clara Luz. Seda e Giz estão disponíveis na galeria. Os fundos definidos pelo utilizador têm prioridade. Para voltar à seleção automática usa **Definições → Fundo → Usar o fundo do tema**.
 
 O botão Vetra e o primeiro ícone do dock abrem a Visão geral. Os números ao lado do símbolo mudam de ambiente. O canto superior direito reúne os avisos, a rede, o som e o calendário. Em **Personalizar → Aparência → Reduzir movimento** podes desligar as animações de entrada, as transições e a elevação dos ícones.
 
@@ -22,6 +22,13 @@ O botão Vetra e o primeiro ícone do dock abrem a Visão geral. Os números ao 
 - Materiais de vidro baseados no fundo, difundidos e alinhados à posição do painel, com opção **Reduzir transparência**. Em **Personalizar → Aparência → Vidro ao vivo (experimental)**, ativa o compositor XRender (picom) para difundir também a janela que está por baixo das barras e dos controlos rápidos. Sem compositor disponível, usa automaticamente o efeito do wallpaper. A opção Reduzir transparência e o tema Contraste desligam o efeito. A tipografia e os controlos são desenhados por cima com nitidez.
 - Ícones vetoriais renderizados à escala física necessária, sem alterar a iconografia da 0.10, com estados de janela coerentes.
 - Ficheiros ganha uma ficha de informações (Ctrl+I), incluindo tamanho, tipo, data e cópia do caminho. Notas ganha pesquisa (Ctrl+F), guarda ficheiros UTF-8 e deteta alterações externas antes de substituir dados.
+
+### Novidades da 0.13
+
+- O sino no canto superior direito abre as notificações do sistema num painel ancorado, sem aplicação separada. Enter lê, Delete dispensa e Esc fecha. As notificações são recebidas pela API D-Bus; o conteúdo fica oculto quando a sessão instalada está bloqueada ou não pode ser verificada.
+- Na instalação, a conta local usa LightDM/PAM. A interface de retoma é independente do primeiro login. O bloqueio nesta revisão destina-se a uma sessão X11 local instalada em QEMU/KVM; VirtualBox e hardware físico não estão certificados. Consulta [entrada e bloqueio](docs/entrada-e-bloqueio.md).
+- Corrigida a reserva de espaço das barras com escalas fracionárias e a confirmação de resolução.
+- Os testes de compilação verificam a instalação num disco virtual descartável, autenticação incorreta/correta e a continuidade da sessão. As ISO são disponibilizadas só após a aprovação dos testes.
 
 ### Novidades da 0.12
 
@@ -45,7 +52,7 @@ As builds de teste desta branch ficam em **Actions → Vetra Live → Artifacts 
 Também podes transferir `Test-Vetra.ps1` da mesma versão e executar no PowerShell a partir da pasta das transferências.
 
 ```powershell
-.\Test-Vetra.ps1 -Iso .\Vetra-OS-0.12.0-Live-amd64.iso -FullScreen
+.\Test-Vetra.ps1 -Iso .\Vetra-OS-0.13.0-Live-amd64.iso -FullScreen
 ```
 
 O script verifica a soma SHA-256 e cria uma VM sem disco chamada **Vetra Live - Preview**. Se a encontrares já criada por este script, desliga-a antes de mudar de imagem. As outras VMs ficam intactas. A resolução disponível depende do adaptador virtual.

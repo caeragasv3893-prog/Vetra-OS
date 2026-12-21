@@ -184,7 +184,7 @@ p=QPainter(writer)
 p.drawText(100,300,"Vetra OS")
 p.end()
 PY
-for pair in calc:Calculadora settings:Definições monitor:Monitor photos:Imagens terminal:Terminal pdf:Documentos media:Multimédia display:Ecrã web:Navegador personal:Personalizar tasks:Tarefas agenda:Calendário writer:Escrever tables:Tabelas slides:Slides mail:Correio store:Loja voice:Gravador capture:Captura history:Histórico trash:Reciclagem events:Notificações backup:Cópias remote:Remoto devices:Dispositivos archive:Arquivo; do
+for pair in calc:Calculadora settings:Definições monitor:Monitor photos:Imagens terminal:Terminal pdf:Documentos media:Multimédia display:Ecrã web:Navegador personal:Personalizar tasks:Tarefas agenda:Calendário writer:Escrever tables:Tabelas slides:Slides mail:Correio store:Loja voice:Gravador capture:Captura history:Histórico trash:Reciclagem backup:Cópias remote:Remoto devices:Dispositivos archive:Arquivo; do
     name=${pair%:*}
     title=${pair#*:}
     if [[ $name == pdf ]]; then
@@ -226,6 +226,8 @@ QT_QPA_PLATFORM=offscreen python3 tests/test-desktop-refresh.py --require-partia
 python3 tests/test_preferences.py
 # Installed service discovery on the actual guest bus; no third-party notification content.
 python3 tests/notification_bus_smoke.py
+VETRA_ISOLATED_TEST=1 python3 tests/notification_panel_x11.py
+echo VETRA_NOTIFICATION_PANEL_OK
 echo VETRA_NOTIFICATION_BUS_OK
 QT_QPA_PLATFORM=offscreen python3 tests/notification_ui_smoke.py
 # Real application data fixture runs in a newly created HOME; no user documents.

@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QToolBu
     QLineEdit, QSlider, QFrame, QHBoxLayout, QVBoxLayout, QGridLayout, QCalendarWidget)
 from dock import DockItem,DockPeek
 from notifications import Bell,Delivery
+from notification_menu import NotificationMenu
 from session_visibility import Visibility
 from switcher import Switcher
 from desktop import Desktop
@@ -39,7 +40,7 @@ NAMES = {"files":"Ficheiros", "web":"Navegador","mail":"Correio","writer":"Escre
          "notes":"Notas","store":"Loja","settings":"Definições","terminal":"Terminal","calc":"Calculadora","media":"Multimédia",
          "photos":"Imagens","agenda":"Calendário","capture":"Captura","voice":"Gravador","pdf":"PDF","archive":"Arquivo",
          "monitor":"Monitor","devices":"Dispositivos","display":"Ecrã","personal":"Personalizar","backup":"Cópias","remote":"Remoto",
-         "trash":"Reciclagem","events":"Avisos","history":"Histórico","tasks":"Tarefas","updates":"Atualizações"}
+         "trash":"Reciclagem","history":"Histórico","tasks":"Tarefas","updates":"Atualizações"}
 if "boot=live" in Path("/proc/cmdline").read_text().split(): NAMES["install"]="Instalar o Vetra OS"
 APPS = [(label,name,["vetra",name]) for name,label in NAMES.items()]
 PINNED = [0,1,6,12,11,9,8]
@@ -779,14 +780,19 @@ class Panel(Island):
         tray=self.tray.row
         tray.setSpacing(4)
         tray.setContentsMargins(7,0,6,0)
-        def open_center():
-            ids=self.groups.get("events",[])
-            if ids: run("wmctrl","-ia",hex(ids[-1]))
-            else: run("vetra","events")
         self.visibility=Visibility(self)
-        self.alerts=Bell(open_center)
-        self.delivery=Delivery(self.alerts,open_center,self.visibility.obscured)
+        self.alerts=Bell(lambda:self.notificationMenu.toggle())
+        self.notificationMenu=NotificationMenu(self.alerts,self.visibility.obscured,
+            lambda p,w:paint_material(p,w,desk,theme.colors(desk.cfg)[0],"sheet",19))
+        self.delivery=Delivery(self.alerts,self.notificationMenu.present,self.visibility.obscured,self.notificationMenu.isVisible)
         self.switcher=Switcher(D,ROOT,atom,self.visibility.obscured)
+        def privacy():
+            if self.delivery.privacy():
+                self.notificationMenu.dismissPrivate()
+                if self.peek.pending or self.peek.isVisible(): self.peek.dismiss()
+                if self.switcher.isVisible(): self.switcher.sync()
+        self.privacy=privacy
+        if hasattr(self.visibility,"changed"):self.visibility.changed.connect(self.privacy)
         self._switch_atom=atom("_VETRA_SWITCHER")
         ROOT.change_attributes(event_mask=X.PropertyChangeMask)
         tray.addWidget(self.alerts)
@@ -799,7 +805,7 @@ class Panel(Island):
         self.clock=StripClock()
         self.clock.clicked.connect(lambda:self.toggle(self.calendar))
         tray.addWidget(self.clock)
-        desk.surfaces=[self,self.brand,self.tray,self.quick,self.calendar,self.launcher]
+        desk.surfaces=[self,self.brand,self.tray,self.quick,self.calendar,self.launcher,self.notificationMenu]
         self.groups={}
         self.tick()
         self.win=D.create_resource_object("window",int(self.winId()))
@@ -810,6 +816,7 @@ class Panel(Island):
         self.brand.show()
         self.tray.show()
         APP.primaryScreen().geometryChanged.connect(self.position)
+        APP.primaryScreen().logicalDotsPerInchChanged.connect(self.position)
         self.watch=QTimer(self)
         self.watch.timeout.connect(self.tick)
         self.watch.start(320)
@@ -838,8 +845,15 @@ class Panel(Island):
 
     def position(self,*_):
         r=APP.primaryScreen().geometry()
-        self.win.change_property(atom("_NET_WM_STRUT"),Xatom.CARDINAL,32,[0,0,48,82])
-        D.flush()
+        # X11 and its work area use physical pixels, Qt measures the bars in
+        # logical pixels. Publish the same reservation the shell actually uses.
+        ratio=APP.primaryScreen().devicePixelRatio()
+        insets=(round(48*ratio),round(82*ratio))
+        if insets!=getattr(self,"_published_insets",None):
+            self._published_insets=insets
+            self.win.change_property(atom("_NET_WM_STRUT"),Xatom.CARDINAL,32,[0,0,*insets])
+            ROOT.change_property(atom("_VETRA_PANEL_INSETS"),Xatom.CARDINAL,32,insets)
+            D.flush()
         self.align()
 
     def align(self):
@@ -869,6 +883,7 @@ class Panel(Island):
             self.move(x,r.bottom()-self.height()-11)
 
     def hover(self,item):
+        if hasattr(self,"visibility") and self.visibility.obscured(): return
         items=[self.row.itemAt(i).widget() for i in range(self.row.count())]
         icons=[w for w in items if isinstance(w,DockItem) and not w.isHidden()]
         index=icons.index(item) if item in icons else -3
@@ -929,6 +944,7 @@ class Panel(Island):
 
     def tick(self):
         self.hotkey()
+        self.privacy()
         shadows=[]
         if time.monotonic()>=self.next_status:
             self.next_status=time.monotonic()+3
@@ -1015,7 +1031,7 @@ if __name__=="__main__":
     desk.show()
     desk.lower()
     panel=Panel()
-    glass=GlassSession(APP,D,desk,[panel,panel.brand,panel.tray,panel.quick,panel.calendar])
+    glass=GlassSession(APP,D,desk,[panel,panel.brand,panel.tray,panel.quick,panel.calendar,panel.notificationMenu])
     panel.show()
     panel.raise_()
     glide(panel,panel.pos()+QPoint(0,68),panel.pos(),305)

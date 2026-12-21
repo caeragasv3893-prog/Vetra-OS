@@ -1,7 +1,7 @@
 """Tools for the Vetra desktop. Loaded in their own application processes."""
 import os,subprocess as sp,sys,shutil,json,zipfile,datetime as dt
 from pathlib import Path
-from PyQt6.QtCore import Qt,QDate,QTimer,QProcess,QSize,QUrl
+from PyQt6.QtCore import Qt,QDate,QTimer,QProcess,QSize,QUrl,QSignalBlocker
 from PyQt6.QtGui import QPixmap,QShortcut,QKeySequence
 from PyQt6.QtWidgets import (QApplication,QWidget,QLabel,QLineEdit,QPushButton,QSlider,QVBoxLayout,QHBoxLayout,QGridLayout,QPlainTextEdit,
     QFileDialog,QMessageBox,QTableWidget,QTableWidgetItem,QHeaderView,QListWidget,QListWidgetItem,QComboBox,QStackedWidget,
@@ -35,12 +35,20 @@ def cards(group=column):
 class PreferenceSwitch(QCheckBox):
     def __init__(self,title,key,default):
         super().__init__(title)
+        self.pref_key,self.pref_default=key,default
         self.setFixedHeight(34)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setChecked(bool(prefs().get(key,default)))
         self.position=float(self.isChecked())
         self.toggled.connect(lambda v:modify(**{key:v}))
         self.toggled.connect(self.slide)
+
+    def sync_pref(self,cfg):
+        current=bool(cfg.get(self.pref_key,self.pref_default))
+        if self.isChecked()!=current:
+            if hasattr(self,"_switch") and self._switch is not None:self._switch.stop()
+            with QSignalBlocker(self):self.setChecked(current)
+            self.position=float(current);self.update()
 
     def hitButton(self,pos):
         return self.rect().contains(pos)
@@ -139,6 +147,13 @@ def personal():
     toggle(panel,"Reduzir transparência","solid_surfaces",False)
     toggle(panel,"Vidro ao vivo (experimental)","live_glass",False)
     toggle(panel,"Tom quente no fundo","night",False)
+    def sync_pref_controls():
+        cfg=prefs()
+        for control in win.findChildren(PreferenceSwitch):control.sync_pref(cfg)
+        current=cfg.get("theme","Noite")
+        for swatch in group.buttons():
+            if swatch.text()==current and not swatch.isChecked():swatch.setChecked(True)
+    sync=QTimer(win);sync.timeout.connect(sync_pref_controls);sync.start(650)
     panel.addStretch()
     panel=section("Fundos","photos")
     from PyQt6.QtGui import QIcon
@@ -234,14 +249,10 @@ def calendar():
     update()
 
 def records():
-    if name=="events":
-        from notifications import NotificationCenter
-        column.addWidget(NotificationCenter(win))
-        return
     items=QListWidget()
     items.setIconSize(QSize(28,28))
     items.setStyleSheet("QListWidget::item{padding:10px;}")
-    column.addWidget(label({"events":"Notificações","trash":"Reciclagem","history":"Versões anteriores"}[name],"title"))
+    column.addWidget(label({"trash":"Reciclagem","history":"Versões anteriores"}[name],"title"))
     column.addWidget(items)
     detail=label("")
     column.addWidget(detail)
@@ -249,18 +260,15 @@ def records():
     def refresh():
         pairs.clear()
         items.clear()
-        if name=="events":
-            for time,msg in read_json(STATE/"events.json",[]): items.addItem(time+"   "+msg)
+        if name=="trash": pairs.extend(recycled())
         else:
-            if name=="trash": pairs.extend(recycled())
-            else:
-                for p in HISTORY.iterdir():
-                    data=read_json(p/"info.json",{})
-                    if data and (not args or data["path"]==args[0]):
-                        pairs.append((data["time"],Path(data["path"]),p))
-                pairs.sort(reverse=True)
-            for stamp,original,folder in pairs:
-                items.addItem(QListWidgetItem(icon(name,True),dt.datetime.fromtimestamp(stamp).strftime("  %d/%m  %H:%M   ")+str(original)))
+            for p in HISTORY.iterdir():
+                data=read_json(p/"info.json",{})
+                if data and (not args or data["path"]==args[0]):
+                    pairs.append((data["time"],Path(data["path"]),p))
+            pairs.sort(reverse=True)
+        for stamp,original,folder in pairs:
+            items.addItem(QListWidgetItem(icon(name,True),dt.datetime.fromtimestamp(stamp).strftime("  %d/%m  %H:%M   ")+str(original)))
         detail.setText("Ainda não há itens." if not items.count() else f"{items.count()} itens")
     def recover():
         if items.currentRow()<0: return
@@ -272,8 +280,7 @@ def records():
             notify("Versão recuperada em Documentos · "+target.name)
         refresh()
     bar=row()
-    if name!="events": bar.addWidget(button("Restaurar cópia",lambda:safely(win,recover),"history",True))
-    else: bar.addWidget(button("Limpar notificações",lambda:(write_json(STATE/"events.json",[]),refresh())))
+    bar.addWidget(button("Restaurar cópia",lambda:safely(win,recover),"history",True))
     bar.addWidget(button("Atualizar",refresh,"updates"))
     refresh()
 
@@ -497,6 +504,6 @@ def start():
         from office import office
         office()
     else:
-        {"agenda":calendar,"capture":capture,"voice":capture,"history":records,"events":records,
+        {"agenda":calendar,"capture":capture,"voice":capture,"history":records,
          "trash":records,"personal":personal,"tasks":tasks,"devices":devices,"store":store,
          "remote":remote,"backup":backup,"archive":archive,"mail":mail}[name]()

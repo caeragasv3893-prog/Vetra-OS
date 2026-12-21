@@ -17,7 +17,7 @@ xset s off
 xset -dpms || true
 dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP || true
 # Only an authenticated installed LightDM seat can lock. The Vetra live account has no password.
-# The explicit seat-validation marker gates lock until tested on the target display stack.
+# Only the exact installed LightDM/X11 seat class exercised in the release gate is supported.
 locker=''
 if /usr/local/bin/vetra-lock --configured; then
     /usr/bin/light-locker --no-late-locking --lock-on-suspend --no-lock-on-lid &
