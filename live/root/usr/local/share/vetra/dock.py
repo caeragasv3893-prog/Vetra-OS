@@ -27,45 +27,47 @@ class DockItem(QToolButton):
         self.key, self.title, self.groupKey = key, title, None
         self.setObjectName("vetraDock_"+key)
         self.utility = utility
-        self.lift = self.aim = 0.
+        self.dockInk=None;self._tile=None;self._artKey=None
         self.setAccessibleName(title)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedSize(50, 52)
         self.clicked.connect(lambda: action())
 
-    def hoverTo(self, value):
-        if self.aim == value: return
-        start, self.aim = self.lift, value
-        def step(t):
-            self.lift = start + (value-start)*t
-            self.update()
-        tween(self, "_lift", 145, step)
-
     def enterEvent(self, e):
         super().enterEvent(e)
-        self.parentWidget().hover(self)
+        host=self.parentWidget()
+        if not hasattr(host,'wave'):host.hover(self)
 
     def leaveEvent(self, e):
         super().leaveEvent(e)
-        self.parentWidget().hover(None)
+        host=self.parentWidget()
+        if not hasattr(host,'wave'):host.hover(None)
+
+    def refreshArt(self,ink,date):
+        # Never reload preferences / SVG files for every timer frame.
+        stamp=(ink,(date.day,date.weekday()) if self.key=="agenda" else None)
+        if stamp!=self._artKey:
+            self._artKey=stamp;self._tile=cached_icon(self.key,True,*stamp);self.update()
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         w,h=self.width(),self.height()
-        side=max(20,min(w-4,h-7,round(w*.77+5*self.lift)-2*int(self.isDown())))
-        cx,cy=w*.5,h*.5-1.5-2*self.lift+int(self.isDown())
+        box=QRectF(self.dockInk) if self.dockInk is not None else QRectF((w-w*.77)/2,(h-w*.77)/2-1,w*.77,w*.77)
+        if self.isDown():box.adjust(1,2,-1,0)
+        side=box.width();cx,cy=box.center().x(),box.center().y()
         ink=self.palette().windowText().color()
         if self.key=="more":
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(tint(ink,38))
-            p.drawRoundedRect(QRectF(cx-17,cy-17,34,34),11,11)
+            p.drawRoundedRect(box,side*.26,side*.26)
             p.setBrush(ink)
-            for x in (-7,0,7):p.drawEllipse(QRectF(cx+x-1.65,cy-1.65,3.3,3.3))
+            for x in (-7,0,7):p.drawEllipse(QRectF(cx+(x-1.65)*side/34,cy-1.65*side/34,3.3*side/34,3.3*side/34))
         else:
-            icon(self.key,True).paint(p,QRectF(cx-side*.5,cy-side*.5,side,side).toRect())
+            if self._tile is None:self._tile=icon(self.key,True)
+            self._tile.paint(p,QRectF(cx-side*.5,cy-side*.5,side,side).toRect())
         if self.property("opened"):
             p.setPen(Qt.PenStyle.NoPen);p.setBrush(tint(ink,230 if self.property("active") else 169))
             p.drawEllipse(QRectF(cx-1.8,h-4.1,3.6,3.6))
@@ -190,6 +192,7 @@ class DockPeek(QWidget):
 
     def leaveEvent(self,e):
         self.closeTimer.start(180)
+        if hasattr(self.panel,"wave"):QTimer.singleShot(0,self.panel.wave.deferred)
         super().leaveEvent(e)
 
     def clearCards(self):
@@ -249,12 +252,17 @@ class DockPeek(QWidget):
         self.outer.activate()
         self.adjustSize()
         self.resize(self.sizeHint())
-        a=self.anchor.mapToGlobal(QPoint(self.anchor.width()//2,0))
-        left=max(screen.x()+4,min(a.x()-self.width()//2,screen.right()-self.width()-3))
-        self.move(left,max(screen.y()+4,self.panel.y()-self.height()-6))
+        self.reposition()
         rounded(self,13 if records else 9)
         if not self.isVisible():self.show()
         self.raise_()
+
+    def reposition(self):
+        if not self.anchor:return
+        screen=self.anchor.screen().geometry()
+        a=self.anchor.mapToGlobal(QPoint(self.anchor.width()//2,0))
+        left=max(screen.x()+4,min(a.x()-self.width()//2,screen.right()-self.width()-3))
+        self.move(left,max(screen.y()+4,a.y()-self.height()-7))
 
     def paintEvent(self,event):
         p=QPainter(self)

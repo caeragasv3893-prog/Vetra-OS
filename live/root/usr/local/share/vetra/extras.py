@@ -143,6 +143,7 @@ def personal():
         bar.addWidget(b)
     bar.addStretch()
     toggle(panel,"Texto maior","large",False)
+    toggle(panel,"Ampliação dos ícones da Dock","dock_magnify",True)
     toggle(panel,"Reduzir movimento","still",False)
     toggle(panel,"Reduzir transparência","solid_surfaces",False)
     toggle(panel,"Vidro de fundo ao vivo","live_glass",True)

@@ -741,6 +741,9 @@ class Panel(Island):
         self.row.setSpacing(2)
         self.row.setContentsMargins(8,3,8,2)
         self.peek=DockPeek(self,lambda wid:run("wmctrl","-ia",hex(wid)))
+        from dock_wave import DockWave
+        self.row.setEnabled(False);self.setMinimumSize(0,0);self.setMaximumSize(16777215,16777215)
+        self.wave=DockWave(self)
         self.windowInfo={}
         self.overflowKeys=[]
         self.previewMeta={}
@@ -951,15 +954,10 @@ class Panel(Island):
         for b in icons:
             visible=b in shown
             if b.isHidden()==visible:b.setVisible(visible)
-            b.setFixedSize(slot,height-9)
-        self.overflow.setFixedSize(slot,height-9)
         self.overflow.setVisible(more)
-        self.row.activate()
-        self.setFixedSize(self.row.sizeHint().width(),height)
         self.railAlignment=desk.cfg.get("align","center")
-        x=r.left()+8 if self.railAlignment=="left" else r.x()+(r.width()-self.width())//2
-        if not hasattr(self,"_glide") or self._glide is None or not self._glide.state().value:
-            self.move(x,r.bottom()+1-self.height()-4)
+        visible=[b for b in items if isinstance(b,DockItem) and not b.isHidden()]
+        self.wave.assign(visible,slot,height,r,self.railAlignment,self.divider)
 
     def paintEvent(self,event):
         # GlassSession invalidates this registered surface immediately when
@@ -971,7 +969,7 @@ class Panel(Island):
 
     def resizeEvent(self,event):
         QWidget.resizeEvent(self,event)
-        rounded(self,round(min(30,self.height()*.33)))
+        if not hasattr(self,"wave"):rounded(self,round(min(30,self.height()*.33)))
 
     def refreshDesktop(self):
         desk.refresh()
@@ -996,11 +994,6 @@ class Panel(Island):
 
     def hover(self,item):
         if hasattr(self,"visibility") and (self.visibility.obscured() or APP.activePopupWidget()):item=None
-        items=[self.row.itemAt(i).widget() for i in range(self.row.count())]
-        icons=[w for w in items if isinstance(w,DockItem) and not w.isHidden()]
-        index=icons.index(item) if item in icons else -3
-        for i,b in enumerate(icons):
-            b.hoverTo(1. if i==index else .14 if abs(i-index)==1 else 0.)
         self.peek.schedule(item)
 
     def peekRecords(self,item):
@@ -1179,10 +1172,12 @@ class Panel(Island):
                 self.extra[i]=b
                 self.row.insertWidget(self.row.indexOf(self.overflow),b)
         for i,b in {**self.pins,**self.extra}.items():
+            b.refreshArt(theme.colors(desk.cfg)[2],now)
             for name,val in (("opened",i in self.groups),("active",self.active in self.groups.get(i,[]))):
                 if b.property(name)!=val:
                     b.setProperty(name,val)
                     b.update()
+        self.wave.preferences(desk.cfg)
         self.notch.setComposited(getattr(desk,"live_glass_active",False))
         refit=self.notch.applyPreferences(desk.cfg)
         if refit or changed or getattr(self,"railAlignment",None)!=desk.cfg.get("align","center"):self.align()

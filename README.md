@@ -19,6 +19,7 @@ O menu Vetra fica no topo esquerdo e o Dock no fundo. **Ctrl+Esc** abre a Visão
 ### Novidades da 0.16
 
 - Dock inferior, menus no topo, controlo e notificações redesenhados, novos ícones vetoriais e janelas com cantos contínuos.
+- Os ícones da Dock ampliam-se progressivamente sob o cursor, afastando também os vizinhos. O efeito pode ser desativado em Personalizar e respeita Reduzir movimento.
 - Em **Definições → Personalização**, escolhe Notch (predefinição) ou Ilha no centro do topo, tamanho e modo de abertura.
 - O vidro ao vivo usa o compositor Picom do Vetra para desfocar as janelas reais atrás de superfícies compatíveis. O caminho GLX tenta usar dual-Kawase; quando indisponível, há uma alternativa XRender com Gaussian blur ou superfícies opacas. Não usa capturas do conteúdo de outras aplicações. A opção de superfícies opacas e o alto contraste desativam o efeito; o desempenho depende da aceleração disponível.
 - Ficheiros inclui quatro vistas, etiquetas, atalhos, pesquisa recursiva e barra de ferramentas que se adapta à largura da janela.

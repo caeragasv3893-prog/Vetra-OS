@@ -41,10 +41,16 @@ def draw_menu_background(p, widget, desk):
 
 def draw_dock(p, w, desk):
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    radius=min(30.,w.height()*.33)
+    wave=getattr(w,"wave",None);box=wave.shelf if wave and not wave.shelf.isEmpty() else w.rect()
+    radius=min(30.,box.height()*.33)
     base=colors(desk.cfg)[0]
     if Path(desk.last).name in ("Luz.jpg","Eclipse.jpg") and not desk.cfg.get("solid_surfaces") and desk.cfg.get("theme")!="Contraste":base="#555961"
-    paint_material(p,w,desk,base,"dock",radius)
+    if box.y():
+        live=bool(getattr(desk,"live_glass_active",False)) and not desk.cfg.get("solid_surfaces") and desk.cfg.get("theme")!="Contraste"
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        p.fillRect(w.rect(),Qt.GlobalColor.transparent if live else QColor(base))
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+    paint_material(p,w,desk,base,"dock",radius,box)
 
 
 class ShellMenu(QMenu):

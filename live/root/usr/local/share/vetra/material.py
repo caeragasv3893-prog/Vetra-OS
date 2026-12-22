@@ -74,9 +74,9 @@ def live_surface(surface,desktop):
     return bool(getattr(desktop,"live_glass_active",False))
 
 
-def paint_material(p,surface,desktop,base_color,role,radius=0):
+def paint_material(p,surface,desktop,base_color,role,radius=0,bounds=None):
     """Fill once. Only the compositor blurs/recomposes moving windows."""
-    box=QRectF(surface.rect())
+    box=QRectF(surface.rect() if bounds is None else bounds)
     if box.isEmpty():return
     p.save()
     try:
