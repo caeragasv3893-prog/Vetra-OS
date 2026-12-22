@@ -36,7 +36,7 @@ class ValuePicker(QComboBox):
 
 
 class NavItem(QStyledItemDelegate):
-    def sizeHint(self,option,index):return QSize(145,40)
+    def sizeHint(self,option,index):return QSize(145,29)
     def paint(self,p,option,index):
         p.save();p.setRenderHint(QPainter.RenderHint.Antialiasing);r=QRectF(option.rect).adjusted(2,1,-2,-1)
         dark,fg,muted,surface,stroke=colors()
@@ -44,22 +44,22 @@ class NavItem(QStyledItemDelegate):
         hover=bool(option.state&QStyle.StateFlag.State_MouseOver)
         p.setPen(NO)
         if selected or hover:
-            p.setBrush(QColor(("#34343a" if dark else "#e5e6e9") if selected else ("#29292d" if dark else "#f2f2f6")))
-            p.drawRoundedRect(r,12,12)
+            p.setBrush(QColor(theme.colors()[5] if selected else ("#29292d" if dark else "#f2f2f6")))
+            p.drawRoundedRect(r,7,7)
         if selected and option.state&QStyle.StateFlag.State_HasFocus:
             p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(line(fg,90));p.drawRoundedRect(r.adjusted(.5,.5,-.5,-.5),9,9)
         key=index.data(Qt.ItemDataRole.UserRole)
         if key:
             swatch={"display":"#247adf","photos":"#a160c5","audio":"#d84b60","net":"#1380d3",
                     "devices":"#5363d4","power":"#209955","user":"#227cdf","settings":"#747985"}
-            box=QRectF(r.x()+8,r.center().y()-11,22,22)
+            box=QRectF(r.x()+8,r.center().y()-9,18,18)
             p.setPen(NO)
             p.setBrush(QColor(swatch.get(key,"#54799e")))
-            p.drawRoundedRect(box,6,6)
+            p.drawRoundedRect(box,4.9,4.9)
             cached_icon(key,False,"#ffffff").paint(p,box.adjusted(2,2,-2,-2).toRect())
-        p.setPen(QColor(fg))
-        letters(p,13,QFont.Weight.DemiBold if selected else QFont.Weight.Normal)
-        p.drawText(r.adjusted(39,0,-3,0),LEFT,p.fontMetrics().elidedText(index.data().strip(),Qt.TextElideMode.ElideRight,int(r.width()-42)))
+        p.setPen(QColor("#ffffff" if selected else fg))
+        letters(p,13,QFont.Weight.Medium if selected else QFont.Weight.Normal)
+        p.drawText(r.adjusted(32,0,-3,0),LEFT,p.fontMetrics().elidedText(index.data().strip(),Qt.TextElideMode.ElideRight,int(r.width()-42)))
         p.restore()
 
 class Preview(QWidget):

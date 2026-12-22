@@ -11,6 +11,7 @@ from PyQt6.QtGui import QPixmap, QPainter, QColor, QPen
 from PyQt6.QtWidgets import (QWidget,QFrame,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QListWidget,
     QListWidgetItem,QScrollArea,QStackedWidget,QComboBox,QSlider,QCheckBox,QFileDialog,QInputDialog,
     QLineEdit,QMessageBox,QApplication,QSizePolicy)
+from native_chrome import SIDE_WIDTH
 from hardware_visual import Preview, NavItem, ValuePicker, colors as settings_colors
 from art import icon
 import data
@@ -21,7 +22,8 @@ def text(s,style="muted"):
     w=QLabel(s);w.setWordWrap(True);w.setTextFormat(Qt.TextFormat.PlainText);w.setObjectName(style);return w
 
 def btn(s,fn,primary=False):
-    w=QPushButton(s);w.setCursor(Qt.CursorShape.PointingHandCursor)
+    from finder_controls import GlassButton
+    w=GlassButton(s);w.setProperty("glassAction",True);w.setCursor(Qt.CursorShape.PointingHandCursor)
     if primary:
         w.setObjectName("primary")
         w.setStyleSheet("QPushButton#primary:disabled {background:palette(alternate-base);color:palette(placeholder-text);}")
@@ -46,7 +48,7 @@ class Agent:
         proc.start(sys.executable,[HELPER,key])
         proc.write(json.dumps(payload).encode());proc.closeWriteChannel()
 
-titles=[("display","Ecrã","display"),("wall","Fundo","photos"),("sound","Som","audio"),
+titles=[("display","Ecrã","display"),("wall","Personalização","photos"),("sound","Som","audio"),
         ("net","Rede","net"),("bluetooth","Bluetooth","devices"),("energy","Energia","power"),
         ("access","Acessibilidade","user"),("system","Sistema","settings")]
 
@@ -55,10 +57,10 @@ class Page(QWidget):
         super().__init__()
         self.setObjectName("settingsPage")
         self.b=QVBoxLayout(self);self.b.setContentsMargins(20,8,16,12);self.b.setSpacing(9)
-        self.header=QHBoxLayout();self.header.setSpacing(8);self.header.addWidget(text(title,"settingsTitle"),1);self.b.addLayout(self.header)
-        self.b.addWidget(text(summary,"settingsLead"))
-        self.controls=QWidget()
-        self.body=QVBoxLayout(self.controls);self.body.setContentsMargins(0,7,0,0);self.body.setSpacing(8)
+        self.titleLabel=text(title,"settingsTitle");self.header=QHBoxLayout();self.header.setSpacing(8);self.header.addStretch();self.header.addWidget(self.titleLabel);self.b.addLayout(self.header)
+        self.lead=text(summary,"settingsLead");self.b.addWidget(self.lead)
+        self.controls=QFrame();self.controls.setObjectName("settingsGroup")
+        self.body=QVBoxLayout(self.controls);self.body.setContentsMargins(12,6,12,6);self.body.setSpacing(6)
         self.b.addWidget(self.controls)
         self.msg=text("","hint");self.b.addWidget(self.msg);self.b.addStretch()
         self.reader=None;self.handler=None;self.serial=0;self.mutating=False
@@ -158,17 +160,23 @@ class SettingSwitch(QCheckBox):
         else:
             p.setPen(QPen(QColor(hover),1))
             p.drawLine(r.bottomLeft(),r.bottomRight())
-        large=bool(data.prefs().get("large"));f=p.font();f.setPixelSize(16 if large else 14);f.setWeight(f.Weight.DemiBold);p.setFont(f);p.setPen(QColor(fg))
+        large=bool(data.prefs().get("large"));f=p.font();f.setPixelSize(16 if large else 14);f.setWeight(f.Weight.Normal);p.setFont(f);p.setPen(QColor(fg))
         p.drawText(r.adjusted(6,1,-57,-22),Qt.AlignmentFlag.AlignVCenter,
                    p.fontMetrics().elidedText(self.text(),Qt.TextElideMode.ElideRight,max(1,int(r.width()-72))))
         f.setWeight(f.Weight.Normal);f.setPixelSize(14 if large else 12);p.setFont(f);p.setPen(QColor(muted))
         p.drawText(r.adjusted(6,21,-57,-3),Qt.AlignmentFlag.AlignVCenter,
                    p.fontMetrics().elidedText(self.description,Qt.TextElideMode.ElideRight,max(1,int(r.width()-72))))
         tr=QRectF(r.right()-45,r.center().y()-8.5,31,17)
-        p.setPen(QPen(QColor(fg if self.isChecked() else muted),1));p.setBrush(QColor(fg if self.isChecked() else bg))
-        p.drawRoundedRect(tr,8.5,8.5)
-        p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor(bg if self.isChecked() else muted))
-        p.drawEllipse(QRectF(tr.x()+(16 if self.isChecked() else 3),tr.y()+3,11,11))
+        from PyQt6.QtGui import QLinearGradient
+        from surface_optics import curve,light
+        if self.isChecked():track=QColor(theme.colors()[5])
+        else:track=QColor("#535358" if QColor(bg).lightness()<128 else "#d7d7da")
+        grad=QLinearGradient(tr.topLeft(),tr.bottomLeft());grad.setColorAt(0,track.darker(107));grad.setColorAt(1,track.lighter(105))
+        p.fillPath(curve(tr,8.5),grad);p.strokePath(curve(tr,8.5),QPen(light(fg,20),.65))
+        thumb=QRectF(tr.x()+(15.5 if self.isChecked() else 2),tr.y()+1.8,13.4,13.4)
+        p.setPen(Qt.PenStyle.NoPen);p.setBrush(light("#000000",30));p.drawEllipse(thumb.translated(0,.7))
+        shine=QLinearGradient(thumb.topLeft(),thumb.bottomLeft());shine.setColorAt(0,QColor("#ffffff"));shine.setColorAt(1,QColor("#f4f4f5"))
+        p.setBrush(shine);p.setPen(QPen(light("#ffffff",150),.6));p.drawEllipse(thumb)
         p.end()
 
 
@@ -180,10 +188,20 @@ class Workspace(QWidget):
         main=QHBoxLayout(self);main.setContentsMargins(0,0,0,0);main.setSpacing(0)
         self.rail=QFrame();self.rail.setObjectName("settingsRail");self.rail.setFixedWidth(170)
         rail=QVBoxLayout(self.rail);rail.setContentsMargins(8,10,8,10);rail.setSpacing(7)
-        self.find=QLineEdit();self.find.setObjectName("settingsFilter");self.find.setPlaceholderText("Filtrar categorias")
+        self.find=QLineEdit();self.find.setObjectName("settingsFilter");self.find.setPlaceholderText("Pesquisar")
         self.find.setAccessibleName("Filtrar categorias de definições");self.find.setClearButtonEnabled(True)
         self.find.addAction(icon("search"),QLineEdit.ActionPosition.LeadingPosition);rail.addWidget(self.find)
-        self.railLabel=text("Definições","railCaption");rail.addWidget(self.railLabel)
+        self.railLabel=text("Definições","railCaption");self.railLabel.hide()
+        import pwd
+        try:
+            account=pwd.getpwuid(os.getuid());username=account.pw_gecos.split(",")[0] or account.pw_name
+        except (KeyError,AttributeError):username=Path.home().name
+        profile=QWidget();pr=QHBoxLayout(profile);pr.setContentsMargins(4,4,0,8);pr.setSpacing(7)
+        badge=QLabel((username or "V")[0].upper());badge.setFixedSize(30,30);badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        badge.setStyleSheet("background:#5277a4;color:white;font-size:12pt;font-weight:600;border-radius:15px;")
+        pr.addWidget(badge);bio=QVBoxLayout();bio.setSpacing(0);name=text(username,"heading");bio.addWidget(name)
+        bio.addWidget(text("Conta local","hint"));pr.addLayout(bio);pr.addStretch();rail.addWidget(profile)
+        self.profile=profile;self.history=[];self.historyPos=-1;self.inHistory=False;self.navCapsule=None
         self.nav=QListWidget();self.nav.setObjectName("settingsNav");self.nav.setItemDelegate(NavItem(self.nav))
         self.nav.setMouseTracking(True);self.nav.setAccessibleName("Categorias de definições");self.nav.setIconSize(QSize(18,18))
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);rail.addWidget(self.nav,1)
@@ -206,7 +224,10 @@ class Workspace(QWidget):
                 reload.setToolTip("Atualizar estado do dispositivo");reload.setIcon(icon("updates"));reload.setFixedSize(32,32)
                 page.header.addWidget(reload,0,Qt.AlignmentFlag.AlignVCenter)
         def switch(i):
-            self.stack.setCurrentIndex(i)
+            if i<0:return
+            if not self.inHistory and (not self.history or self.history[self.historyPos]!=i):
+                self.history=self.history[:self.historyPos+1]+[i];self.historyPos=len(self.history)-1
+            self.stack.setCurrentIndex(i);self.syncCaption()
             with QSignalBlocker(self.compactNav):self.compactNav.setCurrentIndex(i)
             self.pages[titles[i][0]].refresh(self.io)
         self.nav.currentRowChanged.connect(switch);self.compactNav.currentIndexChanged.connect(self.nav.setCurrentRow)
@@ -214,7 +235,7 @@ class Workspace(QWidget):
         from unicodedata import normalize, combining
         from PyQt6.QtGui import QShortcut,QKeySequence
         def normalized(s):return "".join(c for c in normalize("NFD",s.casefold()) if not combining(c))
-        related={"display":"resolução monitor","wall":"imagem wallpaper","net":"wi-fi internet ethernet",
+        related={"display":"resolução monitor","wall":"imagem wallpaper fundo notch ilha entalhe tamanho clique ponteiro","net":"wi-fi internet ethernet",
                  "energy":"bateria brilho energia","sound":"volume saída áudio","access":"texto contraste movimento",
                  "bluetooth":"adaptador equipamentos","system":"versão atualizações"}
         def search(value):
@@ -230,6 +251,30 @@ class Workspace(QWidget):
         self.sync_skin()
         skin=QTimer(self);skin.timeout.connect(self.sync_skin);skin.start(600)
 
+    def goHistory(self,step):
+        pos=self.historyPos+step
+        if not 0<=pos<len(self.history):return
+        self.inHistory=True;self.historyPos=pos
+        try:self.nav.setCurrentRow(self.history[pos])
+        finally:self.inHistory=False
+    def syncCaption(self):
+        owner=self.window();i=self.nav.currentRow()
+        if not hasattr(owner,"caption") or i<0:return
+        if self.navCapsule is None:
+            from finder_controls import GlassButton,capsule,mark
+            bs=[]
+            for n,tip,k in (("back","Anterior",-1),("next","Seguinte",1)):
+                b=GlassButton(mark("nav-back" if n=="back" else "nav-forward"),"");b.setIconSize(QSize(16,16));b.setAccessibleName(tip);b.setToolTip(tip);b.setFixedSize(28,27)
+                b.clicked.connect(lambda _,step=k:self.goHistory(step));bs.append(b)
+            self.navCapsule=capsule(owner.caption,bs);self.histButtons=bs
+            layout=owner.caption.layout();layout.insertWidget(layout.indexOf(owner.caption.title),self.navCapsule)
+        self.histButtons[0].setEnabled(self.historyPos>0);self.histButtons[1].setEnabled(self.historyPos+1<len(self.history))
+        owner.caption.title.setText(titles[i][1])
+        for page in self.pages.values():page.titleLabel.hide()
+    def showEvent(self,event):
+        super().showEvent(event);self.syncCaption()
+        if not getattr(self,"_initialFocusSet",False):
+            self._initialFocusSet=True;QTimer.singleShot(0,self.nav.setFocus)
     def sync_skin(self):
         import theme
         cfg=data.prefs()
@@ -240,12 +285,14 @@ class Workspace(QWidget):
         token=(cfg.get("theme"),bool(cfg.get("large")),theme.colors(cfg))
         if self._skin==token:return
         self._skin=token;dark,fg,muted,side,stroke=settings_colors()
-        large=token[1];title=25 if large else 22.5
+        large=token[1];title=18 if large else 16
         self.setStyleSheet(f"""
-            QFrame#settingsRail {{background:{side};border:1px solid {stroke};border-radius:19px;}}
+            QWidget#settingsPage {{background:{theme.colors(cfg)[1]};}}
+            QFrame#settingsGroup {{background:{"#262629" if dark else "#f5f5f6"};border:0;border-radius:10px;}}
+            QFrame#settingsRail {{background:transparent;border:0;border-radius:0;}}
             QListWidget#settingsNav {{background:transparent;border:0;outline:0;}}
-            QLineEdit#settingsFilter {{background:palette(window);color:{fg};padding:7px 5px;border:1px solid {stroke};border-radius:15px;}}
-            QLineEdit#settingsFilter:focus {{border-color:{muted};}}
+            QLineEdit#settingsFilter {{background:{"#303033" if dark else "#e9e9ea"};color:{fg};padding:3px 6px;border:1px solid {"#414145" if dark else "#dfdfe0"};border-radius:12px;}}
+            QLineEdit#settingsFilter:focus {{border-color:{theme.colors(cfg)[5]};}}
             QLabel#railCaption {{color:{muted};font-size:10pt;padding:6px 8px 0;font-weight:600;}}
             QLabel#settingsTitle {{font-size:{title}pt;font-weight:500;}}
             QLabel#settingsLead {{color:{muted};font-size:{11 if large else 10}pt;}}
@@ -262,7 +309,8 @@ class Workspace(QWidget):
         super().resizeEvent(event)
         if not hasattr(self,"rail"):return
         small=self.width()<680
-        self.rail.setFixedWidth(192)
+        side=max(170,min(260,round(self.width()*.297)))-3;self.rail.setFixedWidth(side)
+        if hasattr(self.window(),"setSidebarExtent"):self.window().setSidebarExtent(0 if small else side)
         self.rail.setVisible(not small);self.compactNav.setVisible(small)
         for p in self.pages.values():
             p.b.setContentsMargins(3 if small else 27,7 if small else 8,4 if small else 14,12)
@@ -438,7 +486,8 @@ class Workspace(QWidget):
     def access(self):
         p=Page("Acessibilidade","Leitura, movimento e contraste.")
         self.access_switches={}
-        sample=Preview("access");p.add(sample);p.body.setSpacing(3)
+        sample=Preview("access");sample.setVisible(False);p.add(sample);p.body.setSpacing(0)
+        sampleToggle=btn("Mostrar amostra de leitura",lambda:sample.setVisible(not sample.isVisible()))
         for title,key,description in (
                 ("Texto maior","large","Aumenta o corpo de texto nos controlos do Vetra."),
                 ("Reduzir movimento","still","Remove as transições animadas da interface."),
@@ -446,15 +495,18 @@ class Workspace(QWidget):
             w=SettingSwitch(title,description);self.access_switches[w]=key;w.setChecked(bool(data.prefs().get(key)));w.toggled.connect(lambda on,k=key:data.modify(**{k:on}));w.toggled.connect(sample.update);p.add(w)
         contrast=SettingSwitch("Alto contraste","Aplica o tema Contraste. Desativar restaura o tema anterior.");contrast.setChecked(data.prefs().get("theme")=="Contraste");p.add(contrast)
         def switch(on):
-            cfg=data.prefs();data.modify(theme="Contraste",before_contrast=cfg.get("theme","Noite")) if on else data.modify(theme=cfg.get("before_contrast","Noite"))
+            cfg=data.prefs();data.modify(theme="Contraste",before_contrast=cfg.get("theme","Pérola")) if on else data.modify(theme=cfg.get("before_contrast","Pérola"))
         self.access_switches[contrast]="contrast"
-        contrast.toggled.connect(switch);contrast.toggled.connect(sample.update);return p
+        contrast.toggled.connect(switch);contrast.toggled.connect(sample.update);p.actions(sampleToggle);return p
 
     def wall(self):
-        p=Page("Fundo","Escolhe uma imagem tua ou um dos fundos do Vetra.")
+        p=Page("Personalização","Fundo e painel no topo do ecrã.")
+        from notch_preferences import add_notch_options
+        sync_notch=add_notch_options(p)
+        p.add(text("Imagem de fundo","heading"))
         preview=p.add(QLabel());preview.setAlignment(Qt.AlignmentFlag.AlignLeft)
         def refresh():
-            cfg=data.prefs();std="Eclipse.jpg" if cfg.get("theme","Noite") in ("Noite","Ameixa","Contraste") else "Luz.jpg"
+            cfg=data.prefs();sync_notch(cfg);std="Eclipse.jpg" if cfg.get("theme","Pérola") in ("Noite","Ameixa","Contraste") else "Luz.jpg"
             path=cfg.get("wall") or str(Path(__file__).with_name(std))
             if path!=preview.property("wall"):
                 preview.setProperty("wall",path);pic=QPixmap(path)

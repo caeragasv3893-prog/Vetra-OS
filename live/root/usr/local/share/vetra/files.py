@@ -1,11 +1,13 @@
-from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QSizePolicy,QButtonGroup
 """Ficheiros — native Qt file browser with per-tab history."""
 import sys
 import subprocess
 from pathlib import Path
+from native_chrome import SIDE_WIDTH,COLLAPSED_WIDTH,rail_ink
+from finder_controls import capsule,mark,thumbnails,Gallery,Capsule,GlassButton
+from PyQt6.QtWidgets import QColumnView
 from file_workspace import Crumbs,EntryDelegate,kind,LOCALE,source_info,SEARCH_STYLE
-from PyQt6.QtCore import Qt, QUrl, QSize, QDir, QSortFilterProxyModel
+from PyQt6.QtCore import Qt, QUrl, QSize, QDir, QSortFilterProxyModel, QTimer, QEvent
 from PyQt6.QtGui import (QIcon, QFileSystemModel, QDesktopServices, QKeySequence,
                          QShortcut)
 from PyQt6.QtWidgets import (QApplication,QMainWindow,QWidget,QHBoxLayout,QVBoxLayout,
@@ -46,7 +48,7 @@ QListView::item:hover, QTreeView::item:hover { background:#edf2fc; }
 QLabel { padding:5px; color:#536073; }
 """)
 def tool(icon,text,tip,handler):
-    b=QPushButton(glyph(icon),text)
+    b=GlassButton(glyph(icon),text)
     b.setIconSize(QSize(18,18))
     b.setToolTip(tip)
     b.setAccessibleName(text.strip() or tip)
@@ -225,11 +227,12 @@ class FileInspector(QFrame):
 class Page(QWidget):
     def __init__(self,path):
         super().__init__()
+        self.thumbs=thumbnails()
         self.path=None
         self.history=[]
         self.inspectorOpen=False
         self.railCompact=None
-        self.railExpanded=False
+        self.railExpanded=None  # adaptive until explicitly toggled
         self.headingCompact=None
         self.cursor=-1
         self.fs=QFileSystemModel(self)
@@ -242,36 +245,32 @@ class Page(QWidget):
         self.filter.setFilterKeyColumn(0)
         self.filter.setRecursiveFilteringEnabled(False)
         layout=QVBoxLayout(self)
-        layout.setContentsMargins(7,3,5,5)
+        layout.setContentsMargins(0,0,0,0)
         layout.setSpacing(0)
         main=QHBoxLayout()
-        main.setSpacing(9)
+        main.setSpacing(0)
         from art import cached_icon,aliases
         self.rail=QFrame();self.rail.setObjectName("filesRail")
-        self.rail.setStyleSheet("""
-            QFrame#filesRail {border:0;background:#070709;border-radius:20px;}
-            QFrame#filesRail QLabel {color:#b4b6c0;background:transparent;padding:4px;}
-            QFrame#filesRail QPushButton {border-radius:12px;color:#eeeff4;background:transparent;padding:0;border:1px solid transparent;}
-            QFrame#filesRail QPushButton:hover {background:#292b32;}
-            QFrame#filesRail QPushButton:focus {border:1px solid #c6c6d0;}
-            QFrame#filesRail QPushButton[here="true"] {background:#2c2d32;color:#fff;}
-            QFrame#filesRail QPushButton[compact="true"] {border-radius:14px;}
-            QFrame#filesRail QProgressBar {background:#3c3e44;}
-            QFrame#filesRail QProgressBar::chunk {background:#b4b6be;}
-        """)
+
         side=QVBoxLayout(self.rail);self.railBody=side
-        side.setSpacing(2);side.setContentsMargins(5,6,5,6)
-        self.railGlyph=lambda name:cached_icon("rail-folder" if aliases.get(name,name)=="files" else aliases.get(name,name),False,"#f2f2f6")
+        side.setSpacing(0);side.setContentsMargins(6,0,6,6)
+        self.railGlyph=lambda name:cached_icon("rail-folder" if aliases.get(name,name)=="files" else aliases.get(name,name),False,rail_ink(self.palette(),self.window().isActiveWindow()))
         self.railSwitch=tool("panel-right","","Expandir locais",self.toggleRail)
         self.railSwitch.setFixedSize(32,28); self.railSwitch.setIcon(self.railGlyph("panel-right"))
-        side.addWidget(self.railSwitch,0,Qt.AlignmentFlag.AlignLeft)
+        self.railSwitch.setParent(self.rail);self.railSwitch.hide()
+        self.fastPlaces=[]
+        for title,ico,fn in [("Recentes","history",self.recentMenu),("Partilhado","rail-folder",lambda:self.go(HOME/"Público"))]:
+            if title=="Partilhado":(HOME/"Público").mkdir(exist_ok=True)
+            b=tool(ico,"  "+title,title,fn);b.setObjectName("place");b.setIcon(self.railGlyph(ico));b.setIconSize(QSize(16,16));b.setFixedHeight(29)
+            side.addWidget(b);self.fastPlaces.append((b,title))
+        side.addSpacing(9)
 
         compact=QApplication.primaryScreen().geometry().height()<740
         def section(title):
             caption=QLabel(title)
             caption.setObjectName("section")
             side.addWidget(caption)
-        section("Pastas")
+        section("Favoritos")
         self.places={}
         self.placeLabels=[]
         self.rarePlaces=[]
@@ -287,8 +286,8 @@ class Page(QWidget):
                 self.favoriteSlot=QVBoxLayout(self.favoriteRegion)
                 self.favoriteSlot.setSpacing(1); self.favoriteSlot.setContentsMargins(0,0,0,0)
                 side.addWidget(self.favoriteRegion)
-                side.addSpacing(4 if compact else 13)
-                section("Sistema")
+                side.addSpacing(6)
+                section("Localizações")
             b=tool(ico,"  "+title,str(p),lambda d=p:self.go(d))
             b.setObjectName("place")
             b.setFixedWidth(149)
@@ -305,6 +304,11 @@ class Page(QWidget):
         trash.setFixedHeight(29 if compact else 34)
         side.addWidget(trash)
         self.placeLabels.append((trash,"Reciclagem"))
+        side.addSpacing(8);section("Etiquetas")
+        self.tagButtons=[]
+        for title,color in self.colors:
+            b=tool("tag","  "+title,"Etiqueta: "+title,lambda t=title:self.tagMenu(t));b.setObjectName("place")
+            b.setIcon(self.colorMark(color));b.setFixedHeight(27);b.setIconSize(QSize(15,15));side.addWidget(b);self.tagButtons.append((b,title))
         self.sideSections=[side.itemAt(i).widget() for i in range(side.count()) if isinstance(side.itemAt(i).widget(),QLabel)]
         side.addStretch()
         self.pinMenu=tool("folder","","Locais e favoritos",self.openPlaces)
@@ -321,81 +325,73 @@ class Page(QWidget):
             self.space.setObjectName("hint")
             side.addWidget(self.space)
             side.addWidget(self.capacity,0,Qt.AlignmentFlag.AlignHCenter)
-            side.addSpacing(18)
+            side.addSpacing(0)
             self.storage()
         main.addWidget(self.rail)
         sheet=QFrame()
         sheet.setObjectName("browser")
         main.addWidget(sheet,1)
         body=QVBoxLayout(sheet)
-        body.setContentsMargins(18,13,16,6)
+        body.setContentsMargins(3,10,3,3)
         body.setSpacing(5)
-        heading=QHBoxLayout()
-        self.heading=heading
-        self.pageTitle=QLabel()
-        self.pageTitle.setObjectName("pageTitle")
-        self.pageTitle.setTextFormat(Qt.TextFormat.PlainText)
-        self.pageTitle.setMinimumWidth(55)
-        self.pageTitle.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
-        self.pageTitle.setStyleSheet("padding:0 2px;")
-        heading.addWidget(self.pageTitle,1)
+        self.toolbar=QWidget();self.toolbar.setObjectName("windowTools")
+        self.toolbar.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Fixed)
         self.search=QLineEdit()
         self.search.addAction(glyph("search"),QLineEdit.ActionPosition.LeadingPosition)
+        self.search.setObjectName("fileSearch");self.search.setFixedHeight(29)
         self.search.setClearButtonEnabled(True)
         self.search.setAccessibleName("Filtrar esta pasta")
         self.search.setPlaceholderText("Filtrar esta pasta")
         self.search.textChanged.connect(self.search_files)
         self.searchNativeWidth=148 if compact else 182
         self.search.setFixedWidth(self.searchNativeWidth)
-        heading.addWidget(self.search)
-        body.addLayout(heading)
-        self.commands=QHBoxLayout()
-        self.commands.setContentsMargins(0,5,0,3);self.commands.setSpacing(3)
+        self.commands=QHBoxLayout(self.toolbar)
+        self.commands.setContentsMargins(0,0,0,0);self.commands.setSpacing(3)
         self.createAnchor=tool("add","  Novo","Criar pasta ou nota",self.createMenu)
         self.createAnchor.setObjectName("newObject");self.createAnchor.setFixedHeight(30)
         # A single tactile primary action. Keep the approved Vetra folder/app art.
         self.createAnchor.setIcon(self.railGlyph("add"));self.createAnchor.setIconSize(QSize(15,15))
-        self.createAnchor.setStyleSheet("""
-            QPushButton#newObject {color:#f5f5f6;padding:2px 12px;border-radius:14px;font-weight:600;
-                border:1px solid #44454a;background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #26272a,stop:1 #141518);}
-            QPushButton#newObject:hover {background:#323337;border-color:#64666e;}
-            QPushButton#newObject:pressed {background:#111215;}
-            QPushButton#newObject:focus {border:1px solid #999ba6;}
-        """)
-        self.commands.addWidget(self.createAnchor)
+        self.createAnchor.setAccessibleName("Novo");self.createAnchor.setText("");self.createAnchor.setFixedSize(30,29)
+        self.createAnchor.setIcon(glyph("add"))
+        self.commands.addStretch(1)
         self.sortAnchor=tool("list","  Ordenar","Ordenação e densidade da vista",self.sortMenu)
         self.sortAnchor.setObjectName("orderFiles");self.sortAnchor.setFixedHeight(30)
-        self.commands.addWidget(self.sortAnchor)
-        self.commands.addStretch()
+        self.sortAnchor.setText("");self.sortAnchor.setFixedSize(30,29)
+        # Tools join intrinsic groups after all actions have been constructed.
+
         self.tight=False
-        switch=QFrame();switch.setObjectName("fileSwitch");switch.setAccessibleName("Modo de visualização")
-        switch.setFixedHeight(31)
-        switch.setStyleSheet("QFrame#fileSwitch {background:palette(window);border:1px solid palette(midlight);border-radius:14px;}")
-        modes=QHBoxLayout(switch);modes.setContentsMargins(2,1,2,1);modes.setSpacing(0)
+        switch=Capsule();switch.setObjectName("fileSwitch");switch.setAccessibleName("Modo de visualização")
+        switch.setFixedSize(136,32)
+        self.viewSwitch=switch
+        modes=QHBoxLayout(switch);modes.setContentsMargins(3,2,3,2);modes.setSpacing(0)
         self.mode=QButtonGroup(self)
-        for n,(ico,text) in enumerate([("view-list-icons","Ícones"),("view-list-details","Detalhes")]):
+        for n,(ico,text) in enumerate([("view-list-icons","Ícones"),("view-list-details","Lista"),("columns","Colunas"),("gallery","Galeria")]):
             b=tool(ico,"",text,lambda i=n:self.showView(i))
-            b.setAccessibleName(text)
+            b.setAccessibleName(text);b.setIcon(mark(ico))
             b.setCheckable(True)
             b.setObjectName("view")
-            b.setFixedSize(31,25)
+            b.setFixedSize(32,26)
             b.setIconSize(QSize(15,15))
             b.setStyleSheet("QPushButton#view {padding:2px;border-radius:11px;border:1px solid transparent;}"
-                           "QPushButton#view:checked {background:palette(midlight);}"
+                           "QPushButton#view:checked {background:palette(alternate-base);}"
                            "QPushButton#view:hover:!checked {background:palette(mid);}"
                            "QPushButton#view:focus {border:1px solid palette(placeholder-text);}")
             self.mode.addButton(b,n)
-            b.setChecked(n==1)
+            b.setChecked(n==0)
             modes.addWidget(b)
         self.commands.addWidget(switch)
         self.infoToggle=tool("panel-right","","Informação do item · Ctrl+I",self.toggleInspector)
         self.infoToggle.setObjectName("view")
         self.infoToggle.setCheckable(True)
         self.infoToggle.setFixedSize(31,30); self.infoToggle.setStyleSheet("padding:5px;")
-        self.commands.addWidget(self.infoToggle)
-        body.addLayout(self.commands)
+        self.sortGroup=capsule(self.toolbar,[self.sortAnchor]);self.commands.addWidget(self.sortGroup)
+        self.searchToggle=tool("search","","Pesquisar nesta pasta · Ctrl+F",self.toggleSearch);self.searchToggle.setFixedSize(30,28)
+        self.searchGroup=capsule(self.toolbar,[self.searchToggle]);self.search.hide()
+        self.search.editingFinished.connect(lambda:QTimer.singleShot(0,self.foldSearch))
+        self.search.installEventFilter(self)
+        self.searchOpen=False
         self.stack=QStackedWidget()
-        grid=QListView()
+        grid=QListView();grid.thumbs=self.thumbs
         grid.setViewMode(QListView.ViewMode.IconMode)
         grid.setResizeMode(QListView.ResizeMode.Adjust)
         grid.setMovement(QListView.Movement.Static)
@@ -406,7 +402,9 @@ class Page(QWidget):
         details.setRootIsDecorated(False)
         details.setItemsExpandable(False)
         details.setSortingEnabled(True)
-        self.views=[grid,details]
+        columns=QColumnView();columns.setResizeGripsVisible(True);columns.setAccessibleName("Colunas")
+        gallery=Gallery(self.thumbs);gallery.setItemDelegate(EntryDelegate(gallery,True))
+        self.views=[grid,details,columns,gallery]
         grid.setItemDelegate(EntryDelegate(grid,True))
         details.setItemDelegate(EntryDelegate(details))
         details.setSelectionBehavior(QTreeView.SelectionBehavior.SelectRows)
@@ -421,7 +419,7 @@ class Page(QWidget):
         for view in self.views:
             view.setModel(self.filter)
             view.setMouseTracking(True)
-            view.setAccessibleName("Ficheiros em grelha" if view is grid else "Ficheiros em lista")
+            view.setAccessibleName(("Ficheiros em grelha","Ficheiros em lista","Ficheiros em colunas","Ficheiros em galeria")[self.views.index(view)])
             view.setStyleSheet("QAbstractItemView {background:palette(base);border:0;padding:0;}"
                                "QHeaderView::section {color:palette(placeholder-text);background:palette(base);"
                                "border:0;border-bottom:1px solid palette(midlight);padding:4px 8px;text-align:left;}")
@@ -436,8 +434,9 @@ class Page(QWidget):
             view.doubleClicked.connect(self.open_item)
             self.stack.addWidget(view)
         # A shared selection persists across grid and list; no duplicate model.
-        grid.setSelectionModel(details.selectionModel())
-        self.stack.setCurrentIndex(1)
+        for v in (grid,gallery):v.setSelectionModel(details.selectionModel())
+        self.thumbs.changed.connect(grid.viewport().update)
+        self.stack.setCurrentIndex(0)
         header=details.header()
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter)
         header.setStretchLastSection(False)
@@ -475,8 +474,9 @@ class Page(QWidget):
         row.addWidget(self.actions)
         self.pasteAction=tool("paste","","Colar",lambda:self.perform("paste"))
         row.addWidget(self.pasteAction)
-        body.addLayout(row)
+        # The path/status accessory is available on request, not pinned in every window.
         self.views[0].selectionModel().selectionChanged.connect(self.count)
+        self.views[2].selectionModel().selectionChanged.connect(self.count)
         self.stack.currentChanged.connect(self.count)
         self.fs.directoryLoaded.connect(lambda _:self.count())
         self.filter.rowsInserted.connect(lambda *_:QTimer.singleShot(0,self.count))
@@ -484,10 +484,81 @@ class Page(QWidget):
         self.views[1].header().sortIndicatorChanged.connect(lambda *_: self.sortLabel())
         from explorer_features import ExplorerFeatures
         self.features=ExplorerFeatures(self)
+        self.commands.removeWidget(self.features.more)
+        self.tagsAnchor=tool("tag","","Atribuir etiqueta",self.assignTags);self.tagsAnchor.setIcon(mark("tag"));self.tagsAnchor.setFixedSize(28,28)
+        self.infoToggle.setFixedSize(29,28);self.features.more.setFixedSize(30,28)
+        self.actionGroup=capsule(self.toolbar,[self.infoToggle,self.tagsAnchor,self.features.more])
+        self.commands.addWidget(self.actionGroup);self.commands.addWidget(self.searchGroup);self.commands.addWidget(self.search)
+        self.createAnchor.setParent(self.toolbar);self.createAnchor.hide()
+        self.auxFooter=QWidget();self.auxFooter.setLayout(row);body.addWidget(self.auxFooter)
+        self.auxFooter.hide()
+        
+        self.resizeInk=None
+        self.inkWindow=None
         self.go(path)
 
+    def eventFilter(self,watched,event):
+        if watched is self.search and event.type()==QEvent.Type.KeyPress and event.key()==Qt.Key.Key_Escape:
+            self.search.clear();self.stack.currentWidget().setFocus();self.foldSearch();return True
+        if watched is getattr(self,"inkWindow",None) and event.type() in (QEvent.Type.WindowActivate,QEvent.Type.WindowDeactivate,QEvent.Type.PaletteChange):
+            QTimer.singleShot(0,self.refreshRailInk)
+        return super().eventFilter(watched,event)
+
+    colors=(("Vermelho","#f2372a"),("Laranja","#ff9500"),("Amarelo","#ffce00"),("Verde","#34c653"),("Azul","#087fff"))
+    @staticmethod
+    def colorMark(c):
+        from PyQt6.QtGui import QPixmap,QPainter,QColor
+        pic=QPixmap(60,60);pic.fill(Qt.GlobalColor.transparent)
+        p=QPainter(pic);p.setRenderHint(QPainter.RenderHint.Antialiasing);p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor(c));p.drawEllipse(9,9,42,42);p.end();return QIcon(pic)
+    def recentMenu(self):
+        m=QMenu(self);records=data.read_json(data.STATE/"recent.json",[])
+        for r in records[:12] if isinstance(records,list) else []:
+            if isinstance(r,list) and r and isinstance(r[0],str):
+                path=Path(r[0])
+                if path.exists():m.addAction(path.name,lambda checked=False,p=path:self.features.reveal(p))
+        if m.isEmpty():m.addAction("Sem ficheiros recentes").setEnabled(False)
+        m.exec(self.fastPlaces[0][0].mapToGlobal(self.fastPlaces[0][0].rect().topRight()));m.deleteLater()
+    def tagMenu(self,tag):
+        m=QMenu(self);paths=data.prefs().get("filetags:"+tag,[])
+        for name in paths[:200] if isinstance(paths,list) else []:
+            if not isinstance(name,str):continue
+            pp=Path(name)
+            if pp.exists():m.addAction(pp.name,lambda checked=False,p=pp:self.features.reveal(p))
+        if m.isEmpty():m.addAction("Sem itens com esta etiqueta").setEnabled(False)
+        btn=next(b for b,t in self.tagButtons if t==tag)
+        m.exec(btn.mapToGlobal(btn.rect().topRight()));m.deleteLater()
+    def assignTags(self):
+        selected=[str(p) for p in self.selected()]
+        if not selected:return
+        m=QMenu(self);m.addSection("Etiquetas")
+        for title,col in self.colors:
+            old=data.prefs().get("filetags:"+title,[]);old=[x for x in old if isinstance(x,str)] if isinstance(old,list) else []
+            a=m.addAction(self.colorMark(col),title);a.setCheckable(True);a.setChecked(all(x in old for x in selected))
+            def setTag(on,t=title):
+                from finder_controls import tag_selection
+                tag_selection(t,selected,on)
+            a.triggered.connect(setTag)
+        m.exec(self.tagsAnchor.mapToGlobal(self.tagsAnchor.rect().bottomLeft()));m.deleteLater()
+    def toggleSearch(self):
+        self.searchOpen=True;self.searchGroup.hide();self.search.show();self.fitCommands();self.search.setFocus();self.search.selectAll()
+    def foldSearch(self):
+        if self.search.text() or self.search.hasFocus():return
+        self.searchOpen=False;self.search.hide();self.searchGroup.show();self.fitCommands()
+    def toggleBars(self):
+        self.auxFooter.setVisible(not self.auxFooter.isVisible());pathStrip.setVisible(self.auxFooter.isVisible())
+    def refreshRailInk(self):
+        if not self.isVisible():return
+        ink=rail_ink(self.palette(),self.window().isActiveWindow())
+        if self.resizeInk==ink:return
+        self.resizeInk=ink
+        names=("user","display","writer","download","photos","media","play","devices","trash")
+        for (button,_),name in zip(self.placeLabels,names):button.setIcon(self.railGlyph(name))
+        self.railSwitch.setIcon(self.railGlyph("panel-right"));self.pinMenu.setIcon(self.railGlyph("folder"))
+        for button in self.favoriteRegion.findChildren(QPushButton):button.setIcon(self.railGlyph("folder"))
+
+
     def toggleRail(self):
-        self.railExpanded=not self.railExpanded
+        self.railExpanded=self.rail.width()==COLLAPSED_WIDTH
         self.railCompact=None; self.adaptLayout()
 
     def openPlaces(self):
@@ -508,6 +579,7 @@ class Page(QWidget):
 
     def showView(self,index):
         self.stack.setCurrentIndex(index)
+        if index==3:self.views[3].updateImage()
         self.mode.button(index).setChecked(True)
         self.adaptLayout()
         self.views[index].setFocus()
@@ -537,7 +609,7 @@ class Page(QWidget):
 
     def setDensity(self,tight):
         self.tight=bool(tight)
-        for v in self.views:
+        for v in (self.views[0],self.views[1],self.views[3]):
             v.itemDelegate().tight=self.tight
             v.doItemsLayout();v.viewport().update()
         self.adaptLayout()
@@ -559,29 +631,56 @@ class Page(QWidget):
         menu.exec(b.mapToGlobal(b.rect().bottomLeft()))
         menu.deleteLater()
 
-    def updateTitle(self):
-        if self.path:
-            self.pageTitle.setText(self.pageTitle.fontMetrics().elidedText(self.title(),Qt.TextElideMode.ElideMiddle,max(50,self.pageTitle.width()-12)))
-            self.pageTitle.setToolTip(str(self.path))
-
     def resizeEvent(self,e):
         super().resizeEvent(e)
-        if hasattr(self,"pageTitle"): QTimer.singleShot(0,self.updateTitle)
         if hasattr(self,"empty"):
             self.empty.setGeometry(self.stack.rect())
             self.adaptLayout()
 
     def showEvent(self,event):
         super().showEvent(event)
+        owner=self.window()
+        if self.inkWindow is not owner:
+            if self.inkWindow is not None:self.inkWindow.removeEventFilter(self)
+            owner.installEventFilter(self);self.inkWindow=owner
+        QTimer.singleShot(0,self.refreshRailInk)
         # Initial resize can arrive before visibility, including after switching tabs.
         QTimer.singleShot(0,self.adaptLayout)
 
+    def fitCommands(self):
+        # A QLayout may not be reparented from inside its own resize dispatch.
+        if getattr(self,"_fitPending",False):return
+        self._fitPending=True;QTimer.singleShot(0,self._fitCommands)
+    def _fitCommands(self):
+        self._fitPending=False
+        if "navGroup" not in globals() or tabs.currentWidget() is not self:return
+        # The title can elide; buttons and the QLineEdit's own trailing action
+        # must never overlap. Reserve the active page's intrinsic width only.
+        needed=self.commands.minimumSize().width()
+        chrome=win.caption.layout().contentsMargins()
+        fixed=(win.caption.rail.width()+win.caption.sideGap.width()+navGroup.width()
+               +chrome.left()+chrome.right()+24)
+        two=self.width()<needed+fixed+28
+        # Morph to a native second toolbar row at the true packing threshold,
+        # without resorting to 16px buttons or removing actions. The actual
+        # per-tab toolbar widgets and their shortcuts stay the same objects.
+        if getattr(toolPages,"_secondRow",False)!=two:
+            toolPages._secondRow=two
+            keepFocus=self.searchOpen and self.search.hasFocus()
+            (header if two else column).removeWidget(toolPages)
+            if two:column.insertWidget(0,toolPages)
+            else:header.addWidget(toolPages,8)
+            toolPages.show()
+            if keepFocus:self.search.setFocus()
+        toolPages.setMinimumWidth(needed)
+        win.caption.title.setVisible(two or self.width()>=520)
     def adaptLayout(self):
         narrow=self.width()<825
         small=self.width()<700
         if not hasattr(self,"views"):return
-        collapsed=not self.railExpanded
-        pane=self.width()-(64 if collapsed else 178)-(225 if self.inspectorOpen and not narrow else 0)-42
+        collapsed=(self.width()<800) if self.railExpanded is None else not self.railExpanded
+        sideWidth=max(SIDE_WIDTH,min(190,round(self.width()*.167)))-3
+        pane=self.width()-(COLLAPSED_WIDTH if collapsed else sideWidth)-(225 if self.inspectorOpen and not narrow else 0)-42
         # Two meaningful additional columns fit at compact widths; never hide the name.
         footprint=(pane<620,pane<465)
         if self.detailWidth!=footprint:
@@ -589,44 +688,54 @@ class Page(QWidget):
             self.views[1].setColumnHidden(2,footprint[0]);self.views[1].setColumnHidden(1,footprint[1])
             self.views[1].setColumnWidth(3,103 if small else 126)
         grid=self.views[0]
-        cell=max(135, min(243,pane//max(1,pane//(165 if self.tight else 195))-1))
-        density=(cell,51 if self.tight else 73)
+        cell=94 if self.tight else 113
+        density=(cell,85 if self.tight else 99)
         if density!=self.densityGrid:
             self.densityGrid=density;grid.setGridSize(QSize(*density))
         if self.headingCompact!=small:
             self.headingCompact=small
-            self.search.setFixedWidth(145 if small else self.searchNativeWidth)
-            self.heading.setSpacing(3 if small else 6)
+            self.search.setFixedWidth(100 if small else self.searchNativeWidth)
+            self.tagsAnchor.setVisible(not small);self.actionGroup.setFixedWidth((63 if small else 105));self.sortGroup.setFixedWidth(34 if small else 45);self.searchGroup.setFixedWidth(34 if small else 38)
+            self.viewSwitch.setFixedWidth(100 if small else 136)
+            for i in range(4):self.mode.button(i).setFixedWidth(23 if small else 32)
+            self.commands.setSpacing(3 if small else 11)
         # This toolbar shares space with real window controls. Keep the path
         # useful at small sizes, instead of reserving desktop-width spacers.
         if self.isVisible() and hasattr(self.window(),"caption"):
-            self.window().caption.title.setVisible(self.width()>=690)
+            self.window().caption.title.setVisible(self.width()>=520)
+            self.window().caption.title.setText(self.title()+(" — Local" if self.width()>=700 else ""))
         short=self.height()<480
-        railState=(collapsed,short)
+        railState=(collapsed,short,sideWidth)
         if self.railCompact!=railState:
             self.railCompact=railState
-            self.rail.setFixedWidth(44 if collapsed else 153)
+            self.rail.setFixedWidth(COLLAPSED_WIDTH if collapsed else sideWidth)
+            self.railSwitch.hide()
             self.railSwitch.setAccessibleName("Expandir locais" if collapsed else "Recolher locais")
             self.railSwitch.setToolTip(self.railSwitch.accessibleName())
             self.railSwitch.setText("" if collapsed else "   Locais")
-            self.railSwitch.setFixedWidth(32 if collapsed else 141)
-            for b,title in self.placeLabels:
-                b.setVisible(not (short and b in self.rarePlaces))
+            self.railSwitch.setFixedWidth(32 if collapsed else sideWidth-13)
+            tagRoom=self.height()>=450
+            for b,title in self.fastPlaces+self.placeLabels+self.tagButtons:
+                b.setVisible(not (self.height()<610 and b in self.rarePlaces) and not ((b,title) in self.tagButtons and (not tagRoom or collapsed)))
                 b.setText("" if collapsed else "  "+title)
-                b.setFixedWidth(32 if collapsed else 141)
-                b.setFixedHeight(28 if short else 33)
+                b.setFixedWidth(32 if collapsed else sideWidth-13)
+                b.setFixedHeight(max(b.fontMetrics().height()+5,24 if short else 28))
                 b.setAccessibleName(title);b.setToolTip(title)
                 b.setProperty("compact",collapsed)
-                b.setStyleSheet("text-align:center;padding:0;" if collapsed else "text-align:left;padding-left:8px;")
+                inkSize=11 if data.prefs().get("large") else 9
+                b.setStyleSheet("text-align:center;padding:0;" if collapsed else f"font-size:{inkSize}pt;text-align:left;padding:0 2px 0 6px;")
                 b.style().unpolish(b);b.style().polish(b)
             self.pinMenu.setText("" if collapsed else "  Mais locais")
-            self.pinMenu.setFixedWidth(32 if collapsed else 141)
-            self.pinMenu.setStyleSheet("padding:0;text-align:center;" if collapsed else "text-align:left;padding-left:8px;")
+            self.pinMenu.setFixedWidth(32 if collapsed else sideWidth-13)
+            self.pinMenu.setStyleSheet("padding:0;text-align:center;" if collapsed else "text-align:left;padding:0 6px 0 8px;")
             self.favoriteRegion.setVisible(not collapsed and not short)
-            for label in self.sideSections: label.setVisible(not collapsed and not short)
+            for label in self.sideSections:label.setVisible(not collapsed and not short and (label.text()!="Etiquetas" or tagRoom))
             if hasattr(self,"capacity"):
-                self.capacity.setVisible(not collapsed and not short)
-                self.space.setVisible(not collapsed and not short)
+                self.capacity.hide();self.space.hide()
+            self.pinMenu.hide()
+        if self.isVisible() and hasattr(self.window(),"setSidebarExtent"):
+            self.window().setSidebarExtent(self.rail.width())
+        self.fitCommands()
         if self.inspectorOpen:
             # Compact mode swaps only the list area; history/selection stay intact.
             self.stack.setVisible(self.width()>=825)
@@ -735,6 +844,7 @@ class Page(QWidget):
         n=self.filter.rowCount(self.views[0].rootIndex())
         paths=self.selected()
         selected=len(paths)
+        if hasattr(self,"tagsAnchor"):self.tagsAnchor.setEnabled(bool(selected))
         if self.inspectorOpen: self.inspector.showPaths(paths,self.path)
         self.actions.setVisible(bool(selected))
         value=(f"{selected} selecionados" if selected!=1 else "1 selecionado") if selected else (f"{n} itens" if n!=1 else "1 item")
@@ -764,7 +874,6 @@ class Page(QWidget):
         if record:
             self.history=self.history[:self.cursor+1]+[self.path]
             self.cursor+=1
-        self.updateTitle()
         if hasattr(self,"space"): self.storage()
         if tabs.currentWidget()==self: update_path()
         self.filter.directory=str(self.path)
@@ -803,11 +912,13 @@ strip.setElideMode(Qt.TextElideMode.ElideRight)
 strip.setDrawBase(False)
 strip.currentChanged.connect(tabs.setCurrentIndex)
 header=win.caption.layout()
-win.caption.setFixedHeight(53)
-win.caption.title.setFixedWidth(98)
+win.caption.setFixedHeight(48)
+toolPages=QStackedWidget()
+toolPages.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed)
+toolPages.setFixedHeight(34)
 host=QWidget()
 column=QVBoxLayout(host)
-column.setContentsMargins(0,0,0,0)
+column.setContentsMargins(0,0,0,0);column.setSpacing(0)
 column.addWidget(strip)
 column.addWidget(tabs,1)
 win.content(host)
@@ -816,11 +927,16 @@ def update_path(*_):
     if page is None or page.path is None: return
     # Advertise the active tab to native task switchers; keep the caption quiet.
     win.setWindowTitle("Ficheiros · "+page.title())
+    win.caption.title.setText(page.title()+(" — Local" if page.width()>=700 else ""))
+    toolPages.setCurrentWidget(page.toolbar)
+    if "navGroup" in globals():page.fitCommands()
+    if "pathStrip" in globals():pathStrip.setVisible(page.auxFooter.isVisible())
+    win.setSidebarExtent(page.rail.width())
     prev.setEnabled(page.cursor>0)
     forward.setEnabled(page.cursor+1<len(page.history))
     up.setEnabled(page.path!=Path("/"))
     crumbs.setPath(page.path)
-    QTimer.singleShot(0,page.updateTitle)
+    win.caption.title.setToolTip(str(page.path))
 tabs.currentChanged.connect(update_path)
 prev=tool("back","","Anterior",lambda:tabs.currentWidget().step(-1))
 forward=tool("next","","Seguinte",lambda:tabs.currentWidget().step(1))
@@ -830,13 +946,23 @@ address=crumbs.edit
 crumbs.navigate.connect(lambda p:tabs.currentWidget().go(p))
 crumbs.backToFiles.connect(lambda:tabs.currentWidget().stack.currentWidget().setFocus())
 def focus_path():
-    crumbs.editPath()
-for i,b in enumerate((prev,forward,up,crumbs)):
-    header.insertWidget(header.indexOf(win.caption.title)+1+i,b,1 if b==crumbs else 0)
+    tabs.currentWidget().auxFooter.show();pathStrip.show();crumbs.editPath()
+for b in (prev,forward):
+    b.setFixedSize(33,28)
+prev.setIcon(mark("nav-back"));forward.setIcon(mark("nav-forward"))
+navGroup=capsule(win.caption,[prev,forward]);header.insertWidget(header.indexOf(win.caption.title),navGroup)
+header.insertSpacing(header.indexOf(win.caption.title),4)
+header.addWidget(toolPages,8)
+# Breadcrumb trail remains fully keyboard-editable, in the native path bar.
+pathStrip=QWidget();pathStrip.setObjectName("filePathBar")
+pathLine=QHBoxLayout(pathStrip);pathLine.setContentsMargins(9,0,7,0);pathLine.setSpacing(1)
+up.setFixedSize(26,26);pathLine.addWidget(up);pathLine.addWidget(crumbs,1)
+column.addWidget(pathStrip);pathStrip.hide()
 # The caption already includes layout stretches and a dedicated control rail.
 # Fixed spacers cost almost a full path component at 640-wide guest modes.
 def new_tab(path=HOME):
     p=Page(path)
+    toolPages.addWidget(p.toolbar)
     index=tabs.addWidget(p)
     strip.addTab(folder,p.title())
     strip.setCurrentIndex(index)
@@ -854,12 +980,14 @@ def close_tab(i):
         win.close()
     else:
         page=tabs.widget(i)
+        toolPages.removeWidget(page.toolbar);page.toolbar.deleteLater()
         tabs.removeWidget(page)
         strip.removeTab(i)
         strip.setVisible(strip.count()>1)
         tabs.setCurrentIndex(strip.currentIndex())
         page.deleteLater()
-header.insertWidget(header.indexOf(win.caption.title)+1,tool("list-add","","Novo separador   Ctrl+T",new_tab))
+newTabButton=tool("list-add","","Novo separador   Ctrl+T",new_tab);newTabButton.setFixedSize(28,27)
+pathLine.addWidget(newTabButton)
 initial=Path(sys.argv[1]) if len(sys.argv)>1 and sys.argv[1]!="--search" else HOME
 new_tab(initial if initial.is_dir() else HOME)
 for key,fn in [("Ctrl+T",new_tab),("Ctrl+W",lambda:close_tab(tabs.currentIndex())),
@@ -872,14 +1000,15 @@ for key,fn in [("Ctrl+T",new_tab),("Ctrl+W",lambda:close_tab(tabs.currentIndex()
                ("Ctrl+Shift+Tab",lambda:strip.setCurrentIndex((strip.currentIndex()-1)%strip.count())),
                ("Alt+Up",lambda:tabs.currentWidget().go(tabs.currentWidget().path.parent)),
                ("Ctrl+I",lambda:tabs.currentWidget().toggleInspector()),
-               ("Ctrl+F",lambda:tabs.currentWidget().search.setFocus()),
+               ("Ctrl+F",lambda:tabs.currentWidget().toggleSearch()),
+               ("Ctrl+Shift+P",lambda:tabs.currentWidget().toggleBars()),
                ("Alt+Left",lambda:tabs.currentWidget().step(-1)),
                ("Alt+Right",lambda:tabs.currentWidget().step(1))]:
     QShortcut(QKeySequence(key),win,activated=fn)
 s=app.primaryScreen().availableGeometry()
-win.resize(min(1040,s.width()-50),min(652,s.height()-48))
+win.resize(min(850,s.width()-38),min(540,s.height()-34))
 win.show()
 if len(sys.argv)>1 and sys.argv[1]=="--search":
     tabs.currentWidget().search.setText(sys.argv[2] if len(sys.argv)>2 else "")
-    tabs.currentWidget().search.setFocus()
+    tabs.currentWidget().toggleSearch()
 sys.exit(app.exec())

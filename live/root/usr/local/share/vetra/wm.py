@@ -98,6 +98,28 @@ def layout(w, mode):
                     width=width//2 if half else width+(LEFT if full else 0),
                     height=height+TOP+BOTTOM if mode=="full" else height)
     status(w)
+    if w.id==active:stack_client(w)
+
+def stack_client(w,previous_id=None):
+    """Raise within the application layer, not over shell UI. No input focus change."""
+    if layouts.get(w.id)=="full":
+        w.configure(stack_mode=X.Above)
+        return
+    anchors=set(get(root,"_VETRA_SHELL_ANCHORS"))
+    if anchors:
+        # query_tree is bottom-to-top. Keep override-redirect menus, the shelf and
+        # its current popup in their *existing* relative order. No hidden widget
+        # is re-mapped, raised or focused by a client changing its normal stack.
+        for anchor in root.query_tree().children:
+            if anchor.id not in anchors:continue
+            try:
+                if anchor.get_attributes().map_state!=X.IsViewable:continue
+            except error.BadWindow:continue
+            if previous_id!=w.id and layouts.get(previous_id)=="full" and previous_id in clients:
+                clients[previous_id].configure(sibling=anchor,stack_mode=X.Below)
+            w.configure(sibling=anchor,stack_mode=X.Below)
+            return
+    w.configure(stack_mode=X.Above)
 
 def focus(w):
     global active
@@ -112,10 +134,11 @@ def focus(w):
         hidden.discard(w.id)
         w.map()
         status(w)
+    previously_active=active
     active=w.id
     order.remove(active)
     order.append(active)
-    w.configure(stack_mode=X.Above)
+    stack_client(w,previously_active)
     w.set_input_focus(X.RevertToPointerRoot,X.CurrentTime)
     publish()
 
@@ -280,6 +303,9 @@ def handle(e):
             if w.id in clients and "y" in changes:
                 changes["y"]=max(TOP,changes["y"])
             if changes: w.configure(**changes)
+    elif e.type==X.PropertyNotify and e.window==root and e.atom==atom("_VETRA_SHELL_ANCHORS"):
+        # Shell restarted or recovered; keep the active normal app below the new anchors.
+        if active in clients:stack_client(clients[active])
     elif e.type==X.PropertyNotify and e.window==root and e.atom==atom("_VETRA_PANEL_INSETS"):
         if sync_panel_insets():
             for i,mode in list(layouts.items()): layout(clients[i],mode)

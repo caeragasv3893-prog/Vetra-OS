@@ -2,7 +2,7 @@ name: Vetra Live
 on:
   workflow_dispatch:
   push:
-    branches: [main, vetra-extended, ui-v2]
+    branches: [main, vetra-extended, ui-v2, vetra-mac]
     paths: ['live/**', 'tools/Test-Vetra.ps1', '.github/workflows/live.yml']
 permissions:
   contents: read
@@ -44,8 +44,8 @@ jobs:
           sudo bash live/build.sh
       - name: Boot Vetra
         run: bash live/test-vm.sh
-      - name: Save tested Live ISO for ui-v2 preview
-        if: github.ref == 'refs/heads/ui-v2'
+      - name: Save tested Live ISO for desktop preview
+        if: github.ref == 'refs/heads/ui-v2' || github.ref == 'refs/heads/vetra-mac'
         uses: actions/upload-artifact@v4
         with:
           name: Vetra-Live-Preview

@@ -1,7 +1,9 @@
 """Client-side Vetra window border, controls and resizing."""
 import subprocess
 from motion import tween
-from PyQt6.QtCore import Qt, QPointF, QRect, QRectF, QSize, QEvent
+from surface_optics import window_curve as curve,light
+from native_chrome import FRAME_RADIUS,TITLE_HEIGHT,sidebar_fill
+from PyQt6.QtCore import Qt, QPointF, QRect, QRectF, QSize, QEvent, QTimer
 from PyQt6.QtGui import QColor, QPalette, QPainter, QPen, QRegion, QPainterPath, QLinearGradient
 from PyQt6.QtWidgets import QApplication,QMainWindow,QWidget,QHBoxLayout,QVBoxLayout,QLabel,QPushButton,QFrame,QAbstractButton,QSizePolicy
 from art import icon
@@ -42,8 +44,11 @@ def _mix(a,b,t):
 
 def _ink(widget):
     palette=widget.palette()
-    return (palette.color(QPalette.ColorRole.Window),
-            palette.color(QPalette.ColorRole.WindowText))
+    bg=palette.color(QPalette.ColorRole.Window)
+    # The window backing store is explicitly transparent; this must not be
+    # interpreted as black/dark mode when calculating optical transmission.
+    if bg.alpha()<128:bg=QApplication.palette().color(QPalette.ColorRole.Base)
+    return bg,palette.color(QPalette.ColorRole.WindowText)
 
 class CaptionTitle(QLabel):
     # A document name can be thousands of characters; never push the controls away.
@@ -71,19 +76,6 @@ class CaptionTitle(QLabel):
         text=fm.elidedText(self.text(),Qt.TextElideMode.ElideRight,self.width())
         p.drawText(self.rect(),Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,text)
 
-class AppMark(QWidget):
-    """Paint the badge at the actual device ratio (never enlarge a 20px QLabel)."""
-    def __init__(self,owner):
-        super().__init__()
-        self.owner=owner
-        self.setFixedSize(22,22)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-
-    def paintEvent(self,e):
-        painter=QPainter(self)
-        painter.setOpacity(.74+.26*self.parentWidget().activity)
-        self.owner.windowIcon().paint(painter,self.rect())
-
 class CaptionAction(QAbstractButton):
     """Three small, live vectors; buttons keep normal Qt click/accessibility events."""
     def __init__(self,role,tip,handler,rail):
@@ -94,7 +86,7 @@ class CaptionAction(QAbstractButton):
         self.setObjectName("window-"+role)
         self.setAccessibleName(tip)
         self.setToolTip(tip)
-        self.setFixedSize(22,30)
+        self.setFixedSize(21,32)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.clicked.connect(handler)
 
@@ -126,8 +118,9 @@ class CaptionAction(QAbstractButton):
         if self.isDown():fill=fill.darker(121)
         p.translate(self.width()/2,self.height()/2)
         p.setPen(QPen(_mix(fill,bg,.17),.7))
-        p.setBrush(fill)
-        radius=6.4+heat*.52
+        highlight=QLinearGradient(0,-6,0,6);highlight.setColorAt(0,_mix(fill,QColor("white"),.19));highlight.setColorAt(.36,fill);highlight.setColorAt(1,_mix(fill,QColor("black"),.055))
+        p.setBrush(highlight)
+        radius=6.0+heat*.18
         p.drawEllipse(QPointF(),radius,radius)
         if not (contrast or self.rail.underMouse() or heat>.01):return
         p.scale(.77,.77)
@@ -194,20 +187,19 @@ class Caption(QWidget):
         self.moved=False
         self.activity=0.
         self.setObjectName("caption")
-        self.setFixedHeight(46)
+        self.setFixedHeight(TITLE_HEIGHT)
         row=QHBoxLayout(self)
         # Files inserts navigation after the title, regardless of caption controls.
-        row.setContentsMargins(9,0,4,0)
+        row.setContentsMargins(9,0,8,0)
         row.setSpacing(2)
         self.rail=CaptionRail(self)
         row.addWidget(self.rail)
-        row.addSpacing(12)
-        self.mark=AppMark(owner)
-        row.addWidget(self.mark)
-        row.addSpacing(7)
+        self.sideGap=QWidget();self.sideGap.setFixedWidth(11)
+        self.sideGap.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        row.addWidget(self.sideGap)
         self.title=CaptionTitle(title)
         row.addWidget(self.title)
-        self.title.setStyleSheet("font-weight:600")
+        self.title.setStyleSheet("font-weight:600;padding:0;")
         row.addStretch()
 
     def focusTransition(self):
@@ -218,7 +210,6 @@ class Caption(QWidget):
             self.activity=begin+(end-begin)*t
             self.rail.update()
             self.title.update()
-            self.mark.update()
             for b in self.rail.findChildren(CaptionAction): b.update()
         tween(self,"_activity",140,step)
 
@@ -258,13 +249,37 @@ class Caption(QWidget):
 class Window(QMainWindow):
     def __init__(self,title,name,width=820,height=545):
         super().__init__(None,Qt.WindowType.FramelessWindowHint|Qt.WindowType.Window)
+        # Request an ARGB backing store before the native window is created.
+        # XShape provides the exterior hit/visual boundary even without compositing.
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,False)
+        self.setObjectName("vetraNativeWindow")
+        self.setProperty("vetraAppShadow",True)
+        self.setStyleSheet("QMainWindow#vetraNativeWindow{background:transparent;}")
         self.setWindowTitle(title)
         self.setWindowIcon(icon(name,True))
         self.on_close=None
         self.setMouseTracking(True)
         self.sizing=None
-        from material import WindowGlass
-        self.glass=WindowGlass(self)
+        self._sidebar=0
+        self._cm=True;self._cmDisplay=None;self._cmAtom=None
+        if QApplication.platformName()=="xcb":
+            self._cm=False
+            try:
+                from Xlib import display
+                self._cmDisplay=display.Display();self._cmAtom=self._cmDisplay.intern_atom("_NET_WM_CM_S"+str(self._cmDisplay.get_default_screen()))
+                self._cm=bool(self._cmDisplay.get_selection_owner(self._cmAtom))
+            except Exception:self._cmDisplay=None
+        self._cmTimer=QTimer(self,interval=1250)
+        if self._cmDisplay:
+            self._cmTimer.timeout.connect(self.checkCompositor);self._cmTimer.start()
+            handle=self._cmDisplay
+            self.destroyed.connect(lambda:handle.close())
+
+        self._nativeSurface=None
+        self._tagEligible=name in ("files","settings","notes","calc","writer","tables","slides","archive","photos","pdf","monitor","music","video","media","updates","calendar","store")
+        self._curveKey=None;self._outline=None
         self.container=QWidget()
         self.container.setObjectName("container")
         self.column=QVBoxLayout(self.container)
@@ -274,7 +289,8 @@ class Window(QMainWindow):
         self.column.addWidget(self.caption)
         self.setCentralWidget(self.container)
         self.container.setAttribute(Qt.WidgetAttribute.WA_StyledBackground,False)
-        self.setContentsMargins(7,5,7,7)
+        self.setContentsMargins(2,2,2,2)
+        self.container.installEventFilter(self)
         screen=QApplication.primaryScreen().geometry()
         self.resize(min(width,screen.width()-48),min(height,screen.height()-154))
         self.setMinimumSize(min(380,width),min(260,height))
@@ -292,34 +308,104 @@ class Window(QMainWindow):
             self.caption.rail.sync()
             self.updateFrameMask()
 
-    def paintEvent(self,e):
-        super().paintEvent(e)
-        if self.isFullScreen(): return
-        p=QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        bg,fg=_ink(self)
-        # A soft highlight on the frame leaves the document colours intact.
-        tone=QLinearGradient(0,0,0,96)
-        tone.setColorAt(0,_mix(bg,fg,.045 if self.isActiveWindow() else .018))
-        tone.setColorAt(1,bg)
-        p.fillRect(self.rect(),tone)
-        self.glass.draw(p,bg)
-        if self.isMaximized():return
-        line=_mix(bg,fg,.22 if self.isActiveWindow() else .12)
-        width=1./max(1.,self.devicePixelRatioF())
-        p.setPen(QPen(line,width))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(width/2,width/2,-width/2,-width/2),24.,24.)
+    def setSidebarExtent(self,width):
+        """Continue a sidebar underneath the caption, but never move a resize edge."""
+        width=max(0,int(width))
+        if self._sidebar==width:return
+        self._sidebar=width
+        self.caption.sideGap.setFixedWidth(max(7,width-self.caption.rail.width()-8) if width else 11)
+        self.update()
 
-    def moveEvent(self,e):
-        super().moveEvent(e)
-        if hasattr(self,"glass") and self.glass.texture is not None:self.update()
+    def showEvent(self,event):
+        super().showEvent(event)
+        if self._tagEligible and self._nativeSurface is None:
+            try:from glass_client import attach_surface
+            except ImportError:return  # feature absent: stay completely opaque
+            self._nativeSurface=attach_surface(self,lambda *_:self.update())
+
+    def nativeGlass(self):
+        return bool(self._cm and self._nativeSurface and self._nativeSurface.active and
+                    not getattr(QApplication.instance(),"solidNativeControls",False))
+
+    def outline(self):
+        key=(self.width(),self.height(),self.isMaximized() or self.isFullScreen())
+        if self._curveKey!=key:
+            self._curveKey=key;self._outline=curve(QRectF(self.rect()),0 if key[2] else FRAME_RADIUS)
+        return self._outline
+
+    def paintEvent(self,e):
+        # Never let QMainWindow's stylesheet pre-fill the rectangular backing store.
+        p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        p.fillRect(self.rect(),Qt.GlobalColor.transparent)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+        pal=QApplication.palette();base=pal.color(QPalette.ColorRole.Base);bg,fg=_ink(self)
+        box=QRectF(self.rect());flat=self.isFullScreen() or self.isMaximized()
+        radius=0 if flat else FRAME_RADIUS;outer=self.outline();live=self.nativeGlass()
+        side=self._sidebar+self.contentsMargins().left() if self._sidebar else 0
+        top=self.caption.geometry().bottom()+self.contentsMargins().top()+1
+        pw=1./max(1.,self.devicePixelRatioF())
+        # Draw on the rounded path, not over a rectangular uniform underlay.
+        sidetone=sidebar_fill(pal);paper=QColor(base)
+        if live:
+            # One ARGB surface. Picom blurs only marked windows. Document
+            # contents are subsequently restored to opacity 1; text stays crisp.
+            sidetone.setAlpha(171 if base.lightness()>=128 else 185)
+            paper.setAlpha(147 if base.lightness()>=128 else 167)
+        backing=QLinearGradient(0,0,max(1.,box.width()),0)
+        if side and box.width()>1:
+            stop=max(.00001,min(.9999,side/box.width()))
+            backing.setColorAt(0,sidetone);backing.setColorAt(stop-.000001,sidetone)
+            backing.setColorAt(stop,paper);backing.setColorAt(1,paper)
+        else:backing.setColorAt(0,paper);backing.setColorAt(1,paper)
+        if not flat and not self._cm:
+            # ARGB without a compositor is displayed premultiplied on black.
+            # Fill the pixels XShape keeps *opaquely*. Exterior pixels continue
+            # to expose whatever application is behind, without reading it.
+            p.save();p.setClipRegion(self.mask(),Qt.ClipOperation.IntersectClip);p.fillRect(box,backing);p.restore()
+        p.fillPath(outer,backing);p.save()
+        # Leave the antialiased edge free of overlapping opaque child paints.
+        d=1.5*pw if not flat else 0;inner=curve(box.adjusted(d,d,-d,-d),max(0,radius-d))
+        p.setClipPath(inner,Qt.ClipOperation.IntersectClip)
+        # The document pane stays opaque in every mode. No second decorative
+        # card: it follows the actual window's outside and inside perimeter.
+        p.fillRect(QRectF(side,top,box.width()-side,box.height()-top),base)
+        if side:p.fillRect(QRectF(side-pw,0,pw,box.height()),light(fg,17))
+        else:p.fillRect(QRectF(0,top-pw,box.width(),pw),light(fg,28))
+        p.restore()
+        if not flat:
+            half=pw/2;frame=curve(box.adjusted(half,half,-half,-half),radius-half)
+            p.strokePath(frame,QPen(light(fg,49 if self.isActiveWindow() else 31),pw))
+            # The inner lip shares the outer radius' centre. No square content corners.
+            offset=1.5*pw
+            p.strokePath(curve(box.adjusted(offset,offset,-offset,-offset),radius-offset),QPen(light("#ffffff",63 if bg.lightness()<128 else 138),pw))
+
+    def eventFilter(self,obj,event):
+        if obj is getattr(self,"container",None) and event.type()==QEvent.Type.Resize:
+            self.updateFrameMask()
+        return super().eventFilter(obj,event)
+
+    def checkCompositor(self):
+        try:present=bool(self._cmDisplay.get_selection_owner(self._cmAtom))
+        except Exception:present=False
+        if self._cm!=present:
+            self._cm=present;self.updateFrameMask();self.update()
 
     def updateFrameMask(self):
+        if not hasattr(self,"container"):return
         if self.isMaximized() or self.isFullScreen():
-            self.clearMask()
+            self.clearMask();self.container.clearMask()
         else:
-            rounded(self,24.)
+            box=QRectF(self.rect())
+            shape=self.outline()
+            # One additional pixel of coverage lets the 8-bit AA edge survive a
+            # compositor; X servers without one still exclude rectangular corners.
+            from PyQt6.QtGui import QPainterPathStroker
+            stroke=QPainterPathStroker();stroke.setWidth(1.)
+            maskPath=shape.united(stroke.createStroke(shape)) if self._cm else shape
+            self.setMask(QRegion(maskPath.toFillPolygon().toPolygon()))
+            geo=self.container.geometry();skin=curve(box.adjusted(2,2,-2,-2),FRAME_RADIUS-2)
+            self.container.setMask(QRegion(skin.translated(-geo.x(),-geo.y()).toFillPolygon().toPolygon()))
 
     def content(self,widget):
         self.column.addWidget(widget,1)

@@ -48,12 +48,25 @@ def dispatch():
    from explorer_features import quick_preview
    if case=="primary":
     if "crumbs" in g:
-     assert p.rail.width()==44
+     from native_chrome import SIDE_WIDTH,COLLAPSED_WIDTH
+     wide = p.width()>=800
+     expanded=max(SIDE_WIDTH,min(190,round(p.width()*.167)))-3
+     initial=expanded if wide else COLLAPSED_WIDTH
+     opposite=COLLAPSED_WIDTH if wide else expanded
+     assert p.rail.width()==initial
      current=p.places[docs];assert current.property("here") and current.accessibleName() and current.toolTip()
-     QTest.mouseClick(p.railSwitch,Qt.MouseButton.LeftButton);QTest.qWait(70)
-     assert p.rail.width()>120 and current.text().strip()==current.accessibleName()
-     QTest.mouseClick(p.railSwitch,Qt.MouseButton.LeftButton);QTest.qWait(70);assert p.rail.width()==44
-     assert p.stack.currentIndex()==1
+     next(a for a in p.features.places_menu(w).actions() if a.text().startswith("Barra lateral")).trigger();QTest.qWait(70)
+     assert p.rail.width()==opposite
+     assert current.text().strip()==(current.accessibleName() if not wide else "")
+     next(a for a in p.features.places_menu(w).actions() if a.text().startswith("Barra lateral")).trigger();QTest.qWait(70);assert p.rail.width()==initial
+     assert g["toolPages"].currentWidget() is p.toolbar and w.caption.title.text().startswith(p.title())
+     assert p.viewSwitch.width() in (100,136)  # all four real modes fit at compact and native widths
+     assert p.stack.currentIndex()==0
+     for i in (2,3,0):
+      QTest.mouseClick(p.mode.button(i),Qt.MouseButton.LeftButton);assert p.stack.currentIndex()==i
+     key(w,Qt.Key.Key_F,ctrl);wait(lambda:p.search.hasFocus(),"toolbar search expands");key(p.search,Qt.Key.Key_Escape)
+     wait(lambda:p.searchGroup.isVisible(),"toolbar search folds")
+     assert len(p.tagButtons)==5
      p.showView(0);first=p.views[0].gridSize().height();p.setDensity(True)
      assert p.views[0].gridSize().height()<first
      p.setDensity(False);p.showView(1)
@@ -90,9 +103,27 @@ def dispatch():
     assert preview_status==[True] and d.tree.currentItem().text(0)==target.name and d.tree.hasFocus()
     d.grab().save(str(shots/"pesquisa-subpastas.png"))
     key(d.tree,Qt.Key.Key_Return);wait(lambda:p.path==nested and p.selected()==[target],"reveal and select")
+    import data
+    from finder_controls import bounded_image
+    def choose_popup(item):
+     m=app.activePopupWidget();action=next(a for a in m.actions() if a.text()==item)
+     m.setActiveAction(action);QTest.keyClick(m,Qt.Key.Key_Return)
+    QTimer.singleShot(100,lambda:choose_popup("Azul"));p.assignTags()
+    wait(lambda:str(target) in data.prefs().get("filetags:Azul",[]),"assign tag persisted after invoking its native menu action")
+    p.go(project);QTimer.singleShot(100,lambda:choose_popup(target.name));p.tagMenu("Azul")
+    wait(lambda:p.path==nested and p.selected()==[target],"real tagged selection and reveal")
+    raster=project/"Desenhos/Mapa.png";link=project/"Desenhos/Foto.png";link.symlink_to(raster)
+    pipe=project/"Desenhos/Canal.png";os.mkfifo(pipe)
+    assert not bounded_image(raster,70).isNull() and bounded_image(link,70).isNull() and bounded_image(pipe,70).isNull()
     p.go(project);p.step(-1);wait(lambda:p.path==nested and p.selected()==[target],"back restores selection")
     key(w,Qt.Key.Key_Return,ctrl);wait(lambda:g["tabs"].count()==2,"open sibling tab")
+    other=g["tabs"].currentWidget()
+    assert g["toolPages"].currentWidget() is other.toolbar and other is not p
+    other.search.setText("absent-only-in-second-tab")
     key(w,Qt.Key.Key_Tab,ctrl|shift);assert g["tabs"].currentWidget() is p
+    assert g["toolPages"].currentWidget() is p.toolbar and not p.search.text()
+    key(w,Qt.Key.Key_Tab,ctrl);assert g["tabs"].currentWidget() is other and other.search.text()=="absent-only-in-second-tab"
+    key(w,Qt.Key.Key_W,ctrl);wait(lambda:g["tabs"].count()==1 and g["toolPages"].currentWidget() is p.toolbar,"close tab restores correct native toolbar")
     # Space preview is explicitly read-only; symlinks/FIFOs must not be dereferenced.
     for f,hint in ((nested/"ref","simbólica"),(nested/"canal.txt","tipo de item")):
      if f.name=="canal.txt":os.mkfifo(f)
@@ -104,6 +135,8 @@ def dispatch():
      QTimer.singleShot(140,observe);quick_preview(p,f);assert checked==[True]
     print("PASS native: favourite from toolbar menu and persisted; hidden files; recursive accent-insensitive search; no symlink traversal; Space read-only preview and Esc restores focus; reveal/select; history restores selection; native tab shortcuts; FIFO/link preview refused.",flush=True)
    else:
+    import data
+    assert str(target) in data.prefs()["filetags:Azul"]
     assert project in p.features.bookmarks()
     p.features.visit(project);assert p.path==project
     print("PASS separate fresh Files process: favourite survived relaunch and opens the right real folder.",flush=True)

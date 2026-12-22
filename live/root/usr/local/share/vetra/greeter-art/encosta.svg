@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 1600 900">
+<title>Encosta, original Vetra landscape</title>
+<defs>
+ <linearGradient id="sky" x1="20%" y1="0%" x2="53%" y2="100%"><stop stop-color="#394d71"/><stop offset=".37" stop-color="#8299af"/><stop offset=".64" stop-color="#dac3ae"/><stop offset=".80" stop-color="#f2d8af"/><stop offset="1" stop-color="#b9c9cc"/></linearGradient>
+ <radialGradient id="air" cx="12%" cy="74%" r="80%"><stop stop-color="#fff3cd" stop-opacity=".76"/><stop offset=".52" stop-color="#e7cbaa" stop-opacity=".22"/><stop offset="1" stop-color="#e5c4aa" stop-opacity="0"/></radialGradient>
+ <linearGradient id="far" x2="70%" y2="100%"><stop stop-color="#9f9ca7"/><stop offset="1" stop-color="#94a9b5"/></linearGradient>
+ <linearGradient id="middle" x2="50%" y2="100%"><stop stop-color="#778a96"/><stop offset=".59" stop-color="#9ea8a6"/><stop offset="1" stop-color="#8a9b9f"/></linearGradient>
+ <linearGradient id="foothill" x2="78%" y2="100%"><stop stop-color="#507583"/><stop offset=".52" stop-color="#3e6572"/><stop offset="1" stop-color="#778994"/></linearGradient>
+ <linearGradient id="water" x1="0%" y1="0%" x2="23%" y2="100%"><stop stop-color="#d5cdba"/><stop offset=".28" stop-color="#a1b6bb"/><stop offset=".66" stop-color="#819fae"/><stop offset="1" stop-color="#547d90"/></linearGradient>
+ <linearGradient id="headland" x1="24%" y1="100%" x2="80%" y2="0%"><stop stop-color="#1b3745"/><stop offset=".39" stop-color="#385762"/><stop offset=".72" stop-color="#597375"/><stop offset="1" stop-color="#789187"/></linearGradient>
+ <linearGradient id="ravine" x1="100%" y1="0%" x2="17%" y2="100%"><stop stop-color="#7e8f80"/><stop offset=".38" stop-color="#486668"/><stop offset="1" stop-color="#233e49"/></linearGradient>
+ <linearGradient id="near" x2="82%" y2="100%"><stop stop-color="#334d52"/><stop offset=".52" stop-color="#233b41"/><stop offset="1" stop-color="#112831"/></linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0h1600v900H0z"/><path fill="url(#air)" d="M0 0h1600v900H0z"/>
+<!-- Distant stone folds. Each layer has a distinct horizon and value. -->
+<path fill="url(#far)" d="M0 515C100 510 149 521 212 501S297 478 334 476Q365 471 393 465C420 463 440 466 474 450S552 437 580 429C620 416 647 428 672 415S712 386 731 390Q761 394 794 380C810 374 826 382 848 374Q880 356 926 357Q950 356 977 343C1000 338 1011 346 1036 333Q1070 319 1090 322Q1123 328 1156 312C1202 298 1231 308 1278 292S1371 280 1403 269C1468 251 1545 243 1600 218V656H0Z"/>
+<path fill="url(#middle)" d="M0 551C85 533 136 551 195 531S283 504 319 505Q354 507 389 505Q446 499 493 482C548 461 601 480 650 454Q677 442 710 445C745 439 760 422 790 415Q842 411 870 393C907 372 948 384 980 374S1040 358 1065 359Q1111 346 1154 350Q1211 360 1252 342C1323 319 1404 315 1466 287L1600 248V713H0Z"/>
+<path fill="url(#foothill)" d="M0 577C88 572 153 590 225 568Q272 549 307 549Q345 549 379 553C413 547 434 536 460 531Q509 521 550 522C577 520 611 509 636 499S690 503 715 493C752 481 760 471 802 461C845 448 873 462 916 432Q965 409 1015 402Q1051 400 1083 396C1140 382 1171 355 1226 345S1343 328 1399 292L1600 228V745H0Z"/>
+<path fill="url(#water)" d="M0 584C91 587 192 578 273 575Q349 572 441 554Q508 547 568 546Q603 547 628 544Q598 552 555 557Q504 560 458 570Q441 575 453 577C519 575 609 552 682 553C730 552 752 547 789 543L908 538V900H0Z"/>
+<path fill="#f3dcc0" opacity=".51" d="M0 600Q126 596 250 593L365 588Q280 597 151 600L0 604Z"/>
+<path fill="#e1d8c6" opacity=".42" d="M0 627Q169 616 287 615L392 612Q310 620 177 622L0 632Z"/>
+<path fill="#566e72" d="M0 729C70 708 130 721 182 700Q214 688 251 693Q270 700 291 699C313 696 335 697 356 701Q317 707 287 710L0 756Z"/>
+<!-- The far shoulder matches the bundled clock's normalized occlusion mask. -->
+<path fill="url(#headland)" d="M0.00 918.00 L400.00 901.80 L432.00 883.98 L462.40 864.81 L494.40 842.49 L526.40 820.08 L558.40 796.05 L588.80 772.11 L620.80 744.93 L652.80 719.37 L684.80 693.81 L715.20 668.25 L747.20 644.22 L779.20 620.28 L811.20 596.25 L841.60 575.46 L873.60 554.67 L905.60 535.50 L937.60 517.95 L968.00 501.93 L1000.00 486.00 L1032.00 469.98 L1062.40 457.20 L1094.40 444.42 L1126.40 431.64 L1158.40 418.86 L1188.80 409.23 L1220.80 396.45 L1252.80 385.29 L1284.80 375.66 L1315.20 364.50 L1347.20 353.25 L1379.20 342.09 L1411.20 330.93 L1441.60 319.68 L1473.60 308.52 L1505.60 295.74 L1537.60 282.96 L1568.00 271.80 L1600.00 260.55 L1600 900H0Z"/>
+<path fill="url(#ravine)" d="M1600 268Q1493 338 1404 391Q1320 447 1245 486Q1212 505 1190 528C1249 507 1283 476 1344 463Q1397 445 1421 420Q1452 387 1491 384Q1418 442 1346 477C1281 513 1251 553 1182 579C1127 603 1114 623 1086 648Q1023 698 999 746C1076 711 1170 672 1276 625Q1380 570 1436 563Q1514 552 1600 501Z"/>
+<path fill="#78928c" opacity=".39" d="M1551 301Q1380 396 1287 461Q1271 477 1234 496C1294 469 1360 423 1412 401Q1446 385 1473 362Q1504 327 1551 301Z"/>
+<path fill="#36525a" opacity=".73" d="M1600 493Q1472 535 1408 601Q1359 638 1287 658Q1238 676 1219 708Q1276 682 1337 675Q1391 670 1437 624Q1489 580 1600 556Z"/>
+<path fill="url(#near)" d="M0 863Q98 853 201 867Q300 883 346 869C427 852 490 810 552 795Q604 784 647 765C677 751 693 756 734 734Q776 714 810 706C876 688 902 668 938 665Q992 657 1034 616Q1091 590 1136 582Q1110 604 1086 634Q1043 688 1000 716Q1050 705 1088 683C1162 640 1212 642 1250 623Q1325 588 1379 592C1442 588 1516 567 1600 568V900H0Z"/>
+</svg>

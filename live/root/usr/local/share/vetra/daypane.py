@@ -2,7 +2,7 @@
 from PyQt6.QtCore import QDate, QLocale, QPoint, QRectF, Qt, QSize
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QLinearGradient, QPen
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
-from material import _draw_layer
+from material import live_surface
 from notch import read_tasks, complete, entries
 from art import cached_icon
 from strip_calendar import StripCalendar
@@ -93,21 +93,10 @@ class DayPane(QWidget):
         path.addRoundedRect(QRectF(self.rect()).adjusted(.5,.5,-.5,-.5),23,23)
         p.setClipPath(path)
         d=self.desktop
-        p.fillRect(self.rect(),QColor("#1c1d22"))
-        if not d.cfg.get("solid_surfaces") and d.cfg.get("theme")!="Contraste":
-            origin=d.mapFromGlobal(self.mapToGlobal(QPoint(0,0)))
-            _draw_layer(p,QRectF(self.rect()),origin,d,d.image)
-            wash=QLinearGradient(0,0,self.width(),self.height())
-            wash.setColorAt(0,QColor(32,34,44,138))
-            wash.setColorAt(.65,QColor(12,13,22,157))
-            wash.setColorAt(1,QColor(18,18,24,176))
-            p.fillRect(self.rect(),wash)
-            gleam=QLinearGradient(0,0,180,185)
-            gleam.setColorAt(0,QColor(255,255,255,43))
-            gleam.setColorAt(1,QColor(255,255,255,5))
-            p.fillRect(self.rect(),gleam)
-        p.setPen(QPen(QColor(255,255,255,65),1))
-        p.drawPath(path)
+        # Parent popup already carries the true background. Only deepen the
+        # text region; never stamp a wallpaper image over the live scene.
+        p.fillRect(self.rect(),QColor(20,20,20,165 if live_surface(self,d) else 255))
+        p.setPen(QPen(QColor(255,255,255,30),1));p.drawPath(path)
         p.end()
 
 

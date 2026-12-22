@@ -92,7 +92,7 @@ class Swatch(QPushButton):
         self.setFixedHeight(74)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setCheckable(True)
-        self.setChecked(prefs().get("theme","Noite")==title)
+        self.setChecked(prefs().get("theme","Pérola")==title)
         self.clicked.connect(lambda:modify(theme=title,accent=None))
 
     def paintEvent(self,e):
@@ -145,12 +145,13 @@ def personal():
     toggle(panel,"Texto maior","large",False)
     toggle(panel,"Reduzir movimento","still",False)
     toggle(panel,"Reduzir transparência","solid_surfaces",False)
-    toggle(panel,"Vidro ao vivo (experimental)","live_glass",False)
+    toggle(panel,"Vidro de fundo ao vivo","live_glass",True)
+    panel.addWidget(label("Sem compositor compatível, ou com transparência ou movimento reduzidos, o fundo fica opaco.","hint"))
     toggle(panel,"Tom quente no fundo","night",False)
     def sync_pref_controls():
         cfg=prefs()
         for control in win.findChildren(PreferenceSwitch):control.sync_pref(cfg)
-        current=cfg.get("theme","Noite")
+        current=cfg.get("theme","Pérola")
         for swatch in group.buttons():
             if swatch.text()==current and not swatch.isChecked():swatch.setChecked(True)
     sync=QTimer(win);sync.timeout.connect(sync_pref_controls);sync.start(650)
@@ -159,6 +160,8 @@ def personal():
     from PyQt6.QtGui import QIcon
     from atlas import STYLES
     choices=[(title,Path(__file__).with_name(title+".jpg")) for title in STYLES]
+    bridge=Path(__file__).parent/"greeter-art"/"tejo.svg"
+    if bridge.is_file():choices.append(("Ponte",bridge))
     choices.append(("Lago",STATE/"lago.png"))
     layout=QGridLayout()
     gallery=QWidget()
@@ -193,11 +196,11 @@ def personal():
     toggle(panel,"Atalhos na margem direita","edge_modes",True)
     panel.addWidget(label("Posição das aplicações na barra"))
     align=row(panel)
-    for title,key in [("Topo","left"),("Centro","center")]:
+    for title,key in [("Esquerda","left"),("Centro","center")]:
         align.addWidget(button(title,lambda k=key:modify(align=k),primary=True))
     panel.addStretch()
     panel=section("Widgets","monitor")
-    for title,key,initial in [("Relógio","clock",True),("Desempenho","stats",True),("Calendário","calendar",False),
+    for title,key,initial in [("Relógio","clock",False),("Desempenho","stats",False),("Calendário","calendar",False),
                               ("Notificações","alerts",True),("Não incomodar","quiet",False)]:
         toggle(panel,title,key,initial)
     panel.addStretch()

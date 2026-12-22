@@ -10,7 +10,7 @@ from motion import tween
 
 TITLES=("Pessoal","Trabalho","Estúdio")
 def wallpaper(cfg,index):
-    night=cfg.get("theme","Noite") in ("Noite","Ameixa","Contraste")
+    night=cfg.get("theme","Pérola") in ("Noite","Ameixa","Contraste")
     default=(("Eclipse","Seda","Íris") if night else ("Luz","Giz","Maré"))[index]
     return cfg.get("wall") or str(Path(__file__).with_name(default+".jpg"))
 

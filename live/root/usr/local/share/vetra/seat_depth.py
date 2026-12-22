@@ -5,9 +5,8 @@ from PyQt6.QtGui import (QColor,QFont,QFontMetricsF,QLinearGradient,QPainter,QPa
                          QPen,QTransform,QPalette)
 from PyQt6.QtWidgets import QLabel,QWidget
 
-# Normalised ridge of the middle, silver foreground fold in the native 3840x2160
-# Seda artwork. These coordinates track the actual large luminance edge of the
-# packaged image; they are not a generic mask laid across each glyph.
+# Normalised ridge of Encosta’s vector headland. The same geometry is
+# drawn in greeter-art/encosta.svg; the occlusion is not baked into digits.
 RIDGE=((0,1.02),(.25,1.002),(.27,.9822),(.289,.9609),(.309,.9361),(.329,.9112),(.349,.8845),(.368,.8579),(.388,.8277),(.408,.7993),(.428,.7709),(.447,.7425),(.467,.7158),(.487,.6892),(.507,.6625),(.526,.6394),(.546,.6163),(.566,.595),(.586,.5755),(.605,.5577),(.625,.540),(.645,.5222),(.664,.508),(.684,.4938),(.704,.4796),(.724,.4654),(.743,.4547),(.763,.4405),(.783,.4281),(.803,.4174),(.822,.405),(.842,.3925),(.862,.3801),(.882,.3677),(.901,.3552),(.921,.3428),(.941,.3286),(.961,.3144),(.98,.302),(1,.2895))
 def crop(w,h):
     sw=max(w,h*16/9);sh=sw*9/16
@@ -52,7 +51,7 @@ class DepthClock(QLabel):
         # Clip the painter, not the glyph: boolean subtraction of a font's
         # overlapping contours can punch non-existent square holes in "4".
         paper=QPainterPath();paper.addRect(QRectF(self.rect()).adjusted(-2,-2,2,2))
-        self.ink_clip=paper if self.parent().photo.isNull() else paper.subtracted(layer)
+        self.ink_clip=paper.subtracted(layer) if self.parent().landscape.isValid() else paper
         self.visible_path=self.raw.simplified().intersected(self.ink_clip);self.key=key
         return self.raw,self.visible_path
     def paintEvent(self,_):

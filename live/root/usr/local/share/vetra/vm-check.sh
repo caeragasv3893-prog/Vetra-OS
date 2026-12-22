@@ -18,16 +18,22 @@ wait_for test -f "$XDG_RUNTIME_DIR/vetra-ready"
 wmctrl -m | grep 'Name: Vetra'
 test ! -d "$HOME/Documents"
 test -d "$HOME/Documentos"
-# Drag the first shortcut into another cell and check that the desktop saved it.
-xdotool mousemove 115 103 mousedown 1
+# A pristine desktop has no manufactured shortcuts. Drag a real file and verify its saved position.
+python3 -c 'from data import DESK;(DESK/"vetra-arrastar.txt").write_text("Vetra")'
+sleep 1.4
+read -r sw sh < <(xdotool getdisplaygeometry)
+target_col=1
+export target_col
+xdotool mousemove "$((sw-65))" 89 mousedown 1
 sleep .3
-xdotool mousemove 215 104
+xdotool mousemove "$((sw-65-100*target_col))" 89
 sleep .4
 xdotool mouseup 1
 sleep .4
 python3 - <<'PY'
 from data import *
-assert prefs().get("positions",{}).get("computer")==[1,0],prefs()
+assert prefs().get("positions",{}).get(str(DESK/"vetra-arrastar.txt"))==[int(os.environ["target_col"]),0],prefs()
+(DESK/"vetra-arrastar.txt").unlink()
 modify(positions={})
 p=DESK/"teste.txt"
 p.write_text("Vetra")
@@ -112,7 +118,7 @@ xdotool key super+Left
 sleep .35
 read -r sw sh < <(xdotool getdisplaygeometry)
 wid=$(xdotool getactivewindow)
-# Usable width: the screen minus the side dock.
+# Usable width after reserving the menu bar and bottom Dock.
 aw=$(wmctrl -d | awk 'NR==1{split($9,a,"x"); print a[1]}')
 xdotool getwindowgeometry --shell "$wid" | grep -x "WIDTH=$((aw/2))"
 xdotool key super+Up
@@ -166,11 +172,12 @@ fixed=geometry()
 cx=fixed[0]+fixed[2]//2
 def height():
     assert geometry()==fixed
-    return win.shape_query_extents().bounding_shape_extents_height
+    rows=win.shape_get_rectangles(shape.SK.Input).rectangles
+    return max(r.y+r.height for r in rows)-min(r.y for r in rows)
 def point(x,y):
     root.warp_pointer(x,y)
     d.sync()
-point(195,241)
+point(4,root.get_geometry().height-60)
 wait(lambda:height()<=36)
 for _ in range(3):
     point(cx,15)
@@ -178,49 +185,57 @@ for _ in range(3):
     point(cx+40,65)
     time.sleep(.26)
     assert height()>115
-    point(195,241)
+    point(4,root.get_geometry().height-60)
     time.sleep(.065)
     point(cx,15)
     time.sleep(.23)
     assert height()>115
-    point(195,241)
+    point(4,root.get_geometry().height-60)
     wait(lambda:height()<=36)
     time.sleep(.12)
 assert height()<=36
-# Shape alone cannot prove that Qt actually painted the content. Sample
-# the desktop in the disposable 1080p guest, including an empty task list.
-if fixed[2]==550:
-    def content():
-        # TrueColor on the QEMU std adapter, 24-bit XRGB in a 32-bit slot.
-        pixels=root.get_image(cx-245,42,490,196,X.ZPixmap,0xffffffff).data
-        assert len(pixels)==490*196*4
-        def count(x,y,w,h,blue=False):
-            total=0
-            for row in range(y,y+h):
-                offset=(row*490+x)*4
-                for i in range(offset,offset+4*w,4):
-                    b,g,r=pixels[i:i+3]
-                    if (b>165 and b-r>80 and g>65) if blue else (min(b,g,r)>155):
-                        total+=1
-            return total
-        dial=count(6,0,85,90)
-        labels=count(190,0,290,178)
-        action=count(90,155,83,39,True)
-        return (dial,labels,action) if dial>115 and labels>75 and action>400 else None
+# The native X window stays stationary. Its XShape silhouette, not its static
+# backing rectangle, must grow through intermediate sizes. Inspect real dial,
+# list text and action pixels inside each responsive layout, even at 640×480.
+avail=root.get_geometry()
+if avail.width>=1078:assert fixed[2]==550,("unexpected default width",fixed)
+pad,header=24,34
+bodyw=fixed[2]-2*pad
+compact=bodyw<414
+cw=bodyw if compact else 184
+left=89 if compact else 16
+bw=(cw-left-18)//2
+action_x=pad+left+bw+6;action_y=header+(51 if compact else 168)
+def content():
+    raw=root.get_image(fixed[0],fixed[1],fixed[2],min(fixed[3],avail.height-fixed[1]),X.ZPixmap,0xffffffff).data
+    def count(x,y,w,h,kind):
+        n=0
+        for row in range(y,y+h):
+            offset=(row*fixed[2]+x)*4
+            for i in range(offset,offset+4*w,4):
+                b,g,r=raw[i:i+3]
+                if (max(b,g,r)<100 if kind=="dark" else min(b,g,r)>205 and max(b,g,r)-min(b,g,r)<20):n+=1
+        return n
+    dial=count(pad+(8 if compact else 16),header+(7 if compact else 13),74,74,"ink")
+    labels=count(pad+(0 if compact else 198),header+(95 if compact else 0),bodyw-(0 if compact else 198)-4,108,"ink")
+    plate=count(action_x+2,action_y+2,bw-4,24,"ink")
+    letters=count(action_x+7,action_y+7,bw-14,14,"dark")
+    return (dial,labels,plate,letters) if dial>115 and labels>75 and plate>bw*9 and letters>12 else None
+for cycle in range(2):
+    point(4,avail.height-60);wait(lambda:height()<=36)
     point(cx,15)
-    wait(lambda:height()>=250)
-    time.sleep(.28)
-    print("VETRA_CAPTURE focus",flush=True)
-    time.sleep(1.3)
-    print("VETRA_FOCUS_CONTENT_OK",wait(content),flush=True)
-    point(195,241)
-    wait(lambda:height()<=36)
-    point(cx,15)
-    wait(lambda:height()>=250)
-    time.sleep(.3)
+    profile=[];deadline=time.monotonic()+1.3
+    while time.monotonic()<deadline and (not profile or profile[-1]<240):
+        h=height()
+        if not profile or profile[-1]!=h:profile.append(h)
+        time.sleep(.012)
+    assert any(36<h<235 for h in profile) and profile[-1]>=240,("missing real morph",profile)
+    time.sleep(.30)
     assert wait(content)
-    point(195,241)
-    wait(lambda:height()<=36)
+    if not cycle:
+        print("VETRA_CAPTURE focus",flush=True);time.sleep(1.3)
+        print("VETRA_FOCUS_CONTENT_OK",wait(content),profile,flush=True)
+    point(4,avail.height-60);wait(lambda:height()<=36)
 print("VETRA_TOP_PANEL_OK",fixed)
 PYTEST
 if [[ $sw == 1920 && $sh == 1080 ]]; then

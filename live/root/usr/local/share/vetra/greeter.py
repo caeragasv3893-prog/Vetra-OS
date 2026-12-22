@@ -56,7 +56,7 @@ class Gate(SeatView):
         now=QDateTime.currentDateTime()
         loc=QLocale("pt_PT")
         self.clock.setText(loc.toString(now,"HH:mm"))
-        day=loc.toString(now,"dddd, d 'de' MMMM")
+        day=loc.toString(now,"ddd, d 'de' MMM")
         self.date.setText(day[:1].upper()+day[1:])
         if self.locked:self.month.set_day(now.date())
         if self.isVisible():

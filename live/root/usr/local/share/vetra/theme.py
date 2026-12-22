@@ -22,7 +22,7 @@ def ui_family():
 
 def colors(config=None):
     cfg=prefs() if config is None else config
-    bg,base,fg,hover,tint,ac,muted=THEMES.get(cfg.get("theme"),THEMES["Noite"])
+    bg,base,fg,hover,tint,ac,muted=THEMES.get(cfg.get("theme"),THEMES["Pérola"])
     return bg,base,fg,hover,tint,cfg["accent"] if cfg.get("accent") in ACCENTS else ac,muted
 
 def apply(app,css):
@@ -32,7 +32,8 @@ def apply(app,css):
     def refresh():
         cfg=prefs()
         app.still=cfg.get("still",False)
-        key=(cfg.get("theme"),cfg.get("accent"),cfg.get("large"))
+        app.solidNativeControls=cfg.get("solid_surfaces",False) or cfg.get("theme")=="Contraste"
+        key=(cfg.get("theme"),cfg.get("accent"),cfg.get("large"),app.solidNativeControls)
         if app._theme_key==key: return
         app._theme_key=key
         bg,base,fg,hover,tint,ac,muted=colors(cfg)
@@ -228,6 +229,9 @@ def apply(app,css):
             QPushButton#primary:disabled {{background:{hover};color:{muted};}}
             QHeaderView::section {{background:{base};color:{muted};border:none;padding:5px;}}
             """
+        if app.applicationName().startswith("vetra-") and "QFrame#outer" in css:
+            from native_chrome import application_styles
+            out+=application_styles(bg,base,fg,hover,tint,ac,muted,cfg.get("theme")=="Contraste")
         app.setStyleSheet(out)
         from art import symbol_names,icon
         from PyQt6.QtWidgets import QAbstractButton

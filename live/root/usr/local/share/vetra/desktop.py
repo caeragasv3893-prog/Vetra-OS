@@ -12,7 +12,8 @@ from theme import colors
 import lake
 from overview import wallpaper
 from motion import tween
-from material import _draw_layer,publish_glass
+from material import _draw_layer
+from golden_shell import draw_menu_background
 
 def launch(*args):
     subprocess.Popen(["vetra",*args],start_new_session=True)
@@ -62,7 +63,7 @@ class Desktop(QWidget):
         old_trash=self._trash_count
         old_minute=self._minute
         self.cfg=prefs()
-        self.cfg.setdefault("theme","Noite")
+        self.cfg.setdefault("theme","Pérola")
         path=wallpaper(self.cfg,self.space)
         if path!=self.last:
             self.previous=self.image if self.last else None
@@ -90,20 +91,16 @@ class Desktop(QWidget):
                     for surface in self.surfaces: surface.update()
                     self.update()
                 tween(self,"_wallpaper",440,blend)
-        material_key=(self.image.cacheKey(),self.size(),self.cfg.get("solid_surfaces"),self.cfg.get("theme")=="Contraste")
-        if material_key!=getattr(self,"_glass_key",None):
-            self._glass_key=material_key
-            publish_glass(self)
         if self.cfg!=previous:
             for surface in self.surfaces: surface.update()
         # Refresh dynamic widgets at 1 Hz without repainting a 4K wallpaper or
         # walking/repacking the whole desktop on every timer tick.
-        if self.cfg.get("stats",True) and self.width()>=720:
+        if self.cfg.get("stats",False) and self.width()>=720:
             total,idle,ram=metrics()
             cpu=1-(idle-self.cpu[1])/max(1,total-self.cpu[0])
             self.cpu=(total,idle,ram)
             self.graph=self.graph[1:]+[max(0,min(1,cpu))]
-        self._trash_count=len(recycled()) if "trash" in self.cfg.get("links",["computer","trash","web","notes"]) else 0
+        self._trash_count=len(recycled()) if "trash" in self.cfg.get("links",[]) else 0
         self._minute=datetime.now().strftime("%Y-%m-%d %H:%M")
         try: stamp=DESK.stat().st_mtime_ns
         except OSError: stamp=None
@@ -121,7 +118,7 @@ class Desktop(QWidget):
             return
         self._layout_key=layout_key
         self.entries={}
-        for name in self.cfg.get("links",["computer","trash","web","notes"]):
+        for name in self.cfg.get("links",[]):
             if name=="computer": self.entries[name]=("Computador","display",["files","/"])
             elif name in self.names: self.entries[name]=(self.names[name],name,[name])
         try: listed=sorted(DESK.iterdir(),key=lambda x:x.name.casefold())
@@ -134,23 +131,23 @@ class Desktop(QWidget):
         self.rects={}
         self.unit=self.cfg.get("icons",46)
         self.dx,self.dy=self.unit+54,self.unit+52
-        self.rows=max(1,(self.height()-160)//self.dy)
-        self.cols=max(1,(self.width()-88)//self.dx)
+        self.rows=max(1,(self.height()-132)//self.dy)
+        self.cols=max(1,(self.width()-26)//self.dx)
         self.positions={}
         self.reserved=[]
         self.center_clock=Path(self.last).name in ("Eclipse.jpg","Luz.jpg")
         if self.width()>=720:
             height=0
-            if self.cfg.get("clock",True):
+            if self.cfg.get("clock",False):
                 if self.center_clock:
                     clock=QRect(0,0,320,154)
                     clock.moveCenter(self.rect().center())
                     self.reserved.append(clock)
                 else: height+=163
-            if self.cfg.get("stats",True): height+=117
+            if self.cfg.get("stats",False): height+=117
             if self.cfg.get("calendar"): height+=94
             if height:
-                self.reserved.append(QRect(self.width()-254 if self.cfg.get("side","right")=="right" else 80,76,235,height))
+                self.reserved.append(QRect(self.width()-254 if self.cfg.get("side","left")=="right" else 18,76,235,height))
         if self.cfg.get("visible",True):
             stored=self.cfg.get("positions",{})
             order=sorted(self.entries,key=lambda k:k not in stored)
@@ -164,7 +161,7 @@ class Desktop(QWidget):
         x=max(0,min(x,self.cols-1))
         y=max(0,min(y,self.rows-1))
         def cell(i,j):
-            return QRect(76+i*self.dx,69+j*self.dy,self.dx-3,self.dy-4)
+            return QRect(self.width()-13-(i+1)*self.dx,48+j*self.dy,self.dx-3,self.dy-4)
         def free(i,j):
             return (i,j) not in occupied and not any(cell(i,j).intersects(r) for r in self.reserved)
         if not free(x,y):
@@ -220,18 +217,28 @@ class Desktop(QWidget):
             p.setPen(QColor("#b2dbff"))
             p.drawRect(QRect(self.anchor,self.anchor+self.drag).normalized())
         self.widgets(p)
+        if region.intersects(QRect(0,0,self.width(),32)):
+            p.save();p.setClipRect(0,0,self.width(),32);draw_menu_background(p,self,self);p.restore()
         p.setPen(Qt.PenStyle.NoPen)
         for x,y,width,height in self.shadows:
             if not region.intersects(QRect(x-26,y-19,width+52,height+52)): continue
+            # Never stamp a filled copy of the window into the wallpaper. If
+            # X exposes its old position before the next paint, only the soft
+            # external fringe can be exposed, not a second, dark window body.
+            mask=QPainterPath();mask.setFillRule(Qt.FillRule.OddEvenFill)
+            mask.addRect(QRectF(x-27,y-20,width+54,height+54))
+            mask.addRoundedRect(QRectF(x,y,width,height),26,26)
+            p.save();p.setClipPath(mask,Qt.ClipOperation.IntersectClip)
             for n in range(26,0,-2):
                 p.setBrush(QColor(8,18,37,max(1,13-n//2)))
-                p.drawRoundedRect(x-n,y+7-n,width+n*2,height+n*2,14+n,14+n)
+                p.drawRoundedRect(x-n,y+7-n,width+n*2,height+n*2,26+n,26+n)
+            p.restore()
         p.end()
 
     def widgets(self,p):
         self.widget_rects={}
         if self.width()<720: return
-        x=self.width()-254 if self.cfg.get("side","right")=="right" else 80
+        x=self.width()-254 if self.cfg.get("side","left")=="right" else 18
         y=76
         dark=self.cfg.get("theme") in ("Noite","Ameixa","Contraste")
         fg=QColor("#f5f8ff" if dark else "#1a273f")
@@ -269,7 +276,7 @@ class Desktop(QWidget):
             p.setFont(QFont("Noto Sans",size))
             p.drawText(x+a,b,str(value))
         now=datetime.now()
-        if self.cfg.get("clock",True):
+        if self.cfg.get("clock",False):
             native=self.center_clock
             rect=QRect(0,0,320,154)
             rect.moveCenter(self.rect().center())
@@ -293,7 +300,7 @@ class Desktop(QWidget):
             date=QLocale("pt_PT").toString(QDate.currentDate(),"dddd, d 'de' MMMM").capitalize()
             p.drawText(rect.adjusted(0,91,0,-15),Qt.AlignmentFlag.AlignCenter,date)
             p.setPen(Qt.PenStyle.NoPen)
-        if self.cfg.get("stats",True):
+        if self.cfg.get("stats",False):
             t=card("monitor",108)
             for i,(name,metric,key) in enumerate([("Processador",self.graph[-1],"devices"),("Memória",self.cpu[2],"monitor")]):
                 top=t+14+i*46
@@ -366,7 +373,7 @@ class Desktop(QWidget):
             else:
                 moves={k:self.positions.pop(k) for k in self.selection if k in self.positions}
                 for k,(x,y) in moves.items():
-                    self.place(k,x+round(self.drag.x()/self.dx),y+round(self.drag.y()/self.dy))
+                    self.place(k,x-round(self.drag.x()/self.dx),y+round(self.drag.y()/self.dy))
                 modify(positions=self.positions)
         self.anchor=self.current=self.drag=None
         self.refresh()

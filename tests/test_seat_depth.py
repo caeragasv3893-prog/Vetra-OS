@@ -12,8 +12,17 @@ class Clock(unittest.TestCase):
     @classmethod
     def setUpClass(cls):cls.app=QApplication.instance() or QApplication(["qa"])
     def make(self,w,h):
-        b=Fixture("teste",True);g=greeter.Gate(b);g.set_reduced(True);g.resize(w,h);g.show();self.app.processEvents()
+        b=Fixture("teste",True);g=greeter.Gate(b);g.set_depth_style(True);g.set_reduced(True);g.resize(w,h);g.show();self.app.processEvents()
         b.emit("show-prompt","Password:","secret");self.app.processEvents();self.addCleanup(g.close);return g
+    def test_default_is_compact_wallclock_and_depth_is_optional(self):
+        b=Fixture("teste",True);g=greeter.Gate(b);g.resize(1920,1200);g.show();self.app.processEvents()
+        self.addCleanup(g.close);b.emit("show-prompt","Password:","secret")
+        self.assertLess(g.clock.width()/g.width(),.25)
+        self.assertLess(g.clock.y()/g.height(),.26);self.assertGreater(g.card.y()/g.height(),.76)
+        self.assertFalse(g.month.isVisible());self.assertIs(g.clock,g.standard_clock)
+        g.set_depth_style(True);self.assertIs(g.clock,g.art_clock);self.assertTrue(g.entry.isEnabled())
+        g.set_depth_style(False);self.assertIs(g.clock,g.standard_clock);self.assertEqual(g.phase,"prompt")
+        self.assertEqual(b.starts,0)
     def test_occlusion_is_real_and_digits_remain_legible(self):
         for size in [(640,480),(1280,800),(1920,1200)]:
             g=self.make(*size);c=g.clock

@@ -6,11 +6,8 @@ exec > "$XDG_RUNTIME_DIR/vetra.log" 2>&1
 if [[ ! -e /etc/vetra/installed ]] && grep -qsx VetraCI /sys/class/dmi/id/product_name; then
     exec > >(sudo tee /dev/ttyS0) 2>&1
 fi
-# Prefer Full HD when offered by the virtual adapter. Keep the current mode otherwise.
-if grep -Eqs '^(VetraCI|VirtualBox|Standard PC.*)$' /sys/class/dmi/id/product_name; then
-    output=$(xrandr --query | awk '/ connected /{dev=$1} / disconnected /{dev=""} $1=="1920x1080" && dev {print dev;exit}')
-    if [[ -n "$output" ]]; then xrandr --output "$output" --mode 1920x1080 || true; fi
-fi
+# Respect the active monitor/window geometry. Promote only known virtual bootstrap modes.
+python3 -I /usr/local/share/vetra/session_display.py || true
 setxkbmap pt
 xsetroot -cursor_name left_ptr
 xset s off

@@ -17,21 +17,24 @@ from motion import glide,tween
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QToolButton,
     QLineEdit, QSlider, QFrame, QHBoxLayout, QVBoxLayout, QGridLayout, QCalendarWidget)
 from dock import DockItem,DockPeek
+from golden_shell import MenuStrip, Spotlight, draw_menu_background, draw_dock
 from notch import Notch
 from PyQt6.QtGui import QRegion,QPainterPath
 from edge import VolumeEdge,ModeEdge
 from daypane import setup_calendar
-from PyQt6.QtWidgets import QBoxLayout
+from PyQt6.QtWidgets import QBoxLayout, QMenu
 from notifications import Bell,Delivery,quiet
 from notification_menu import NotificationMenu
 from session_visibility import Visibility
 from switcher import Switcher
 from desktop import Desktop
 from overview import Scene,LaunchItem,TITLES,normalize,wallpaper
+from PyQt6.QtGui import QPainterPath
+from PyQt6.QtWidgets import QSizePolicy
 from PyQt6.QtCore import QEvent
 from data import STATE,prefs,modify,read_json,write_json
 import theme
-from material import paint_material
+from material import paint_material, island_surface
 from glass_session import GlassSession
 
 HOME = Path.home()
@@ -48,7 +51,7 @@ NAMES = {"files":"Ficheiros", "web":"Navegador","mail":"Correio","writer":"Escre
          "trash":"Reciclagem","history":"Histórico","tasks":"Tarefas","updates":"Atualizações"}
 if "boot=live" in Path("/proc/cmdline").read_text().split(): NAMES["install"]="Instalar o Vetra OS"
 APPS = [(label,name,["vetra",name]) for name,label in NAMES.items()]
-PINNED = [0,1,6,12,11,9,8,next(i for i,app in enumerate(APPS) if app[1]=="personal")]
+PINNED = [next(i for i,a in enumerate(APPS) if a[1]==key) for key in ("files","web","mail","photos","agenda","tasks","notes","media","writer","tables","slides","calc","capture","voice","pdf","archive","monitor","backup","store","terminal","settings","trash")]
 CSS = """
 QWidget { font: 10pt "Noto Sans"; color: #202630; }
 QFrame#sheet { background: #f6f7fa; border: 1px solid #cdd1d9; border-radius: 28px; }
@@ -109,7 +112,7 @@ class Sheet(QWidget):
 
     def paintEvent(self,event):
         p=QPainter(self)
-        paint_material(p,self,desk,theme.colors(desk.cfg)[0],"sheet",24)
+        paint_material(p,self,desk,theme.colors(desk.cfg)[0],"centre" if isinstance(self,Quick) else "sheet",35 if isinstance(self,Quick) else 24)
         p.end()
 
     def mousePressEvent(self,event):
@@ -126,9 +129,9 @@ class Sheet(QWidget):
     def present(self, rect, middle=False):
         if hasattr(self,"prepare"):self.prepare()
         self.adjustSize()
-        rounded(self,24)
+        rounded(self,35 if isinstance(self,Quick) else 24)
         x = rect.center().x()-self.width()//2 if middle else rect.right()-self.width()-10
-        y=min(rect.center().y()-self.height()//2,rect.bottom()-self.height()-102) if middle else rect.top()+50
+        y=min(rect.center().y()-self.height()//2,rect.bottom()-self.height()-102) if middle else rect.top()+38
         target=QPoint(max(rect.x(),x),max(rect.y(),min(y,rect.bottom()-self.height()-4)))
         start=target+QPoint(0,18 if middle else -9)
         self.move(target if APP.still else start)
@@ -430,13 +433,35 @@ class Launcher(Sheet):
 
 from control_strip import DeviceIO, Fader, QuickRow, StripClock, StatusCluster, output_level, volume_level
 
+class MediaTile(QToolButton):
+    """Keep actual ink together; TextUnderIcon distributes spare height unevenly."""
+    def paintEvent(self,event):
+        from PyQt6.QtWidgets import QStyleOptionToolButton,QStylePainter,QStyle
+        from PyQt6.QtCore import QRect,QPointF
+        from PyQt6.QtGui import QFontMetricsF
+        option=QStyleOptionToolButton();self.initStyleOption(option)
+        option.text="";option.icon=QIcon()
+        p=QStylePainter(self)
+        p.drawComplexControl(QStyle.ComplexControl.CC_ToolButton,option)
+        glyph=self.iconSize().height()
+        ink=QFontMetricsF(self.font()).tightBoundingRect(self.text())
+        # The app artwork sits 2 logical pixels inside its 40-unit canvas.
+        # Measure the caption by visible glyphs, not the font's full line height.
+        gap=6;pad=glyph/20
+        top=(self.height()-(glyph-2*pad+gap+ink.height()))/2
+        self.icon().paint(p,QRect(round((self.width()-glyph)/2),round(top-pad),glyph,glyph))
+        p.setPen(QColor(self.property("controlInk") or "#f8f8f8"))
+        p.drawText(QPointF((self.width()-ink.width())/2-ink.left(),top+glyph-2*pad+gap-ink.top()),self.text())
+        p.end()
+
+
 class Quick(Sheet):
     def __init__(self):
         super().__init__()
         self.setAccessibleName("Controlos rápidos")
         self.setFixedWidth(382)
-        self.body.setContentsMargins(18,16,18,14)
-        self.body.setSpacing(11)
+        self.body.setContentsMargins(3,3,3,3)
+        self.body.setSpacing(7)
         self.io=DeviceIO(self)
         self.generation=0
         self.output=""
@@ -451,44 +476,29 @@ class Quick(Sheet):
             b.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             return b
 
-        head=QHBoxLayout()
-        title=label("Controlos rápidos")
-        title.setStyleSheet("font-size:14pt;font-weight:600;")
-        head.addWidget(title)
-        head.addStretch()
-        head.addWidget(utility("personal","Personalizar",lambda:self.launch(["vetra","personal"])))
-        head.addWidget(utility("settings","Definições",lambda:self.launch(["vetra","settings"])))
-        head.addWidget(utility("close","Fechar",self.close))
-        self.body.addLayout(head)
-
-        def hairline(layout):
-            line=QFrame()
-            line.setObjectName("hairline")
-            line.setFixedHeight(1)
-            layout.addWidget(line)
-
-        hairline(self.body)
-        content=QHBoxLayout()
-        content.setSpacing(5)
-        left=QVBoxLayout()
-        left.setSpacing(1)
-        self.network=QuickRow("Rede","offline",True)
-        self.network.clicked.connect(lambda:self.action("net"))
-        left.addWidget(self.network)
-        left.addSpacing(2)
-        for key,text,sym in (("quiet","Silenciar avisos","events"),("night","Tom noturno","theme"),("dark","Modo escuro","contrast")):
-            b=QuickRow(text,sym)
-            b.clicked.connect(lambda _,k=key:self.action(k))
-            b.setToolTip({"quiet":"Suspender os avisos no ambiente de trabalho","night":"Aplicar um tom mais quente ao fundo","dark":"Alternar entre o tema claro e o escuro"}[key])
-            self.tiles[key]=b
-            left.addWidget(b)
-        left.addStretch()
-        content.addLayout(left,1)
-        content.addSpacing(4)
-        line=QFrame()
-        line.setObjectName("hairline")
-        line.setFixedWidth(1)
-        content.addWidget(line)
+        # Floating native components are individually shaped; clear gaps reveal
+        # the actual background even on X11 without a running compositor.
+        modules=QGridLayout();modules.setContentsMargins(0,0,0,0);modules.setSpacing(8)
+        self.islands=[]
+        for i,(key,text,sym) in enumerate((("net","Rede","offline"),("bluetooth","Bluetooth","bluetooth"),("display","Ecrã","display"))):
+            b=QuickRow(text,sym,True);b.setMinimumWidth(75);b.setFixedHeight(52)
+            b.setAccessibleName(text);b.clicked.connect(lambda _,k=key:self.action(k));modules.addWidget(b,i,0,1,2);self.islands.append((b,26))
+            if key=="net":self.network=b
+            elif key=="bluetooth":self.bluetooth=b
+            else:self.outputRow=b
+        self.bluetooth.detail="A verificar…";self.outputRow.detail="A verificar…"
+        media=MediaTile();media.setFocusPolicy(Qt.FocusPolicy.StrongFocus);media.setText("Multimédia");media.setIcon(icon("media",True));media.setIconSize(QSize(40,40));media.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        media.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Expanding);media.setAccessibleName("Abrir a biblioteca multimédia");media.setToolTip("Abrir a biblioteca multimédia")
+        media.setStyleSheet("QToolButton{padding:7px;font-weight:600;background:transparent;border:0;border-radius:26px;}QToolButton:hover{background:rgba(255,255,255,17);}")
+        media.clicked.connect(lambda:self.launch(["vetra","media"]));modules.addWidget(media,0,2,2,2);self.islands.append((media,26))
+        for row,col,key,text,sym in ((2,2,"capture","Capturar ecrã","capture"),(2,3,"overview","Ver janelas","overview"),(3,0,"dark","Modo escuro","contrast"),(3,1,"night","Luz noturna","sun")):
+            b=QuickRow(text,sym);b.shape="circle";b.setMinimumWidth(30);b.setMaximumWidth(52);b.setFixedHeight(52)
+            b.clicked.connect(lambda _,k=key:self.action(k));b.setToolTip(text);modules.addWidget(b,row,col,Qt.AlignmentFlag.AlignHCenter);self.islands.append((b,26));self.tiles[key]=b
+        focus=QuickRow("Concentração","theme");focus.setFixedHeight(52);focus.setMinimumWidth(70)
+        focus.clicked.connect(lambda _:self.action("quiet"));focus.setToolTip("Alternar Não incomodar")
+        self.tiles["quiet"]=focus;modules.addWidget(focus,3,2,1,2);self.islands.append((focus,26))
+        for col in range(4):modules.setColumnStretch(col,1)
+        self.body.addLayout(modules)
         self.light=Fader("sun")
         self.light.setRange(28,100)
         self.light.setSingleStep(1)
@@ -499,28 +509,71 @@ class Quick(Sheet):
         self.vol.setRange(0,100)
         self.vol.setPageStep(5)
         self.vol.valueChanged.connect(self.volume)
-        content.addWidget(self.light)
-        content.addWidget(self.vol)
-        self.body.addLayout(content)
-        hairline(self.body)
-        foot=QHBoxLayout()
-        foot.setSpacing(5)
-        for key,text,sym in (("display","Ecrã","display"),("sound","Som","audio")):
-            b=QPushButton(icon(sym),"  "+text)
-            b.setIconSize(QSize(16,16))
-            b.setMinimumHeight(30)
-            b.clicked.connect(lambda _,k=key:self.action(k))
-            foot.addWidget(b)
-        foot.addStretch()
-        self.reset=utility("sun","Repor brilho",lambda:self.light.setValue(100))
-        self.mute=utility("audio","Silenciar ou ativar som",self.toggleMute)
-        foot.addWidget(self.reset)
-        foot.addWidget(self.mute)
-        self.body.addLayout(foot)
+        self.body.addWidget(self.light)
+        self.body.addWidget(self.vol)
+        self.islands.extend(((self.light,26),(self.vol,26)))
+        self.reset=utility("sun","Repor brilho",lambda:self.light.setValue(100));self.reset.setParent(self);self.reset.hide()
+        self.mute=utility("audio","Silenciar ou ativar som",self.toggleMute);self.mute.setParent(self);self.mute.hide()
+        def fader_menu(fader,widget,key):
+            menu=QMenu(self);a=menu.addAction(widget.toolTip(),lambda:widget.click());a.setEnabled(widget.isEnabled())
+            menu.addAction("Definições de "+("som" if key=="sound" else "ecrã")+"…",lambda:self.action(key))
+            menu.exec(fader.mapToGlobal(QPoint(12,fader.height())))
+        for fader,widget,key in ((self.light,self.reset,"display"),(self.vol,self.mute,"sound")):
+            fader.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            fader.customContextMenuRequested.connect(lambda _,f=fader,b=widget,k=key:fader_menu(f,b,k))
+        footer=QPushButton("Definições do sistema…");footer.setFixedHeight(27);footer.clicked.connect(lambda:self.launch(["vetra","settings"]));footer.setAccessibleName("Abrir definições do sistema")
+        self.body.addWidget(footer,0,Qt.AlignmentFlag.AlignHCenter);self.islands.append((footer,14));footer.setStyleSheet("QPushButton{border:0;border-radius:13px;background:transparent;padding:3px 11px;}QPushButton:hover{background:rgba(255,255,255,17);}")
         self.light.setEnabled(False)
         self.vol.setEnabled(False)
         self.mute.setEnabled(False)
         self.reset.setEnabled(False)
+
+    def smokeGlass(self):
+        return not desk.cfg.get("solid_surfaces") and desk.cfg.get("theme")!="Contraste"
+
+    def controlRadius(self,widget,default):
+        return min(widget.height()*.5,widget.width()*.5,default) if not widget.property("roundPill") else min(widget.height(),widget.width())*.5
+
+    def fitControls(self,screen):
+        # A quarter-width circle defines a grid track. 2u+g : u ~= 2.15:1,
+        # and a module spanning two rows is (2u+g) square, as on the reference.
+        # Shrink all tracks together on a low-resolution display; no clipped sliders.
+        gap=8
+        room=max(160,screen.height()-38-(Panel.dockMetrics(screen)[1]+10)-8)
+        row_ceiling=max(40,int((room-83)/5.72))
+        target=min(314,max(190,screen.width()-12),4*row_ceiling+30)
+        self.setFixedWidth(target)
+        self.tiles["quiet"].setText("Foco" if target<270 else "Concentração")
+        u=max(40,(target-6-3*gap)//4)
+        for obj,r in self.islands:
+            obj.setProperty("baseByParent",True)
+            if isinstance(obj,QuickRow):
+                obj.setFixedHeight(u);obj.setProperty("roundPill",True)
+                if getattr(obj,"shape","")=="circle":obj.setFixedWidth(u)
+            elif isinstance(obj,Fader):obj.setFixedHeight(max(39,round(u*.86)))
+        self.shapeControls()
+
+    def moveEvent(self,event):
+        super().moveEvent(event);QTimer.singleShot(0,self.update)
+
+    def paintEvent(self,event):
+        if not self.smokeGlass():return super().paintEvent(event)
+        from material import island_surface
+        p=QPainter(self);paint_material(p,self,desk,"#303030","controls",0)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for widget,radius in self.islands:
+            pt=widget.mapTo(self,QPoint());box=QRectF(pt.x()+.8,pt.y()+.8,widget.width()-1.6,widget.height()-1.6)
+            island_surface(p,self,desk,box,self.controlRadius(widget,radius)-.6)
+        p.end()
+
+    def shapeControls(self):
+        from PyQt6.QtGui import QRegion
+        region=QRegion()
+        for widget,radius in self.islands:
+            pt=widget.mapTo(self,QPoint());box=QRectF(pt.x(),pt.y(),widget.width(),widget.height())
+            path=QPainterPath();radius=self.controlRadius(widget,radius);path.addRoundedRect(box,radius,radius)
+            region=region.united(QRegion(path.toFillPolygon().toPolygon()))
+        self.setMask(region)
 
     def toggleMute(self):
         if not self.mute.isEnabled(): return
@@ -550,7 +603,9 @@ class Quick(Sheet):
 
     def action(self,key):
         cfg=prefs()
-        if key in ("net","sound","display"):
+        if key=="capture":self.launch(["vetra","capture"]);return
+        if key=="overview":self.hide();panel.toggle(panel.launcher);return
+        if key in ("net","sound","display","bluetooth"):
             self.launch(["vetra","settings",key])
             return
         if key=="dark":
@@ -574,6 +629,7 @@ class Quick(Sheet):
             self.io.query(args,lambda text:callback(text) if gen==self.generation and self.isVisible() else None)
         def light(text):
             self.output,value=output_level(text)
+            self.outputRow.detail=self.output or "Indisponível";self.outputRow.online=bool(self.output);self.outputRow.update()
             self.light.setEnabled(bool(self.output))
             self.reset.setEnabled(bool(self.output))
             if value is not None:
@@ -604,10 +660,16 @@ class Quick(Sheet):
             else:
                 self.net_name="Sem ligação"
                 self.network.symbol="offline"
+            self.network.online=bool(active)
             self.network.detail=self.net_name
             self.network.setAccessibleName("Rede: "+self.net_name)
             self.network.setToolTip(self.net_name+" · Abrir definições de rede")
             self.network.update()
+        def blue(text):
+            on="Powered: yes" in text
+            self.bluetooth.online=on;self.bluetooth.detail="Ligado" if on else ("Desligado" if "Powered: no" in text else "Sem adaptador")
+            self.bluetooth.setAccessibleName("Bluetooth: "+self.bluetooth.detail);self.bluetooth.update()
+        listen(("bluetoothctl","show"),blue)
         listen(("xrandr","--verbose"),light)
         listen(("pactl","get-sink-volume","@DEFAULT_SINK@"),volume)
         listen(("pactl","get-sink-mute","@DEFAULT_SINK@"),self.muteState)
@@ -615,7 +677,7 @@ class Quick(Sheet):
 
     def present(self,rect):
         self.generation+=1
-        self.setFixedWidth(min(382,max(318,rect.width()-12)))
+        self.fitControls(rect)
         self.output=""
         self.muted=None
         self.network.detail="A verificar…"
@@ -623,8 +685,14 @@ class Quick(Sheet):
         self.reset.setEnabled(False)
         self.vol.setEnabled(False)
         self.mute.setEnabled(False)
+        ink="#f8f8f8" if self.smokeGlass() else theme.colors(desk.cfg)[2]
+        for widget,_ in self.islands:
+            widget.setProperty("controlInk",ink);widget.setProperty("baseByParent",self.smokeGlass())
+            if not isinstance(widget,(Fader,QuickRow)):
+                widget.setStyleSheet(widget.styleSheet().split("/*ink*/")[0]+"/*ink*/"+"QPushButton,QToolButton{color:"+ink+";}")
         self.paint_tiles()
         super().present(rect)
+        self.shapeControls()
         if hasattr(self,"trigger"): self.trigger.setExpanded(True)
         self.refreshDevices()
 
@@ -637,11 +705,11 @@ FLAGS=(Qt.WindowType.FramelessWindowHint | Qt.WindowType.BypassWindowManagerHint
        Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.WindowDoesNotAcceptFocus)
 
 class Island(QWidget):
-    def __init__(self, height=40):
+    def __init__(self, height=32):
         super().__init__(None,FLAGS)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setFixedHeight(height)
-        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.row=QHBoxLayout(self)
         self.row.setSpacing(2)
         self.row.setContentsMargins(9,0,9,0)
@@ -650,86 +718,28 @@ class Island(QWidget):
         value=self.property("vetraMaterialRadius")
         return float(value) if value is not None else (21. if self.height()>40 else 15.)
 
+    def moveEvent(self,event):
+        super().moveEvent(event)
+        # X11 can move a backing store without repainting. Its wallpaper sample
+        # must follow the actual window, not the pre-animation coordinates.
+        if not getattr(desk,"live_glass_active",False):QTimer.singleShot(0,self.update)
+
     def paintEvent(self,event):
         p=QPainter(self)
-        role=self.property("vetraMaterialRole") or ("dock" if self.height()>40 else "top")
-        if role=="top":
-            p.fillRect(event.rect(),Qt.GlobalColor.black)
-        else:
-            paint_material(p,self,desk,theme.colors(desk.cfg)[0],role,self.materialRadius())
+        draw_menu_background(p,self,desk)
         p.end()
 
-    def resizeEvent(self,event):
-        super().resizeEvent(event)
-        # Inverted outer shoulders meet the physical edges of the screen.
-        w,h=self.width(),self.height()
-        path=QPainterPath()
-        path.moveTo(0,0)
-        if self.objectName()=="status":
-            path.lineTo(w,0)
-            path.lineTo(w,h)
-            path.lineTo(31,h)
-            path.quadTo(12,h,12,h-19)
-            path.quadTo(12,0,0,0)
-        else:
-            path.lineTo(w,0)
-            path.quadTo(w-12,0,w-12,h-19)
-            path.quadTo(w-12,h,w-31,h)
-            path.lineTo(0,h)
-        path.closeSubpath()
-        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
-
-class Space(QPushButton):
-    """Expand only the active workspace, retaining a stable hit area for the others."""
-    def __init__(self,n):
-        super().__init__()
-        self.setFixedSize(30,30)
-        self.setAccessibleName(TITLES[n])
-        self.number=n
-        self.amount=0.
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-    def paintEvent(self,e):
-        from PyQt6.QtGui import QFont
-        p=QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r=QRectF(self.rect()).adjusted(1.0,2.0,-1.0,-2.0)
-        ink=QColor("#f4f4f5")
-        base=QColor(ink)
-        base.setAlpha(int(11+24*self.amount) if self.underMouse() else int(36*self.amount))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(base)
-        p.drawRoundedRect(r,13,13)
-        f=self.font()
-        f.setPointSizeF(8.5)
-        f.setWeight(QFont.Weight.DemiBold)
-        p.setFont(f)
-        p.setPen(ink)
-        p.setOpacity(.64+.36*self.amount)
-        p.drawText(QRectF(1,0,29,self.height()),Qt.AlignmentFlag.AlignCenter,f"{self.number+1:02}")
-        if self.amount>.02:
-            p.setOpacity(self.amount)
-            line=QColor(ink)
-            line.setAlpha(70)
-            p.setPen(QPen(line,1))
-            p.drawLine(31,10,31,20)
-            f.setPointSizeF(9.5)
-            p.setFont(f)
-            p.setPen(ink)
-            p.setClipRect(self.rect().adjusted(36,0,-2,0))
-            p.drawText(QRectF(36,0,62,self.height()),Qt.AlignmentFlag.AlignCenter,TITLES[self.number])
-        p.end()
 
 class Panel(Island):
     def __init__(self):
         super().__init__(60)
-        self.setProperty("vetraMaterialRadius",21)
-        self.setAccessibleName("Estante de aplicações")
-        self.row.setDirection(QBoxLayout.Direction.TopToBottom)
-        ink=self.palette()
-        for role in (ink.ColorRole.WindowText,ink.ColorRole.ButtonText): ink.setColor(role,QColor("#f4f4f5"))
-        self.setPalette(ink)
+        self.setProperty("vetraMaterialRadius",22)
+        self.setAccessibleName("Dock de aplicações")
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,False)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.row.setDirection(QBoxLayout.Direction.LeftToRight)
         self.row.setSpacing(2)
-        self.row.setContentsMargins(2,5,12,5)
+        self.row.setContentsMargins(8,3,8,2)
         self.peek=DockPeek(self,lambda wid:run("wmctrl","-ia",hex(wid)))
         self.windowInfo={}
         self.overflowKeys=[]
@@ -739,53 +749,44 @@ class Panel(Island):
         self.calendar=Sheet()
         setup_calendar(self.calendar,desk,lambda:self.notch.openList())
         self.brand=Island()
-        self.brand.setFixedWidth(199)
-        self.brand.row.setContentsMargins(6,0,26,0)
-        self.spaces=[]
+        self.brand.row.setContentsMargins(8,0,6,0)
+        self.brand.row.setSpacing(0)
+        self.brand.setWindowTitle("Vetra · Menu do sistema")
         self.workspace=None
-        for group in (self.brand,):
-            group.setPalette(self.palette())
-        for n in range(3):
-            b=Space(n)
-            b.setToolTip(f"{TITLES[n]}  ·  Super + {n+1}")
-            b.clicked.connect(lambda _,i=n:run("wmctrl","-s",str(i)))
-            self.brand.row.addWidget(b)
-            self.spaces.append(b)
-        self.row.addWidget(DockItem("grid","Visão geral",lambda:self.toggle(self.launcher),utility=True))
-        tasks=DockItem("tasks","Vista de tarefas",lambda:self.activate("tasks"),utility=True)
-        tasks.groupKey="tasks"
-        self.row.addWidget(tasks)
-        sep=QFrame()
-        sep.setFixedSize(24,1)
-        sep.setStyleSheet("background:rgba(143,140,170,100);")
-        self.row.addWidget(sep,0,Qt.AlignmentFlag.AlignHCenter)
-        self.row.addSpacing(3)
-        self.railSpacer=self.row.count()
-        self.row.addStretch(0)
-        self.pins={"tasks":tasks}
+        self.spot=Spotlight(APPS,lambda cmd:run(*cmd),lambda:self.launcher.windows(),lambda:getattr(self.launcher,"openWindows",[]),desk)
+        self.desktopSurface=desk
+        self.menuStrip=MenuStrip(self,self.brand)
+        self.brand.row.addWidget(self.menuStrip)
+        self.pins={}
         def pin(i):
             name,image,cmd=APPS[i]
             b=DockItem(image,name,partial(self.activate,i))
             b.groupKey=i
             self.pins[i]=b
             self.row.addWidget(b)
-        for i in PINNED[:-2]:pin(i)
+        for i in PINNED[:-1]:pin(i)
         self.extra={}
         self.overflow=DockItem("more","Outras aplicações",self.showOverflow,utility=True)
         self.overflow.hide()
         self.row.addWidget(self.overflow)
-        self.row.addStretch()
-        for i in PINNED[-2:]:pin(i)
+        self.divider=QFrame()
+        self.divider.setFixedSize(1,34)
+        self.divider.setStyleSheet('background:rgba(127,130,135,130);')
+        self.row.addSpacing(2)
+        self.row.addWidget(self.divider,0,Qt.AlignmentFlag.AlignVCenter)
+        self.row.addSpacing(2)
+        pin(PINNED[-1])
         self.tray=Island()
         self.tray.setObjectName("status")
         self.tray.setPalette(self.palette())
         tray=self.tray.row
         tray.setSpacing(4)
-        tray.setContentsMargins(14,0,10,0)
+        tray.setContentsMargins(5,0,9,0)
         self.visibility=Visibility(self)
         self.alerts=Bell(lambda:self.notificationMenu.toggle())
         self.notificationMenu=NotificationMenu(self.alerts,self.visibility.obscured,
-            lambda p,w:paint_material(p,w,desk,theme.colors(desk.cfg)[0],"sheet",19))
+            lambda p,w:paint_material(p,w,desk,theme.colors(desk.cfg)[0] if not self.quick.smokeGlass() else "#303030","controls",0))
+        self.notificationMenu.lens=lambda p,w,b,r:island_surface(p,w,desk,b,r) if self.quick.smokeGlass() else None
         self.delivery=Delivery(self.alerts,self.notificationMenu.present,self.visibility.obscured,self.notificationMenu.isVisible)
         self.switcher=Switcher(D,ROOT,atom,self.visibility.obscured)
         def privacy():
@@ -793,6 +794,7 @@ class Panel(Island):
             if hasattr(self,"notch") and self.notch.isHidden()!=hidden:
                 self.notch.syncPrivacy(hidden)
             if hidden:
+                self.spot.hide()
                 if hasattr(self,"volume_edge"):self.volume_edge.dismiss()
                 if hasattr(self,"modes"):self.modes.dismiss()
                 self.notificationMenu.dismissPrivate()
@@ -804,6 +806,12 @@ class Panel(Island):
         self._switch_atom=atom("_VETRA_SWITCHER")
         ROOT.change_attributes(event_mask=X.PropertyChangeMask)
         tray.addWidget(self.alerts)
+        from art import cached_icon
+        searchButton=button("search","Pesquisa do sistema",lambda:self.toggle(self.spot),15)
+        searchButton.setIcon(cached_icon("search",False,"#ffffff"));searchButton.setFixedSize(27,29)
+        searchButton.setAccessibleName("Pesquisar no Vetra")
+        self.searchButton=searchButton
+        tray.addWidget(searchButton)
         self.network=StatusCluster()
         self.network.clicked.connect(lambda:self.toggle(self.quick))
         tray.addWidget(self.network)
@@ -815,7 +823,8 @@ class Panel(Island):
         tray.addWidget(self.clock)
         self.quick.trigger=self.network
         self.calendar.trigger=self.clock
-        self.notch=Notch(FLAGS,self.visibility.obscured,lambda cmd:run(*cmd))
+        self.notch=Notch(FLAGS,self.visibility.obscured,lambda cmd:run(*cmd),D)
+        self.notch.openChanged=self.focusGrab
         self.volume_edge=VolumeEdge(FLAGS,self.visibility.obscured,self.quick.io)
         self.volume_edge.levelChanged.connect(self.syncVolume)
         self.modes=ModeEdge(FLAGS,self,lambda index:run("wmctrl","-s",str(index)))
@@ -826,6 +835,8 @@ class Panel(Island):
         for surface in (self,self.brand,self.tray,self.notch):
             window=D.create_resource_object("window",int(surface.winId()))
             window.change_property(atom("_NET_WM_WINDOW_TYPE"),Xatom.ATOM,32,[atom("_NET_WM_WINDOW_TYPE_DOCK")])
+        ROOT.change_property(atom("_VETRA_SHELL_ANCHORS"),Xatom.WINDOW,32,
+                             [int(w.winId()) for w in (self,self.brand,self.tray,self.notch)])
         self.position()
         self.brand.show()
         self.tray.show()
@@ -834,19 +845,47 @@ class Panel(Island):
         self.watch=QTimer(self)
         self.watch.timeout.connect(self.tick)
         self.watch.start(320)
-        key=D.keysym_to_keycode(XK.XK_Escape)
-        for flags in (0,X.LockMask,X.Mod2Mask,X.LockMask|X.Mod2Mask):
-            ROOT.grab_key(key,X.ControlMask|flags,False,X.GrabModeAsync,X.GrabModeAsync,
-                          onerror=lambda *args:True)
+        self._search_code=D.keysym_to_keycode(XK.XK_space)
+        for key,mod in ((D.keysym_to_keycode(XK.XK_Escape),X.ControlMask),(self._search_code,X.Mod4Mask),(D.keysym_to_keycode(XK.XK_f),X.Mod4Mask)):
+            for flags in (0,X.LockMask,X.Mod2Mask,X.LockMask|X.Mod2Mask):
+                ROOT.grab_key(key,mod|flags,False,X.GrabModeAsync,X.GrabModeAsync,onerror=lambda *args:True)
         D.sync()
         self.notifier=QSocketNotifier(D.fileno(),QSocketNotifier.Type.Read,self)
         self.notifier.activated.connect(self.hotkey)
+
+    def focusGrab(self,on):
+        # Escape belongs to the panel only while expanded. Do not steal it from
+        # the user's other windows when the small notch is idle.
+        if getattr(self,"_focusOpen",False)==on:return
+        self._focusOpen=on;code=D.keysym_to_keycode(XK.XK_Escape)
+        if not on and hasattr(self,"_previousFocus"):
+            previous=self._previousFocus;del self._previousFocus
+            try:
+                current=D.get_input_focus().focus
+                if getattr(current,"id",current)==int(self.notch.winId()):
+                    D.set_input_focus(previous,X.RevertToPointerRoot,X.CurrentTime,onerror=lambda *args:True)
+            except error.XError:pass
+        try:
+            for mod in (0,X.LockMask,X.Mod2Mask,X.LockMask|X.Mod2Mask):
+                if on:ROOT.grab_key(code,mod,False,X.GrabModeAsync,X.GrabModeAsync,onerror=lambda *args:True)
+                else:ROOT.ungrab_key(code,mod)
+            D.flush()
+        except error.XError:pass
 
     def hotkey(self):
         while D.pending_events():
             event=D.next_event()
             if event.type==X.KeyPress:
-                self.toggle(self.launcher)
+                if event.detail==D.keysym_to_keycode(XK.XK_f):
+                    if self.notch.open:self.notch.expand(False)
+                    elif not self.visibility.obscured():
+                        self._previousFocus=D.get_input_focus().focus
+                        self.notch.expand(True);self.notch.activateWindow()
+                        D.set_input_focus(int(self.notch.winId()),X.RevertToPointerRoot,X.CurrentTime,onerror=lambda *args:True);D.flush()
+                        self.notch.play.setFocus(Qt.FocusReason.ShortcutFocusReason)
+                elif event.detail==D.keysym_to_keycode(XK.XK_Escape) and not event.state&X.ControlMask:
+                    if self.notch.open:self.notch.expand(False)
+                else:self.toggle(self.spot if event.detail==self._search_code else self.launcher)
             elif event.type==X.PropertyNotify and event.atom==self._switch_atom:
                 self.switcher.sync()
 
@@ -855,6 +894,7 @@ class Panel(Island):
         self.volume_edge.dismiss()
         self.modes.dismiss()
         if self.notch.open:self.notch.expand(False)
+        if self.visibility.obscured():return
         if sheet.isVisible():
             sheet.close()
         else:
@@ -865,10 +905,12 @@ class Panel(Island):
         # X11 and its work area use physical pixels, Qt measures the bars in
         # logical pixels. Publish the same reservation the shell actually uses.
         ratio=APP.primaryScreen().devicePixelRatio()
-        insets=(round(48*ratio),0,round(64*ratio))
+        # X11 property order maintained for the existing Vetra WM.
+        dock_h=self.dockMetrics(r)[1]
+        insets=(round(34*ratio),round((dock_h+10)*ratio),0)
         if insets!=getattr(self,"_published_insets",None):
             self._published_insets=insets
-            self.win.change_property(atom("_NET_WM_STRUT"),Xatom.CARDINAL,32,[insets[2],0,insets[0],0])
+            self.win.change_property(atom("_NET_WM_STRUT"),Xatom.CARDINAL,32,[0,0,insets[0],insets[1]])
             ROOT.change_property(atom("_VETRA_PANEL_INSETS"),Xatom.CARDINAL,32,insets)
             D.flush()
         self.peek.dismiss()
@@ -880,69 +922,77 @@ class Panel(Island):
         self.notch.tick()
         self.align()
 
-    def markSpace(self,current,initial):
-        # All three widths share a clock and a constant 73-pixel budget.
-        # A reversal interpolates from the exact current proportions.
-        start=[b.amount for b in self.spaces]
-        def frame(t):
-            previous=0
-            total=0.
-            for n,b in enumerate(self.spaces):
-                b.amount=start[n]*(1-t)+float(n==current)*t
-                total+=b.amount
-                boundary=round(73*total)
-                width=30+boundary-previous
-                if width!=b.width(): b.setFixedWidth(width)
-                previous=boundary
-                b.update()
-        if initial: frame(1.)
-        else: tween(self.brand,"_marker",235,frame)
+    @staticmethod
+    def dockMetrics(r):
+        # The macOS 27 guide shows a wide shelf at approximately 83% of width.
+        # Maintain usable icon targets on smaller/HiDPI displays, with overflow.
+        slot=max(39,min(89,round(r.width()*.878/len(PINNED))-2))
+        return slot,slot+10
 
     def align(self):
         r=APP.primaryScreen().geometry()
+        compact=r.width()<555
+        self.network.setFixedWidth(34 if compact else 82)
+        self.clock.setFixedWidth(50 if compact else 102)
+        self.searchButton.setVisible(r.width()>=480)
         self.tray.adjustSize()
-        self.brand.row.activate()
-        self.brand.move(r.left()+64,r.top())
+        self.menuStrip.adapt(r.width(),self.tray.sizeHint().width(),self.notch.closed.width())
+        self.brand.adjustSize()
+        self.brand.move(r.left(),r.top())
         self.tray.move(r.right()+1-self.tray.width(),r.top())
         items=[self.row.itemAt(i).widget() for i in range(self.row.count())]
         icons=[b for b in items if isinstance(b,DockItem) and b is not self.overflow]
-        capacity=max(5,(r.height()-22)//46)
+        nominal,height=self.dockMetrics(r)
+        capacity=max(3,(r.width()-36)//(nominal+2))
         more=len(icons)>capacity
-        shown=icons if not more else icons[:capacity-3]+icons[-2:]
+        shown=icons if not more else icons[:capacity-2]+icons[-1:]
         self.overflowKeys=[b.groupKey for b in icons if b not in shown and b.groupKey is not None]
-        size=min(48,max(32,(r.height()-23)//(len(shown)+int(more))-2))
+        slot=max(28,min(nominal,(r.width()-32)//max(1,len(shown)+int(more))-2))
         for b in icons:
             visible=b in shown
-            if b.isHidden()==visible: b.setVisible(visible)
-            if b.height()!=size: b.setFixedHeight(size)
-        self.overflow.setFixedHeight(size)
+            if b.isHidden()==visible:b.setVisible(visible)
+            b.setFixedSize(slot,height-9)
+        self.overflow.setFixedSize(slot,height-9)
         self.overflow.setVisible(more)
-        self.railAlignment=desk.cfg.get("align","left")
-        self.row.setStretch(self.railSpacer,int(self.railAlignment=="center"))
-        self.row.setStretch(self.row.indexOf(self.overflow)+1,1)
         self.row.activate()
-        self.setFixedSize(64,r.height())
+        self.setFixedSize(self.row.sizeHint().width(),height)
+        self.railAlignment=desk.cfg.get("align","center")
+        x=r.left()+8 if self.railAlignment=="left" else r.x()+(r.width()-self.width())//2
         if not hasattr(self,"_glide") or self._glide is None or not self._glide.state().value:
-            self.move(r.left(),r.top())
+            self.move(x,r.bottom()+1-self.height()-4)
 
     def paintEvent(self,event):
+        # GlassSession invalidates this registered surface immediately when
+        # its owner is gained/lost, before retiring the compositor.
+        if hasattr(self,"notch"):self.notch.setComposited(getattr(desk,"live_glass_active",False))
         p=QPainter(self)
-        p.fillRect(self.rect(),QColor("#000000"))
+        draw_dock(p,self,desk)
         p.end()
 
     def resizeEvent(self,event):
         QWidget.resizeEvent(self,event)
-        h=self.height()
-        path=QPainterPath()
-        path.moveTo(0,0)
-        path.lineTo(64,0)
-        path.lineTo(64,40)
-        path.quadTo(54,41,54,60)
-        path.lineTo(54,h-18)
-        path.quadTo(54,h,64,h)
-        path.lineTo(0,h)
-        path.closeSubpath()
-        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+        rounded(self,round(min(30,self.height()*.33)))
+
+    def refreshDesktop(self):
+        desk.refresh()
+
+    def desktopKey(self,action):
+        from PyQt6.QtGui import QKeyEvent
+        key={"all":Qt.Key.Key_A,"paste":Qt.Key.Key_V,"folder":Qt.Key.Key_N}[action]
+        mod=Qt.KeyboardModifier.ControlModifier
+        if action=="folder":mod|=Qt.KeyboardModifier.ShiftModifier
+        QTimer.singleShot(0,lambda:QApplication.sendEvent(desk,QKeyEvent(QEvent.Type.KeyPress,key,mod)))
+
+    def applicationKey(self,wid,key):
+        if key not in ("x","c","v","a"):return
+        def dispatch():
+            prop=ROOT.get_full_property(atom("_NET_ACTIVE_WINDOW"),Xatom.WINDOW)
+            if not self.visibility.obscured() and prop is not None and len(prop.value) and int(prop.value[0])==wid:
+                run("xdotool","key","--clearmodifiers","ctrl+"+key)
+        QTimer.singleShot(90,dispatch)
+
+    def minimizeWindow(self,wid):
+        run("xdotool","windowminimize",str(int(wid)))
 
     def hover(self,item):
         if hasattr(self,"visibility") and (self.visibility.obscured() or APP.activePopupWidget()):item=None
@@ -978,9 +1028,13 @@ class Panel(Island):
         return result
 
     def showOverflow(self):
-        self.peek.schedule(self.overflow)
-        self.peek.openTimer.stop()
-        self.peek.present()
+        self.peek.dismiss()
+        menu=QMenu(self)
+        for k in self.overflowKeys:
+            name,image=(APPS[k][:2] if isinstance(k,int) else (NAMES.get(k,k),k))
+            menu.addAction(icon(image,True),name,lambda checked=False,k=k:self.activate(k))
+        menu.exec(self.overflow.mapToGlobal(QPoint(0,-menu.sizeHint().height()-4)))
+        menu.deleteLater()
 
     def activate(self,i):
         self.peek.dismiss()
@@ -1025,7 +1079,6 @@ class Panel(Island):
             mute=self.quick.tiles["quiet"]
             active=bool(quiet(prefs()))
             if mute.isChecked()!=active:mute.setChecked(active)
-        shadows=[]
         if time.monotonic()>=self.next_status:
             self.next_status=time.monotonic()+3
             interfaces=[p.parent.name for p in Path("/sys/class/net").glob("*/operstate") if p.parent.name!="lo" and self.link_up(p)]
@@ -1043,7 +1096,6 @@ class Panel(Island):
         prop=ROOT.get_full_property(atom("_NET_CURRENT_DESKTOP"),Xatom.CARDINAL)
         current=prop.value[0] if prop is not None and len(prop.value) else 0
         if current!=self.workspace:
-            self.markSpace(current,self.workspace is None)
             self.workspace=current
             if current in (0,1,2) and desk.space!=current:
                 desk.space=current
@@ -1060,9 +1112,6 @@ class Panel(Island):
                 window=D.create_resource_object("window",wid)
                 try:
                     viewable=window.get_attributes().map_state==X.IsViewable
-                    if viewable:
-                        g=window.get_geometry()
-                        shadows.append((g.x,g.y,g.width,g.height))
                     kind=window.get_full_property(atom("_NET_WM_WINDOW_TYPE"),Xatom.ATOM)
                     if kind is not None and atom("_NET_WM_WINDOW_TYPE_NORMAL") not in kind.value:
                         continue
@@ -1078,13 +1127,41 @@ class Panel(Island):
                 i=next((k for k in PINNED if APPS[k][1]==name),name)
                 self.groups.setdefault(i,[]).append(wid)
                 self.windowInfo[wid]={"wid":int(wid),"key":name,"viewable":viewable}
+        active_record=self.windowInfo.get(self.active,{})
+        ink=theme.colors(desk.cfg)[2]
+        if (Path(desk.last).name in ("Luz.jpg","Eclipse.jpg") and not desk.cfg.get("solid_surfaces") and desk.cfg.get("theme")!="Contraste"):
+            ink="#ffffff"
+        # Opposite-ink hairline belongs to glyphs only. This keeps white text
+        # readable on a real white window without tinting the whole menu bar.
+        live_ink=bool(getattr(desk,"live_glass_active",False)) and not desk.cfg.get("solid_surfaces") and desk.cfg.get("theme")!="Contraste"
+        halo_key=(live_ink,ink)
+        if halo_key!=getattr(self,"_glyphHalo",None):
+            from golden_shell import GlyphInk
+            self._glyphHalo=halo_key
+            for glyphs in (self.menuStrip,self.searchButton,self.alerts,self.network,self.clock):
+                halo=glyphs.graphicsEffect()
+                if not live_ink:
+                    if halo:halo.setEnabled(False)
+                    continue
+                if halo is None:
+                    halo=GlyphInk(glyphs)
+                    glyphs.setGraphicsEffect(halo)
+                halo.setInk(QColor(0,0,0,211) if QColor(ink).lightness()>127 else QColor(255,255,255,211))
+                halo.setEnabled(True)
+        if getattr(self,"stripInk",None)!=ink:
+            from art import cached_icon
+            self.stripInk=ink;fg=QColor(ink); hover="rgba(90,95,105,43)" if fg.lightness()<128 else "rgba(255,255,255,46)"
+            self.menuStrip.appearance(ink,hover)
+            self.searchButton.setIcon(cached_icon("search",False,ink))
+            self.alerts.setStyleSheet("QToolButton{padding:0;background:transparent;border-radius:7px;}QToolButton:hover{background:"+hover+";}")
+            self.alerts.setIcon(cached_icon("events",False,ink))
+            self.network.stripInk=fg;self.clock.stripInk=fg
+            for w in (self.network,self.clock,self.tray,self.brand):w.update()
+        self.menuStrip.active_name(NAMES.get(active_record.get("key"),"Ficheiros" if not active_record else "Vetra"))
         self.modes.poll(fullscreen)
         if self.previewMeta:
             self.previewMeta={wid:meta for wid,meta in self.previewMeta.items()
                               if self.peek.isVisible() and wid in self.windowInfo}
-        if shadows!=desk.shadows:
-            desk.shadows=shadows
-            desk.update()
         changed=False
         for i,b in list(self.extra.items()):
             if i not in self.groups:
@@ -1106,17 +1183,21 @@ class Panel(Island):
                 if b.property(name)!=val:
                     b.setProperty(name,val)
                     b.update()
-        if changed or getattr(self,"railAlignment",None)!=desk.cfg.get("align","left"):self.align()
+        self.notch.setComposited(getattr(desk,"live_glass_active",False))
+        refit=self.notch.applyPreferences(desk.cfg)
+        if refit or changed or getattr(self,"railAlignment",None)!=desk.cfg.get("align","center"):self.align()
         if self.peek.isVisible(): self.peek.refresh()
 
 if __name__=="__main__":
     desk=Desktop(NAMES)
     desk.show()
     desk.lower()
+    from window_shadows import ShadowTracker
+    desk.shadowTracker=ShadowTracker(desk)
     panel=Panel()
-    glass=GlassSession(APP,D,desk,[panel,panel.brand,panel.tray,panel.quick,panel.calendar,panel.notificationMenu])
+    glass=GlassSession(APP,D,desk,[panel,panel.brand,panel.tray,panel.quick,panel.calendar,panel.notificationMenu,panel.spot])
     panel.show()
     panel.raise_()
-    glide(panel,panel.pos()-QPoint(64,0),panel.pos(),305)
+    glide(panel,panel.pos()+QPoint(0,20),panel.pos(),230)
     QTimer.singleShot(900,lambda:(RUNTIME/"vetra-ready").touch())
     sys.exit(APP.exec())

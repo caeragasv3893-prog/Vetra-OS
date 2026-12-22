@@ -75,8 +75,8 @@ class SeatControls:
         self.position()
     def position(self):
         g=self.gate;i=max(16,min(35,min(g.width(),g.height())//20))
-        x=g.width()-i;y=g.height()-i-32
-        for button in (self.power,g.motion_toggle,self.keyboard):
+        x=g.width()-i;y=max(6,i//3)
+        for button in (self.power,g.appearance_button,self.keyboard,g.motion_toggle):
             if button.isHidden():continue
             x-=button.width();button.move(x,y);x-=5
     def pop(self,is_power):
@@ -93,7 +93,7 @@ class SeatControls:
                 action=menu.addAction(title);action.setCheckable(True);action.setChecked(key==self.state.get("current"))
                 action.triggered.connect(lambda checked=False,v=key:self.change(v))
         s=menu.sizeHint()
-        pos=b.mapToGlobal(QPoint(b.width()-s.width(),-s.height()-6));menu.popup(pos)
+        pos=b.mapToGlobal(QPoint(b.width()-s.width(),b.height()+4));menu.popup(pos)
     def change(self,key):
         if not self.provider or key not in dict(self.state.get("choices",[])):return
         self.pending=True

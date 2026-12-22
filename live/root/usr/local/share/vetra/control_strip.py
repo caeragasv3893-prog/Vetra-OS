@@ -21,6 +21,10 @@ def tint(color, alpha):
 
 def emblem(p, box, name, ink):
     # QIcon.paint lets its engine choose the correct DPR for this device.
+    if name=="bluetooth":
+        p.save();p.translate(box.x(),box.y());p.scale(box.width()/24,box.height()/24)
+        path=QPainterPath();path.moveTo(6,7);path.lineTo(17,17);path.lineTo(11,22);path.lineTo(11,2);path.lineTo(17,7);path.lineTo(6,17)
+        p.setPen(pen(ink,1.8));p.setBrush(Qt.BrushStyle.NoBrush);p.drawPath(path);p.restore();return
     if name == "ethernet":
         p.save()
         p.translate(box.left(),box.top())
@@ -79,24 +83,27 @@ class StatusCluster(QPushButton):
     def paintEvent(self, _):
         p = prepare(self)
         r = QRectF(self.rect()).adjusted(1,1,-1,-1)
-        fg = QColor("#f4f4f5")
+        fg = getattr(self,"stripInk",QColor("#f4f4f5"))
         # No permanent enclosure on the desktop strip; only interaction feedback.
         if self.expanded:
             p.setPen(NOP)
             p.setBrush(tint(fg,22))
             p.drawRoundedRect(r,11,11)
         contour(p,self,r,11)
-        emblem(p,QRectF(9,7,18,18),self.network,fg)
-        p.save()
-        if self.sound is None: p.setOpacity(.48)
-        emblem(p,QRectF(34,7,18,18),self.sound or "audio",fg)
-        p.restore()
+        if self.width()>46:
+            emblem(p,QRectF(9,7,18,18),self.network,fg)
+            p.save()
+            if self.sound is None: p.setOpacity(.48)
+            emblem(p,QRectF(34,7,18,18),self.sound or "audio",fg)
+            p.restore()
+        else:p.translate(-53,0)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(pen(fg,1.45))
-        points=[QPointF(63,15),QPointF(66.5,18.5),QPointF(70,15)]
-        if self.expanded:
-            points=[QPointF(v.x(),33-v.y()) for v in points]
-        p.drawPolyline(points)
+        # Twin switches, visible at a glance and painted at the device pixel ratio.
+        p.drawRoundedRect(QRectF(58.5,9.5,16,5.4),2.7,2.7)
+        p.drawRoundedRect(QRectF(58.5,18.3,16,5.4),2.7,2.7)
+        p.setBrush(fg);p.setPen(NOP)
+        p.drawEllipse(QRectF(60.3,10.6,3.4,3.4));p.drawEllipse(QRectF(69,19.3,3.4,3.4))
         p.end()
 
 
@@ -119,135 +126,90 @@ class StripClock(QPushButton):
     def paintEvent(self,_):
         p=prepare(self)
         contour(p,self,QRectF(self.rect()).adjusted(1,1,-1,-1))
-        fg=QColor("#f4f4f5")
-        p.setPen(tint(fg,185))
-        font(p,8.5)
-        p.drawText(QRectF(0,0,47,self.height()), A.AlignCenter,self._value[0])
-        x=48
-        p.setPen(pen(tint(fg,66),1.0))
-        p.drawLine(QPointF(x+.5,11),QPointF(x+.5,21))
-        p.setPen(fg)
-        font(p,10,QFont.Weight.DemiBold)
-        p.drawText(QRectF(x+3,0,self.width()-x-3,self.height()),A.AlignCenter,self._value[1])
-        p.end()
+        fg=getattr(self,"stripInk",QColor("#f4f4f5"))
+        font(p,10.5,QFont.Weight.Medium);p.setPen(fg)
+        text=self._value[1] if self.width()<75 else "  ".join(self._value)
+        p.drawText(QRectF(self.rect()),A.AlignCenter,text);p.end()
 
 
 class QuickRow(QPushButton):
+    """One native, keyboard-accessible module in the Control Centre."""
     def __init__(self,title,symbol,network=False):
-        super().__init__(title)
-        self.symbol=symbol
-        self.detail=""
-        self.network=network
-        self.setCheckable(not network)
-        self.setMinimumWidth(150)
-        self.setFixedHeight(49 if network else 38)
-        self.setAccessibleName(title)
+        super().__init__(title);self.symbol=symbol;self.detail="";self.network=network
+        self.setCheckable(not network);self.setMinimumWidth(118);self.setFixedHeight(64)
+        self.setAccessibleName(title);self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-
-    def paintEvent(self,_):
-        p=prepare(self)
-        r=QRectF(self.rect()).adjusted(1,1,-1,-1)
-        fg=self.palette().windowText().color()
-        bg=QColor("#181a1d" if fg.lightness()>127 else "#f8f8fa")
-        contour(p,self,r)
-        cy=self.height()/2
-        emblem(p,QRectF(7,cy-9,18,18),self.symbol,fg)
-        p.setPen(fg)
+    def paintEvent(self,e):
+        p=prepare(self);r=QRectF(self.rect()).adjusted(1,1,-1,-1);fg=QColor(self.property("controlInk") or self.palette().windowText().color())
+        dark=fg.lightness()>127
+        on=self.isChecked() or self.network and bool(getattr(self,"online",False))
+        kind=getattr(self,"shape","capsule");w,h=self.width(),self.height()
+        translucent=QColor(255,255,255,35 if dark else 85)
+        if self.underMouse():translucent.setAlpha(min(255,translucent.alpha()+26))
+        if self.property("baseByParent"):
+            if self.isDown() or self.underMouse():
+                p.setPen(NOP);p.setBrush(tint(fg,28 if self.isDown() else 13));p.drawRoundedRect(r,r.height()/2,r.height()/2)
+        elif kind!="row":
+            p.setPen(pen(tint(QColor("white"),77),.8));p.setBrush(translucent)
+            p.drawRoundedRect(r,r.height()/2,r.height()/2)
+        elif self.underMouse():
+            p.setPen(NOP);p.setBrush(tint(fg,20));p.drawRoundedRect(r,12,12)
+        if self.hasFocus():
+            p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(pen(fg,1.7));p.drawRoundedRect(r.adjusted(1,1,-1,-1),17,17)
+        if kind=="circle":
+            emblem(p,QRectF((w-23)/2,(h-23)/2,23,23),self.symbol,(Qt.GlobalColor.white if dark else Qt.GlobalColor.black) if on else fg);p.end();return
+        d=27 if kind=="row" else 30;circle=QRectF(6,(h-d)/2,d,d)
+        p.setPen(NOP);p.setBrush(QColor("white") if on else tint(fg,42));p.drawEllipse(circle)
+        emblem(p,circle.adjusted(5,5,-5,-5),self.symbol,QColor("#262626") if on else fg)
+        x=circle.right()+5;available=max(1,int(w-x-3))
+        def put(y,h,msg,size,bold=False):
+            font(p,size,QFont.Weight.DemiBold if bold else QFont.Weight.Normal);p.setPen(fg if bold else tint(fg,225))
+            p.drawText(QRectF(x,y,available,h),A.AlignVCenter,p.fontMetrics().elidedText(msg,Qt.TextElideMode.ElideRight,available))
         if self.network:
-            font(p,8.5)
-            p.setPen(tint(fg,185))
-            p.drawText(QRectF(31,2,self.width()-58,20),A.AlignVCenter,"Ligação de rede")
-            font(p,10,QFont.Weight.DemiBold)
-            p.setPen(fg)
-            area=QRectF(31,20,self.width()-60,24)
-            p.drawText(area,A.AlignVCenter,p.fontMetrics().elidedText(self.detail,Qt.TextElideMode.ElideRight,int(area.width())))
-            p.setPen(pen(tint(fg,165),1.5))
-            p.drawPolyline([QPointF(self.width()-16,cy-3),QPointF(self.width()-13,cy),QPointF(self.width()-16,cy+3)])
-        else:
-            font(p,self.font().pointSizeF() if self.font().pointSizeF()>0 else 10)
-            area=QRectF(31,0,self.width()-71,self.height())
-            p.drawText(area,A.AlignVCenter,p.fontMetrics().elidedText(self.text(),Qt.TextElideMode.ElideRight,int(area.width())))
-            track=QRectF(self.width()-36,cy-8,30,16)
-            p.setPen(NOP)
-            p.setBrush(self.palette().highlight() if self.isChecked() else tint(fg,70))
-            p.drawRoundedRect(track,8,8)
-            p.setPen(NOP)
-            p.setBrush(QColor("white"))
-            p.drawEllipse(QPointF(track.left()+(22 if self.isChecked() else 8),cy),6,6)
+            put(h/2-16,15,self.text(),8.9,True);put(h/2-1,15,self.detail,8.0)
+        else:put(0,h,self.text(),9,True)
         p.end()
 
 
 class Fader(QSlider):
-    """Physical rail and value marks hit-tested in logical pixels, also keyboard operable."""
+    """Native slider events and range with a precise, full-width horizontal track."""
     def __init__(self,kind):
-        super().__init__(Qt.Orientation.Vertical)
-        self.kind=kind
-        self.title="Brilho" if kind=="sun" else "Volume"
-        self.setFixedSize(66,173)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setCursor(Qt.CursorShape.SizeVerCursor)
-        self.setAccessibleName(self.title)
-
-    def rail(self):
-        return QRectF(9,43,self.width()-18,self.height()-46)
-
-    def moveTo(self,y):
-        r=self.rail()
-        amount=max(0.,min(1.,(r.bottom()-y)/r.height()))
-        self.setValue(round(self.minimum()+(self.maximum()-self.minimum())*amount))
-
+        super().__init__(Qt.Orientation.Horizontal);self.kind=kind;self.title="Brilho" if kind=="sun" else "Volume"
+        self.setMinimumWidth(144);self.setFixedHeight(57);self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor);self.setAccessibleName(self.title)
+    def rail(self):return QRectF(39,self.height()-(13 if self.height()<50 else 22),self.width()-78,4)
+    def moveTo(self,x):
+        r=self.rail();v=max(0.,min(1.,(x-r.left())/max(1,r.width())))
+        self.setValue(round(self.minimum()+(self.maximum()-self.minimum())*v))
     def mousePressEvent(self,e):
         if e.button()==Qt.MouseButton.LeftButton:
-            self.setFocus(Qt.FocusReason.MouseFocusReason)
-            self.setSliderDown(True)
-            self.moveTo(e.position().y())
-            e.accept()
-        else: super().mousePressEvent(e)
-
+            self.setFocus(Qt.FocusReason.MouseFocusReason);self.setSliderDown(True);self.moveTo(e.position().x());e.accept()
+        else:super().mousePressEvent(e)
     def mouseMoveEvent(self,e):
-        if self.isSliderDown(): self.moveTo(e.position().y())
-        else: super().mouseMoveEvent(e)
-
+        if self.isSliderDown():self.moveTo(e.position().x());e.accept()
+        else:super().mouseMoveEvent(e)
     def mouseReleaseEvent(self,e):
         if e.button()==Qt.MouseButton.LeftButton and self.isSliderDown():
-            self.moveTo(e.position().y())
-            self.setSliderDown(False)
-            e.accept()
-        else: super().mouseReleaseEvent(e)
-
+            self.moveTo(e.position().x());self.setSliderDown(False);e.accept()
+        else:super().mouseReleaseEvent(e)
     def paintEvent(self,e):
-        p=prepare(self)
-        fg=self.palette().windowText().color()
-        bg=QColor("#181a1d" if fg.lightness()>127 else "#f8f8fa")
-        if not self.isEnabled(): p.setOpacity(.55)
-        font(p,8.5)
-        p.setPen(tint(fg,190))
-        p.drawText(QRectF(0,0,self.width(),16),A.AlignCenter,self.title)
-        font(p,11,QFont.Weight.DemiBold)
-        p.setPen(fg)
-        p.drawText(QRectF(0,15,self.width(),23),A.AlignCenter,
-                   f"{self.value()}%" if self.isEnabled() else "—")
-        r=self.rail()
-        path=QPainterPath()
-        path.addRoundedRect(r,17,17)
-        p.fillPath(path,tint(fg,27 if self.underMouse() else 18))
-        p.save()
-        p.setClipPath(path)
-        v=(self.value()-self.minimum())/max(1,self.maximum()-self.minimum())
-        edge=r.bottom()-r.height()*v
-        ink=fg
+        p=prepare(self);fg=QColor(self.property("controlInk") or self.palette().windowText().color());dark=fg.lightness()>127
+        if not self.property("baseByParent"):
+            p.setBrush(QColor(255,255,255,32 if dark else 76));p.setPen(pen(tint(QColor("white"),72),.8));p.drawRoundedRect(QRectF(self.rect()).adjusted(1,1,-1,-1),27,27)
+        if not self.isEnabled():p.setOpacity(.64)
+        small=self.height()<50;caption=QRectF(15,2 if small else 6,self.width()-30,16 if small else 21)
+        font(p,8.7 if small else 9.5,QFont.Weight.DemiBold);p.setPen(fg);p.drawText(caption,A.AlignVCenter,self.title)
+        font(p,8.5);p.setPen(tint(fg,190));p.drawText(caption,A.AlignRight|A.AlignVCenter,f"{self.value()}%" if self.isEnabled() else "Indisponível")
+        r=self.rail();path=QPainterPath();path.addRoundedRect(r,2,2);p.fillPath(path,tint(fg,39))
         if self.isEnabled():
-            p.fillRect(QRectF(r.left(),edge,r.width(),r.bottom()-edge),ink)
-        glyph=QRectF((self.width()-22)/2,r.bottom()-34,22,22)
-        emblem(p,glyph,self.kind,fg)
-        if self.isEnabled():
-            p.setClipRect(QRectF(r.left(),edge,r.width(),r.bottom()-edge),Qt.ClipOperation.IntersectClip)
-            emblem(p,glyph,self.kind,bg)
-        p.restore()
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(pen(tint(fg,165 if self.hasFocus() else 46),1.25 if self.hasFocus() else 1))
-        p.drawPath(path)
+            v=(self.value()-self.minimum())/max(1,self.maximum()-self.minimum())
+            fill=QRectF(r.left(),r.top(),r.width()*v,r.height())
+            p.save();p.setClipPath(path);p.fillRect(fill,fg);p.restore()
+        emblem(p,QRectF(13,r.y()-(5 if small else 6),13 if small else 15,13 if small else 15),self.kind,fg)
+        emblem(p,QRectF(self.width()-30,r.y()-(5 if small else 8),13 if small else 19,13 if small else 19),self.kind,fg)
+        if self.hasFocus():p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(pen(fg,1.3));p.drawRoundedRect(QRectF(self.rect()).adjusted(2,2,-2,-2),25,25)
         p.end()
+
 
 
 def output_level(text):

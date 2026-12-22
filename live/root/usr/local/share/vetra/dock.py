@@ -53,38 +53,22 @@ class DockItem(QToolButton):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        ink = QColor("#f4f4f5")
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         w,h=self.width(),self.height()
-        pressed=self.isDown()
-        active=bool(self.property("active"))
-        cx,cy=w/2,h/2+int(pressed)
-        if self.lift or pressed or active:
+        side=max(20,min(w-4,h-7,round(w*.77+5*self.lift)-2*int(self.isDown())))
+        cx,cy=w*.5,h*.5-1.5-2*self.lift+int(self.isDown())
+        ink=self.palette().windowText().color()
+        if self.key=="more":
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(tint(ink,round(25*self.lift)+14*int(pressed)+26*int(active)))
-            extent=min(h-4,36+3*self.lift)
-            p.drawRoundedRect(QRectF(cx-extent/2,cy-extent/2,extent,extent),14,14)
-        side=round(min(h-9,23+2*self.lift-2*int(pressed)))
-        if self.key=="personal":
-            pigment=QConicalGradient(cx,cy,32)
-            for i,c in enumerate(("#56d7fe","#657aff","#bc6aff","#ff6193","#ffbb66","#6be5bf","#56d7fe")):
-                pigment.setColorAt(i/6,QColor(c))
-            p.setBrush(pigment)
-            p.setPen(QPen(QColor(255,255,255,70),1))
-            p.drawEllipse(QRectF(cx-side*.43,cy-side*.43,side*.86,side*.86))
-        elif self.key=="more":
-            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(tint(ink,38))
+            p.drawRoundedRect(QRectF(cx-17,cy-17,34,34),11,11)
             p.setBrush(ink)
-            for x in (-7,0,7):p.drawEllipse(QRectF(cx+x-1.6,cy-1.6,3.2,3.2))
+            for x in (-7,0,7):p.drawEllipse(QRectF(cx+x-1.65,cy-1.65,3.3,3.3))
         else:
-            key={"files":"rail-folder","grid":"/usr/share/icons/hicolor/scalable/apps/vetra.svg"}.get(self.key,self.key)
-            if self.key=="grid":side+=2
-            image=cached_icon(key,False,ink.name())
-            image.paint(p,QRectF(cx-side/2,cy-side/2-self.lift,side,side).toRect())
+            icon(self.key,True).paint(p,QRectF(cx-side*.5,cy-side*.5,side,side).toRect())
         if self.property("opened"):
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(tint(ink,245 if active else 144))
-            dot=13 if active else 4
-            p.drawRoundedRect(QRectF(0,(h-dot)*.5,2.4,dot),1.2,1.2)
+            p.setPen(Qt.PenStyle.NoPen);p.setBrush(tint(ink,230 if self.property("active") else 169))
+            p.drawEllipse(QRectF(cx-1.8,h-4.1,3.6,3.6))
         p.end()
 
 
@@ -246,7 +230,7 @@ class DockPeek(QWidget):
         records = self.panel.peekRecords(self.anchor)
         ids = tuple((r["wid"],r["title"],r["viewable"],r["wid"]==self.panel.active) for r in records)
         screen = self.anchor.screen().geometry()
-        cap = min(3,max(1,(screen.width()-self.panel.width()-34)//182))
+        cap = min(3,max(1,(screen.width()-34)//182))
         pages = max(1,(len(records)+cap-1)//cap)
         self.page=max(0,min(self.page,pages-1))
         sig=(self.anchor.key,ids,self.page,cap)
@@ -265,9 +249,9 @@ class DockPeek(QWidget):
         self.outer.activate()
         self.adjustSize()
         self.resize(self.sizeHint())
-        a=self.anchor.mapToGlobal(QPoint(0,self.anchor.height()//2))
-        top=max(screen.y()+4,min(a.y()-self.height()//2,screen.bottom()-self.height()-3))
-        self.move(self.panel.x()+self.panel.width()+6,top)
+        a=self.anchor.mapToGlobal(QPoint(self.anchor.width()//2,0))
+        left=max(screen.x()+4,min(a.x()-self.width()//2,screen.right()-self.width()-3))
+        self.move(left,max(screen.y()+4,self.panel.y()-self.height()-6))
         rounded(self,13 if records else 9)
         if not self.isVisible():self.show()
         self.raise_()

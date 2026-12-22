@@ -216,6 +216,13 @@ class ExplorerFeatures(QObject):
         menu=QMenu(parent);self.populate(menu);return menu
     def populate(self,menu):
         menu.clear();pg=self.page
+        if hasattr(pg,"toggleBars"):
+            menu.addAction("Nova pasta…",pg.mkdir)
+            if hasattr(pg,"tagsAnchor") and not pg.tagsAnchor.isVisible():
+                tag=menu.addAction("Atribuir etiqueta…",pg.assignTags);tag.setEnabled(bool(pg.selected()))
+            menu.addAction("Barra lateral: expandir ou recolher",pg.toggleRail)
+            menu.addAction("Barra de caminho e estado   Ctrl+Shift+P",pg.toggleBars)
+            menu.addSeparator()
         menu.addAction("Procurar nas subpastas…   Ctrl+Shift+F",self.find)
         marked=pg.path in self.bookmarks();menu.addAction("Remover dos favoritos   Ctrl+D" if marked else "Adicionar aos favoritos   Ctrl+D",lambda:self.toggle_favorite())
         fav=menu.addMenu("Favoritos")

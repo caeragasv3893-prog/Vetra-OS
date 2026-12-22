@@ -75,29 +75,36 @@ class TimelineRow(QStyledItemDelegate):
         p.save(); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect=QRectF(option.rect).adjusted(1,2,-1,-2); dark=option.palette.windowText().color().lightness()>145
         fg,hover,tint,muted=("#f0eef7","#15151a","#1b1b23","#a5a3b3") if dark else ("#191a26","#eeeef3","#e4e5ef","#626471")
+        transient=bool(self.parent().property("compactMenu"))
+        glass=bool(self.parent().property("glassRows"))
         selected=bool(option.state & QStyle.StateFlag.State_Selected)
+        keyboard=not transient or bool(self.parent().property("explicitSelection"))
         over=bool(option.state & QStyle.StateFlag.State_MouseOver)
         p.setPen(Qt.PenStyle.NoPen)
-        # One time spine; neither duplicate timestamps nor a frame for every item.
-        x,y,w=rect.left(),rect.top(),rect.width(); anchor=x+68.; bright=QColor(fg)
-        p.setPen(QPen(col(muted,55),1)); p.drawLine(int(anchor),int(y),int(anchor),int(rect.bottom()+2))
-        if selected or over:
-            pane=rect.adjusted(78,2,-1,-1); p.setBrush(col("#b2a7ed" if dark else "#77649c",18 if selected else 9)); p.setPen(Qt.PenStyle.NoPen); p.drawRoundedRect(pane,11,11)
-        if selected and option.state & QStyle.StateFlag.State_HasFocus:
-            p.setPen(QPen(col(fg,185),1.6)); p.drawLine(int(x+79),int(y+12),int(x+79),int(y+39))
-        p.setBrush(bright if r["unread"] else QColor(tint));p.setPen(QPen(col(muted,190),1));p.drawEllipse(QRectF(anchor-3,y+22,6,6))
+        x,y,w=rect.left(),rect.top(),rect.width()
+        card=rect.adjusted(1,1,-1,-1)
+        if glass:
+            fg,muted="#fbfbfc","#d9dbdf"
+            if over or selected and keyboard:
+                p.setBrush(col("#ffffff",17));p.drawRoundedRect(card,18,18)
+        else:
+            p.setBrush(col("#ffffff",32 if selected else 22 if dark else 210))
+            p.setPen(QPen(col(fg,64 if selected else 26),1));p.drawRoundedRect(card,15,15)
+        if keyboard and selected and option.state & QStyle.StateFlag.State_HasFocus:
+            p.setPen(QPen(col("#78acff" if dark or glass else "#3079d3",214),1.5));p.setBrush(Qt.BrushStyle.NoBrush);p.drawRoundedRect(card,16,16)
+        if r["unread"]:
+            p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor("#5d9ffa" if dark else "#006bda"));p.drawEllipse(QRectF(x+5,y+20,4,4))
         key={"Ficheiros":"files","Arquivo":"archive","Vetra":"events","Notas":"notes","Captura":"capture","Correio":"mail","Calendário":"agenda"}.get(r["app"],"events")
         def text(box,value,pt,color,bold=False,align=Qt.AlignmentFlag.AlignLeft):
             f=QFont(option.font); f.setPointSizeF(pt); f.setBold(bold); p.setFont(f); p.setPen(QColor(color))
             text=p.fontMetrics().elidedText(value.replace("\n"," "),Qt.TextElideMode.ElideRight,max(1,int(box.width())))
             p.drawText(box,align|Qt.AlignmentFlag.AlignVCenter,text)
         stamp=datetime.fromtimestamp(r["stamp"]) if r["stamp"] else None
-        text(QRectF(x+1,y+13,55,22),stamp.strftime("%H:%M") if stamp else "—",9,muted,False,Qt.AlignmentFlag.AlignRight)
-        if r.get("daybreak") and stamp: text(QRectF(x,y+36,57,17),stamp.strftime("%d/%m"),8,muted,False,Qt.AlignmentFlag.AlignRight)
-        icon(key,True).paint(p,QRectF(x+90,y+11,21,21).toRect())
-        text(QRectF(x+119,y+9,w-134,22),r["app"],9,muted)
-        text(QRectF(x+90,y+33,w-109,24),r["summary"] or r["app"],12.3,fg,True)
-        if r["body"]: text(QRectF(x+90,y+58,w-106,19),r["body"],9.3,muted)
+        text(QRectF(x+w-76,y+4,60,21),stamp.strftime("%d/%m" if r.get("daybreak") else "%H:%M") if stamp else "",8.4,muted,False,Qt.AlignmentFlag.AlignRight)
+        icon(key,True).paint(p,QRectF(x+11,y+15,34,34).toRect())
+        text(QRectF(x+53,y+4,w-130,17),r["app"],8.7,muted)
+        text(QRectF(x+53,y+21,w-68,20),r["summary"] or r["app"],10.4,fg,True)
+        if r["body"]:text(QRectF(x+53,y+42,w-68,18),r["body"],9.3,muted)
         p.restore()
 
 class NotificationCenter(QWidget):
@@ -135,21 +142,45 @@ class NotificationCenter(QWidget):
         self.shortDelete=QShortcut(QKeySequence(Qt.Key.Key_Delete),self.list,activated=self.dismiss); self.shortDelete.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.list.currentItemChanged.connect(self.selected); self.list.itemActivated.connect(lambda *_:self.mark(True))
         self.poll=QTimer(self); self.poll.timeout.connect(self.refresh); self.poll.start(1000)
+        self.more=None
+        if menu:
+            self.quiet.hide();self.header.hide();self.stats.hide();self.rail.hide();self.all.hide()
+            self.list.setProperty("compactMenu",True);self.list.installEventFilter(self)
+            self.list.setProperty("glassRows",not prefs().get("solid_surfaces") and prefs().get("theme")!="Contraste")
+            self.list.itemClicked.connect(lambda *_:self.engage())
+            self.more=action("Opções…",self.options);self.more.setAccessibleName("Opções de notificações")
+            self.more.setFixedHeight(27);v.addWidget(self.more,0,Qt.AlignmentFlag.AlignRight)
+            self.more.setStyleSheet("QPushButton{padding:1px 9px;border:0;background:transparent;color:"+("#fafbfc" if self.list.property("glassRows") else "palette(window-text)")+";}QPushButton:focus{border:1px solid palette(highlight);border-radius:11px;}")
         self.byid={}; self._palettekey=None; self.refresh(True)
+    def engage(self):
+        if self.menuMode and not self.list.property("explicitSelection"):
+            self.list.setProperty("explicitSelection",True);self.selected();self.list.viewport().update()
+    def options(self):
+        menu=QMenu(self)
+        menu.addAction("Mostrar todas",lambda:self.filter(False))
+        menu.addAction("Só por ler",lambda:self.filter(True))
+        menu.addAction("Marcar todas como lidas",self.markAll).setEnabled(bool(self.book.unread()))
+        menu.addSeparator();q=menu.addMenu("Não incomodar")
+        for text,minutes in (("Receber avisos",0),("Durante 1 hora",60),("Durante 4 horas",240),("Até eu desligar",-1)):
+            q.addAction(text,lambda checked=False,m=minutes:self.setQuiet(m))
+        menu.exec(self.more.mapToGlobal(self.more.rect().topLeft()));menu.deleteLater()
+
     def filter(self,value):
         self.unreadOnly=value
         self.header.setText("Notificações" if self.menuMode else "Atividade")
         self.refresh(True)
     def eventFilter(self,obj,event):
+        if hasattr(self,"list") and obj is self.list and event.type()==QEvent.Type.KeyPress:
+            if event.key() in (Qt.Key.Key_Down,Qt.Key.Key_Up,Qt.Key.Key_Tab,Qt.Key.Key_Return,Qt.Key.Key_Enter):self.engage()
         if hasattr(self,"list") and obj is self.list.viewport() and event.type()==QEvent.Type.Resize:
             QTimer.singleShot(0,self.placeActions)
             if hasattr(self,"detail"):QTimer.singleShot(0,self.updateDetail)
         return super().eventFilter(obj,event)
     def placeActions(self,*_):
         item=self.list.currentItem()
-        if item is None or not self.list.isVisible(): self.tools.hide(); return
+        if item is None or not self.list.isVisible() or self.menuMode and not self.list.property("explicitSelection"): self.tools.hide(); return
         r=self.list.visualItemRect(item); self.tools.adjustSize()
-        self.tools.move(r.left()+89,r.top()+83)
+        self.tools.move(r.left()+51,r.top()+(62 if self.menuMode else 82))
         self.tools.setVisible(self.list.viewport().rect().intersects(r)); self.tools.raise_()
     def applyColors(self):
         dark=self.palette().windowText().color().lightness()>145
@@ -195,7 +226,7 @@ class NotificationCenter(QWidget):
         r=self.byid.get(self.selectedId())
         item=self.list.currentItem()
         for i in range(self.list.count()):
-            row=self.list.item(i); size=QSize(0,115 if row==item else 83)
+            row=self.list.item(i); size=QSize(0,(94 if row==item and self.list.property("explicitSelection") else 70) if self.menuMode else (115 if row==item else 83))
             if row.sizeHint()!=size: row.setSizeHint(size)
         self.updateDetail(); self.read.setEnabled(bool(r)); self.remove.setEnabled(bool(r))
         if r:
@@ -205,12 +236,12 @@ class NotificationCenter(QWidget):
         # Compare actual glyph advances in the two row fonts. A short string can
         # still elide on a narrow panel; never hide the end of the selected notice.
         row=getattr(self,"byid",{}).get(self.selectedId())
-        if not row:self.detail.clear();self.detail.hide();return
+        if not row or self.menuMode and not self.list.property("explicitSelection"):self.detail.clear();self.detail.hide();return
         width=self.list.viewport().width(); title=row["summary"] or row["app"];body=row["body"]
         def clipped(value,pt,bold,gutter):
             f=QFont(self.list.font());f.setPointSizeF(pt);f.setBold(bold)
             return "\n" in value or QFontMetrics(f).horizontalAdvance(value)>max(1,width-gutter-4)
-        head=clipped(title,12.3,True,109);tail=clipped(body,9.3,False,106)
+        head=clipped(title,11,True,67);tail=clipped(body,9.3,False,67)
         text=("\n".join(filter(None,(title,body))) if head else body) if head or tail else ""
         if self.detail.toPlainText()!=text:self.detail.setPlainText(text)
         if text:

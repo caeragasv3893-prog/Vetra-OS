@@ -118,50 +118,75 @@ class EntryDelegate(QStyledItemDelegate):
     def __init__(self,view,tiles=False):
         super().__init__(view);self.view=view;self.tiles=tiles;self.tight=False
     def sizeHint(self,option,index):
-        return self.view.gridSize() if self.tiles else QSize(100,31 if self.tight else 44)
+        return self.view.gridSize() if self.tiles else QSize(100,18 if self.tight else 22)
     def paint(self,p,option,index):
         if not index.isValid():return
         palette=option.palette
         fg=palette.color(QPalette.ColorRole.Text);bg=palette.color(QPalette.ColorRole.Base)
         muted=mix(bg,fg,.66); hover=mix(bg,fg,.067);select=mix(bg,fg,.145)
-        focus=mix(bg,fg,.82)
+        focus=palette.color(QPalette.ColorRole.Highlight)
+        if self.view.hasFocus(): select=focus
         selected=bool(option.state & QStyle.StateFlag.State_Selected)
         hot=bool(option.state & QStyle.StateFlag.State_MouseOver)
-        focused=bool(option.state & QStyle.StateFlag.State_HasFocus) and self.view.hasFocus()
+        focused=bool(option.state & QStyle.StateFlag.State_HasFocus) and self.view.hasFocus() and self.view.window().testAttribute(Qt.WidgetAttribute.WA_KeyboardFocusChange)
         r=QRect(option.rect);p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing);p.setClipRect(r)
         if self.tiles:
             box=r.adjusted(2,3,-4,-3)
         else:
             box=r.adjusted(0,1,0,-1)
+        if not self.tiles and index.row()%2 and not(selected or hot):
+            p.fillRect(r,mix(bg,fg,.032))
+        if selected and self.view.hasFocus():
+            fg=palette.color(QPalette.ColorRole.HighlightedText);muted=mix(fg,select,.12)
         if selected or hot or focused:
             p.setBrush(select if selected else hover if hot else Qt.BrushStyle.NoBrush)
             p.setPen(QPen(focus,1.) if focused else Qt.PenStyle.NoPen)
             if self.tiles:p.drawRoundedRect(QRectF(box.adjusted(1,1,-1,-1)),9.,9.)
             else:
-                p.drawRect(box)
-                if index.column()==0 and selected:p.fillRect(QRect(box.left(),box.top()+6,2,max(12,box.height()-12)),focus)
+                p.drawRoundedRect(box,4.0,4.0)
+
         col=index.column()
         if col==0:
-            s=(34 if self.tight else 45) if self.tiles else (20 if self.tight else 25)
+            s=(34 if self.tight else 45) if self.tiles else (15 if self.tight else 17)
             x=r.x()+(9 if self.tiles else 8)
             smallRect=QRect(x,r.y()+(r.height()-s)//2,s,s)
+            if self.tiles:
+                s=40 if self.tight else 53
+                smallRect=QRect(r.center().x()-s//2,r.top()+7,s,s)
             ico=index.data(Qt.ItemDataRole.DecorationRole)
-            if ico:ico.paint(p,smallRect)
+            thumbs=getattr(self.view,"thumbs",None)
+            pic=thumbs.get(source_info(index),144) if self.tiles and thumbs else None
+            if pic is not None:
+                dim=pic.size().scaled(smallRect.size(),Qt.AspectRatioMode.KeepAspectRatio)
+                tr=QRect(0,0,dim.width(),dim.height());tr.moveCenter(smallRect.center())
+                p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform,True)
+                p.drawPixmap(tr,pic,pic.rect())
+            elif ico:ico.paint(p,smallRect)
             tx=smallRect.right()+(9 if self.tiles else 11)
             textRect=QRect(tx,r.y(),max(1,r.right()-tx-7),r.height())
             if self.tiles:
-                one=QRect(textRect.x(),r.center().y()-19,textRect.width(),22)
-                two=QRect(textRect.x(),r.center().y()+2,textRect.width(),19)
+                one=QRect(r.left()+5,smallRect.bottom()+10,r.width()-10,max(22,r.bottom()-smallRect.bottom()-11))
             else:one=textRect
             f=QFont(option.font); f.setWeight(QFont.Weight.Medium if self.tiles else QFont.Weight.Normal)
+            if self.tiles and f.pointSizeF()>0:f.setPointSizeF(max(7.5,f.pointSizeF()*.85))
             p.setFont(f);p.setPen(fg)
             name=str(index.data(Qt.ItemDataRole.DisplayRole) or "")
-            p.drawText(one,ALIGN,QFontMetrics(f).elidedText(name,ELIDE,one.width()))
             if self.tiles:
-                f.setPointSizeF(max(8.,f.pointSizeF()-1.));p.setFont(f);p.setPen(muted)
-                detail=kind(source_info(index))
-                p.drawText(two,ALIGN,QFontMetrics(f).elidedText(detail,Qt.TextElideMode.ElideRight,two.width()))
+                fm=QFontMetrics(f);available=one.width();remaining=name;lines=[]
+                while remaining and len(lines)<(2 if one.height()>=fm.height()*2 else 1):
+                    if fm.horizontalAdvance(remaining)<=available:lines.append(remaining);break
+                    if lines or one.height()<2*fm.height():lines.append(fm.elidedText(remaining,ELIDE,available));break
+                    # Break at a space or a filename component before falling back to a character boundary.
+                    n=1
+                    while n<len(remaining) and fm.horizontalAdvance(remaining[:n+1])<=available:n+=1
+                    breaks=[k for k in range(1,n+1) if remaining[k-1] in " -_." and k>=max(2,n//2)]
+                    if breaks:n=breaks[-1]
+                    lines.append(remaining[:n].rstrip());remaining=remaining[n:].lstrip()
+                for j,part in enumerate(lines):
+                    p.drawText(QRect(one.x(),one.y()+j*fm.height(),one.width(),fm.height()),Qt.AlignmentFlag.AlignHCenter|Qt.AlignmentFlag.AlignTop,part)
+            else:p.drawText(one,ALIGN,QFontMetrics(f).elidedText(name,ELIDE,one.width()))
+
         else:
             text=str(index.data(Qt.ItemDataRole.DisplayRole) or "")
             out=r.adjusted(8,0,-6,0)

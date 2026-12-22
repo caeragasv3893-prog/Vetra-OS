@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory(prefix='vetra-refresh-') as home:
     from desktop import Desktop
     from data import DESK, modify
     app=QApplication([]);app.still=True
+    modify(stats=True,clock=False)  # Test the opt-in live stats, then a clean desktop.
     class Meter(QObject):
         def __init__(self): super().__init__();self.rects=[]
         def eventFilter(self,obj,event):

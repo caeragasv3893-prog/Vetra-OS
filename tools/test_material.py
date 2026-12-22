@@ -8,7 +8,7 @@ from time import perf_counter
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"live/root/usr/local/share/vetra"))
 
-from PyQt6.QtCore import QPoint, QRect, QSize
+from PyQt6.QtCore import QPoint, QRect, QSize, Qt
 from PyQt6.QtGui import QColor, QImage, QPainter, QPixmap
 from PyQt6.QtWidgets import QApplication
 import material
@@ -33,12 +33,22 @@ def wallpaper(size,left,right):
     return pic
 
 
-def render(surface,desk,dpr=1):
+def render(surface,desk,dpr=1,role="overview"):
     image=QImage(round(surface.width()*dpr),round(surface.height()*dpr),
-                 QImage.Format.Format_RGB32)
+                 QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
     image.setDevicePixelRatio(dpr)
     p=QPainter(image)
-    material.paint_material(p,surface,desk,"#191a1d","dock")
+    if role=="overview" and not (desk.cfg.get("solid_surfaces") or desk.cfg.get("theme")=="Contraste"):
+        # Check the diffused source used by the desktop widgets, without a
+        # subsequent opaque tint obscuring its interpolation gradient.
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        area=material.QRectF(surface.rect());origin=desk.mapFromGlobal(surface.mapToGlobal(QPoint()))
+        material._draw_layer(p,area,origin,desk,desk.image)
+        if desk.previous is not None and desk.mix<1:
+            p.setOpacity(1-desk.mix);material._draw_layer(p,area,origin,desk,desk.previous)
+        p.setOpacity(1.);p.fillRect(area,QColor(25,26,29,50))
+    else:material.paint_material(p,surface,desk,"#191a1d",role)
     p.end()
     return image
 
@@ -88,13 +98,26 @@ class MaterialTests(unittest.TestCase):
             self.assertEqual(image.pixelColor(95,150).name(),"#191a1d")
             self.assertEqual(image.pixelColor(505,150).name(),"#191a1d")
         self.assertEqual(len(material._cache),0)
+    def test_native_roles_transparent_only_when_supported(self):
+        for role in ("dock","centre","controls","sheet"):
+            self.desk.live_glass_active=True;self.desk.cfg={}
+            image=render(self.desk,self.desk,role=role)
+            color=image.pixelColor(220,150)
+            self.assertTrue(0<color.alpha()<255)
+            self.assertLessEqual(max(color.red(),color.green(),color.blue())-min(color.red(),color.green(),color.blue()),1)
+            for active,cfg in ((False,{}),(True,{"still":True}),(True,{"solid_surfaces":True}),(True,{"theme":"Contraste"})):
+                self.desk.live_glass_active=active;self.desk.cfg=cfg
+                out=render(self.desk,self.desk,role=role)
+                self.assertEqual(out.pixelColor(220,150).alpha(),255)
+                self.assertEqual(out.pixelColor(220,150),out.pixelColor(520,150))
+        self.assertFalse(material._cache,"native surfaces must not read wallpaper")
     def test_device_scale_does_not_change_logical_geometry(self):
         top=Surface(-420,110,100,75)
         reference=render(top,self.desk)
         for dpr in (1.25,1.5,2.):
             image=render(top,self.desk,dpr)
             for x in range(4,96,7):
-                delta=reference.pixelColor(x,34).red()-image.pixelColor(int(x*dpr),int(34*dpr)).red()
+                delta=reference.pixelColor(x,34).red()-image.pixelColor(int((x+.5)*dpr),int(34.5*dpr)).red()
                 self.assertLessEqual(abs(delta),2)
     def test_filter_is_bounded_and_cached(self):
         for n in range(3):

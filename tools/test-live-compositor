@@ -1,0 +1,27 @@
+#!/bin/sh
+# A private one-use X server; never connect the framebuffer test to the
+# operator's desktop. Linux + Debian test dependencies: picom, xvfb, xauth,
+# x11-utils, python3-pyqt6, python3-xlib and python3-pil.
+set -eu
+top=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+out=${1:-"$PWD/vetra-compositor-evidence"}
+mkdir -p "$out"; out=$(CDPATH= cd -- "$out" && pwd)
+tmp=$(mktemp -d)
+v=
+finish(){ if [ -n "$v" ]; then kill "$v" 2>/dev/null || :; wait "$v" 2>/dev/null || :; fi; rm -rf -- "$tmp"; }
+trap finish EXIT HUP INT TERM
+mkdir -m 700 "$tmp/home" "$tmp/run"
+export HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" XAUTHORITY="$tmp/auth"
+export QT_QPA_PLATFORM=xcb PYTHONDONTWRITEBYTECODE=1
+export PYTHONPATH="$top/live/root/usr/local/share/vetra${PYTHONPATH:+:$PYTHONPATH}"
+export VETRA_TEST_OUT="$out"
+display_num="$(python3 -c 'import secrets;print(200+secrets.randbelow(4000))')"
+DISPLAY=":$display_num"; export DISPLAY
+# Fail closed on collisions. The server is Unix-only, authenticates every client.
+if [ -e "/tmp/.X$display_num-lock" ] || [ -S "/tmp/.X11-unix/X$display_num" ]; then echo "Reserved display number; retry." >&2;exit 1;fi
+touch "$XAUTHORITY";xauth -f "$XAUTHORITY" add "$DISPLAY" MIT-MAGIC-COOKIE-1 "$(python3 -c 'import secrets;print(secrets.token_hex(16))')"
+Xvfb "$DISPLAY" -nolisten tcp -noreset -auth "$XAUTHORITY" -screen 0 1060x550x24 >"$tmp/server.log" 2>&1 &
+v=$!; export VETRA_TEST_XPID="$v" VETRA_CREATED_TEST_DISPLAY="$DISPLAY"
+i=0
+while ! xdpyinfo >/dev/null 2>&1;do i=$((i+1));if [ "$i" -gt 40 ] || ! kill -0 "$v" 2>/dev/null;then cat "$tmp/server.log" >&2;exit 1;fi;sleep .1;done
+python3 -B "$top/tests/compositor_movement_fixture.py"

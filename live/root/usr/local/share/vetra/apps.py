@@ -47,7 +47,7 @@ app.setDesktopFileName("org.vetra."+name)
 app.setStyle("Fusion")
 theme.apply(app,STYLE)
 sizes={"calc":(380,490),"web":(1080,720),"notes":(720,550),"photos":(910,630),
-       "terminal":(805,510),"pdf":(890,675),"settings":(880,570)}
+       "terminal":(805,510),"pdf":(890,675),"settings":(710,614)}
 win=Window(titles[name],name,*sizes.get(name,(820,555)))
 page=QWidget()
 win.content(page)
@@ -68,7 +68,8 @@ def row(parent=column):
     return h
 
 def button(text,action,image=None,primary=False):
-    b=QPushButton(text)
+    from finder_controls import GlassButton
+    b=GlassButton(text);b.setProperty("glassAction",True)
     if image: b.setIcon(icon(image))
     if primary: b.setObjectName("primary")
     b.clicked.connect(lambda:action())
@@ -419,6 +420,7 @@ def viewer():
 
 def settings():
     from hardware_ui import Workspace
+    column.setContentsMargins(0,0,0,0);column.setSpacing(0)
     column.addWidget(Workspace(args[0] if args else ""), 1)
 
 def monitor():
