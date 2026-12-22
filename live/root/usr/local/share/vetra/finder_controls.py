@@ -13,6 +13,11 @@ class MarkEngine(QIconEngine):
     def pixmap(self,size,mode,state):
         pic=QPixmap(size);pic.fill(Qt.GlobalColor.transparent)
         p=QPainter(pic);self.paint(p,pic.rect(),mode,state);p.end();return pic
+    def scaledPixmap(self,size,mode,state,scale):
+        # Qt 6.8+ passes logical dimensions. Supply the actual physical glyph
+        # rather than making Qt upscale a small raster on a fractional screen.
+        pix=self.pixmap(QSize(round(size.width()*scale),round(size.height()*scale)),mode,state)
+        pix.setDevicePixelRatio(scale);return pix
     def paint(self,p,rect,mode,state):
         p.save();p.setRenderHint(QPainter.RenderHint.Antialiasing);p.translate(rect.x(),rect.y());p.scale(rect.width()/20,rect.height()/20)
         pal=QApplication.palette();c=pal.color(QPalette.ColorRole.WindowText);c.setAlpha(95 if mode==QIcon.Mode.Disabled else 228)
@@ -49,15 +54,8 @@ class Capsule(QFrame):
     def leaveEvent(self,e):self.warm(0.);super().leaveEvent(e)
     def paintEvent(self,event):
         p=QPainter(self);draw_lens(p,self,QRectF(self.rect()),self.heat)
-        # One physical hairline between the view modes; never between the two
-        # stem halves of an icon. Layout geometry also covers compact windows.
-        if self.objectName()=="fileSwitch" and self.layout():
-            from surface_optics import light
-            ink=QApplication.palette().color(QPalette.ColorRole.WindowText);pen=QPen(light(ink,22),1/max(1.,p.device().devicePixelRatioF()))
-            p.setPen(pen)
-            for i in range(1,self.layout().count()):
-                w=self.layout().itemAt(i).widget()
-                if w and w.isVisible():p.drawLine(w.x(),10,w.x(),self.height()-11)
+        # Groups use one continuous surface, not a row of outlined tiles.
+        # The selected/focused button paints its own distinct state below.
 
 class GlassButton(QPushButton):
     """Retains native keyboard, action, focus, accessible name and icon painting."""
@@ -74,14 +72,14 @@ class GlassButton(QPushButton):
         if not grouped and not self.property("glassAction"):return super().paintEvent(e)
         p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect=QRectF(self.rect());checked=self.isChecked()
-        if not self.isEnabled():p.setOpacity(.47)
+        if not self.isEnabled():p.setOpacity(.70)
         if not grouped or checked or self.heat or self.isDown():
             if grouped:p.setOpacity((.98 if checked or self.isDown() else self.heat*.65)*p.opacity())
             draw_lens(p,self,rect,self.heat,self.isDown() or checked,self.objectName()=="primary")
-            p.setOpacity(1 if self.isEnabled() else .47)
+            p.setOpacity(1 if self.isEnabled() else .70)
             if checked:
                 from surface_optics import curve,light
-                p.fillPath(curve(rect.adjusted(2,2,-2,-2),rect.height()/2-2),light(QApplication.palette().color(QPalette.ColorRole.WindowText),12))
+                p.fillPath(curve(rect.adjusted(2,2,-2,-2),rect.height()/2-2),light(QApplication.palette().color(QPalette.ColorRole.WindowText),17))
         opt=QStyleOptionButton();self.initStyleOption(opt)
         if self.objectName()=="primary":
             opt.palette.setColor(QPalette.ColorRole.ButtonText,QApplication.palette().color(QPalette.ColorRole.Base))

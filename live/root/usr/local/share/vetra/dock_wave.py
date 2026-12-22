@@ -1,6 +1,7 @@
 """Pointer-centred optical magnification. Native buttons remain real hit targets."""
 import math
 from time import monotonic
+import shell_shape
 from PyQt6.QtCore import QEvent,QObject,QPoint,QRect,QRectF,Qt,QTimer
 from PyQt6.QtGui import QCursor,QPainterPath,QRegion
 from PyQt6.QtWidgets import QApplication
@@ -126,19 +127,21 @@ class DockWave(QObject):
         # never let the startup animation fight an actual pointer gesture.
         if self.strength>0 and getattr(p,"_glide",None) and p._glide.state().value:p._glide.stop()
         if g!=old:p.setGeometry(g)
-        signature=(self.strength>0,g.size(),self.shelf.y(),tuple((l-x0,r-x0,y-top,round(sz)) for l,r,_,sz,y in cells))
+        signature=(shell_shape.active(),self.strength>0,g.size(),self.shelf.y(),tuple((l-x0,r-x0,y-top,round(sz)) for l,r,_,sz,y in cells))
         if signature!=self.lastshape:
             support=round_region(self.shelf,min(30,b.height()*.33))
+            shapes=[(QRectF(self.shelf),min(30,b.height()*.33))]
             for btn,(l,r,cx,sz,y) in zip(self.items,cells):
                 cell_top=min(b.y()+2,y-2)
                 btn.setGeometry(l-x0,cell_top-top,max(1,r-l),bottom-cell_top-2)
                 btn.dockInk=QRectF(cx-l-sz*.5,y-cell_top,sz,sz)
                 # Clip the invisible headroom to the enlarged icon silhouettes.
-                if y<b.y():support|=round_region(QRectF(cx-x0-sz*.5-1,y-top-1,sz+2,sz+2),sz*.24)
+                if y<b.y():
+                    plate=QRectF(cx-x0-sz*.5-1,y-top-1,sz+2,sz+2);shapes.append((plate,sz*.24));support|=round_region(plate,sz*.24)
                 btn.update()
             div=round(transform(b.x()+self.divx))-x0
             self.divider.setGeometry(div,b.y()-top+(b.height()-34)//2,1,34)
-            self.aperture=support;p.setMask(support);self.lastshape=signature
+            self.aperture=support;self.shapes=shapes;shell_shape.apply(p,shapes);self.lastshape=signature
             p.update()
         self.syncPreview(QCursor.pos())
         if p.peek.isVisible():p.peek.reposition()

@@ -44,18 +44,6 @@ jobs:
           sudo bash live/build.sh
       - name: Boot Vetra
         run: bash live/test-vm.sh
-      - name: Save tested Live ISO for desktop preview
-        if: github.ref == 'refs/heads/ui-v2' || github.ref == 'refs/heads/vetra-mac'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Vetra-Live-Preview
-          path: |
-            out/*.iso
-            out/*.iso.sha256
-            out/Test-Vetra.ps1
-          compression-level: 0
-          retention-days: 3
-          if-no-files-found: error
       - name: Install and boot a disposable Vetra disk (BIOS and UEFI)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash live/test-installer-vm.sh

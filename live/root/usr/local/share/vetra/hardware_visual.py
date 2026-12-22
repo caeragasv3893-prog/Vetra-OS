@@ -2,9 +2,9 @@
 from pathlib import Path
 from art import cached_icon
 from PyQt6.QtCore import Qt,QRectF,QPointF,QSize
-from PyQt6.QtGui import (QColor,QPen,QPainter,QPainterPath,QFont,QLinearGradient,
+from PyQt6.QtGui import (QColor,QPen,QPainter,QPainterPath,QFont,QLinearGradient,QPalette,
     QRadialGradient,QImageReader,QBrush)
-from PyQt6.QtWidgets import QWidget,QStyledItemDelegate,QStyle,QSizePolicy,QComboBox
+from PyQt6.QtWidgets import QWidget,QStyledItemDelegate,QStyle,QSizePolicy,QComboBox,QApplication
 import data,theme
 
 NO=Qt.PenStyle.NoPen
@@ -17,8 +17,10 @@ def line(c,a=255,w=1):
     return QPen(rgba(c,a),w,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,Qt.PenJoinStyle.RoundJoin)
 
 def colors():
-    bg,base,fg,hover,tint,ac,muted=theme.colors()
-    dark=QColor(bg).lightness()<128
+    pal=QApplication.palette()
+    dark=pal.color(QPalette.ColorRole.Base).lightness()<128
+    fg=pal.color(QPalette.ColorRole.WindowText).name()
+    muted=pal.color(QPalette.ColorRole.PlaceholderText).name()
     return (dark,fg,muted,("#1c1c20" if dark else "#ffffff"),("#29292d" if dark else "#dddde3"))
 
 def letters(p,px,weight=QFont.Weight.Normal):
@@ -27,10 +29,26 @@ def letters(p,px,weight=QFont.Weight.Normal):
 class ValuePicker(QComboBox):
     """Retain the native popup/keyboard model; add an explicit, correctly scaled disclosure."""
     def paintEvent(self,event):
-        super().paintEvent(event)
-        p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        dark,fg,muted,_,_=colors();p.setPen(line(fg if self.isEnabled() else muted,190,1.35))
-        x=self.width()-15;y=self.height()/2
+        if self.isEditable():return super().paintEvent(event)
+        from surface_optics import curve
+        app=QApplication.instance();pal=app.palette()
+        dark,fg,muted,_,_=colors();high=pal.color(QPalette.ColorRole.Window).name()=="#000000"
+        focused=self.hasFocus() and self.window().testAttribute(Qt.WidgetAttribute.WA_KeyboardFocusChange)
+        p=QPainter(self);p.setRenderHints(QPainter.RenderHint.Antialiasing|QPainter.RenderHint.TextAntialiasing)
+        r=QRectF(self.rect()).adjusted(1.1,1.1,-1.1,-1.1);path=curve(r,min(9,r.height()/2))
+        fill=QColor(("#36363a" if dark else "#ffffff") if self.isEnabled() else ("#2b2b30" if dark else "#ededf0"))
+        if self.underMouse() and self.isEnabled():fill=fill.lighter(109) if dark else fill.darker(102)
+        p.fillPath(path,fill)
+        if focused or high:p.strokePath(path,QPen(QColor(fg) if high else pal.color(QPalette.ColorRole.Highlight),1.6))
+        label=self.currentText() or self.placeholderText();f=self.font();p.setFont(f)
+        textRect=r.adjusted(10,0,-29,0);current=self.itemIcon(self.currentIndex())
+        if not current.isNull():
+            size=min(self.iconSize().height(),16)
+            current.paint(p,QRectF(textRect.x(),r.center().y()-size/2,size,size).toRect())
+            textRect.adjust(size+6,0,0,0)
+        ink=QColor(fg if self.isEnabled() and self.currentText() else muted);p.setPen(ink)
+        p.drawText(textRect,LEFT,p.fontMetrics().elidedText(label,Qt.TextElideMode.ElideRight,int(textRect.width())))
+        p.setPen(line(fg if self.isEnabled() else muted,190,1.35));x=self.width()-15;y=self.height()/2
         p.drawPolyline([QPointF(x-3.5,y-1.6),QPointF(x,y+1.6),QPointF(x+3.5,y-1.6)])
         p.end()
 
@@ -44,10 +62,10 @@ class NavItem(QStyledItemDelegate):
         hover=bool(option.state&QStyle.StateFlag.State_MouseOver)
         p.setPen(NO)
         if selected or hover:
-            p.setBrush(QColor(theme.colors()[5] if selected else ("#29292d" if dark else "#f2f2f6")))
+            p.setBrush(QColor(option.palette.color(QPalette.ColorRole.Highlight) if selected else ("#29292d" if dark else "#f2f2f6")))
             p.drawRoundedRect(r,7,7)
-        if selected and option.state&QStyle.StateFlag.State_HasFocus:
-            p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(line(fg,90));p.drawRoundedRect(r.adjusted(.5,.5,-.5,-.5),9,9)
+        if selected and option.state&QStyle.StateFlag.State_HasFocus and option.widget and option.widget.window().testAttribute(Qt.WidgetAttribute.WA_KeyboardFocusChange):
+            p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(line("#ffffff",225,1.5));p.drawRoundedRect(r.adjusted(2,2,-2,-2),5,5)
         key=index.data(Qt.ItemDataRole.UserRole)
         if key:
             swatch={"display":"#247adf","photos":"#a160c5","audio":"#d84b60","net":"#1380d3",
@@ -163,5 +181,6 @@ class Preview(QWidget):
             letters(p,15 if large else 13);p.setPen(QColor(fg if contrast else muted))
             p.drawText(QRectF(x,82,avail,20),LEFT,
                        "Esta linha acompanha o tamanho escolhido." if avail>300 else "Este é o texto secundário.")
-        p.setClipping(False);p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(line(fg,109 if contrast else 37))
-        p.drawPath(clip);p.end()
+        p.setClipping(False);p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(line(fg,180))
+        if contrast:p.drawPath(clip)
+        p.end()

@@ -232,6 +232,10 @@ def apply(app,css):
         if app.applicationName().startswith("vetra-") and "QFrame#outer" in css:
             from native_chrome import application_styles
             out+=application_styles(bg,base,fg,hover,tint,ac,muted,cfg.get("theme")=="Contraste")
+        # Scoped descendant styles retain explicit boundaries in accessibility
+        # mode even when applications provide their own native document styles.
+        for top in app.topLevelWidgets():
+            if top.objectName()=="vetraNativeWindow":top.setProperty("vetraContrast",cfg.get("theme")=="Contraste")
         app.setStyleSheet(out)
         from art import symbol_names,icon
         from PyQt6.QtWidgets import QAbstractButton

@@ -1,4 +1,5 @@
 """Native notification centre, compact status bell and non-activating banners."""
+import shell_shape
 from datetime import datetime
 import time
 from PyQt6.QtCore import Qt, QTimer, QSize, QRectF, QDate, QLocale, QEvent
@@ -8,9 +9,8 @@ from PyQt6.QtWidgets import (QApplication,QWidget,QVBoxLayout,QHBoxLayout,QLabel
 from art import icon,cached_icon
 from data import prefs,modify
 from inbox import local
-from window import rounded
 from theme import colors
-from signal_surface import lens,col,font
+from signal_surface import col,font
 
 PLAIN=Qt.TextFormat.PlainText
 
@@ -89,7 +89,7 @@ class TimelineRow(QStyledItemDelegate):
                 p.setBrush(col("#ffffff",17));p.drawRoundedRect(card,18,18)
         else:
             p.setBrush(col("#ffffff",32 if selected else 22 if dark else 210))
-            p.setPen(QPen(col(fg,64 if selected else 26),1));p.drawRoundedRect(card,15,15)
+            p.drawRoundedRect(card,15,15)
         if keyboard and selected and option.state & QStyle.StateFlag.State_HasFocus:
             p.setPen(QPen(col("#78acff" if dark or glass else "#3079d3",214),1.5));p.setBrush(Qt.BrushStyle.NoBrush);p.drawRoundedRect(card,16,16)
         if r["unread"]:
@@ -283,13 +283,14 @@ class Bell(QToolButton):
         super().paintEvent(e)
         if self.count:
             p=QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            p.setPen(QPen(QColor("#000000"),1)); p.setBrush(QColor("#f4f4f5"))
+            p.setPen(Qt.PenStyle.NoPen); p.setBrush(getattr(self,"stripInk",QColor("#f4f4f5")))
             p.drawEllipse(QRectF(19.2,4.2,5.6,5.6)); p.end()
 
 class Toast(QWidget):
     def __init__(self,openCenter):
         flags=Qt.WindowType
         super().__init__(None,flags.Tool|flags.FramelessWindowHint|flags.BypassWindowManagerHint|flags.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating); self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setWindowTitle("Aviso do painel"); self.setObjectName("vetraNotificationBanner"); self.openCenter=openCenter; self.mid=None
         self.layout_=QVBoxLayout(self); self.layout_.setContentsMargins(50,10,15,12); self.layout_.setSpacing(1)
@@ -302,7 +303,7 @@ class Toast(QWidget):
         for w,k in ((self.title,'summary'),(self.body,'body')):
             w.setText(w.fontMetrics().elidedText(r[k].replace("\n"," "),Qt.TextElideMode.ElideRight,self.width()-70))
         self.body.setVisible(bool(r['body'])); self.adjustSize()
-        self.setAccessibleName(r["app"]+": "+r["summary"]); rounded(self,16)
+        self.setAccessibleName(r["app"]+": "+r["summary"]); shell_shape.single(self,16)
         # primaryScreen.geometry is the screen; the shell has already reserved its own top inset.
         screen=QApplication.primaryScreen().geometry()
         self.move(screen.right()-self.width()-12,screen.top()+52); self.show(); self.raise_()
@@ -310,10 +311,11 @@ class Toast(QWidget):
         p=QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         dark=self.palette().windowText().color().lightness()>145; r=QRectF(self.rect()).adjusted(.5,.5,-.5,-.5)
         from PyQt6.QtGui import QPainterPath
+        shell_shape.single(self,16);shell_shape.clear(p,self,"#101010" if dark else "#fbfbfe")
         clip=QPainterPath(); clip.addRoundedRect(r,16,16); p.setClipPath(clip)
-        p.fillRect(r,col("#0f1015" if dark else "#fbfbfe")); lens(p,QRectF(0,0,45,self.height()),dark,"#9c91d8",.54)
+        p.fillRect(r,col("#0f1015" if dark else "#fbfbfe"))
         icon(getattr(self,"symbol","events"),True).paint(p,QRectF(9,r.center().y()-13,26,26).toRect())
-        p.setClipping(False); p.setPen(QPen(col("#a59db9",62),1)); p.setBrush(Qt.BrushStyle.NoBrush); p.drawPath(clip); p.end()
+        p.end()
     def scrub(self):
         self.hide(); self.mid=None; self.setAccessibleName("")
         for label in (self.meta,self.title,self.body): label.clear()

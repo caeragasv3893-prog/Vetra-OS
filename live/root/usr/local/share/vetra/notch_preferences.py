@@ -26,8 +26,9 @@ class NotchPreview(QWidget):
     def paintEvent(self,e):
         p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r=QRectF(self.rect()).adjusted(1.5,1.5,-1.5,-1.5);panel=self.palette().color(QPalette.ColorRole.Base)
-        edge=self.palette().color(QPalette.ColorRole.WindowText);edge.setAlpha(38)
-        p.setPen(QPen(edge,1));p.setBrush(panel);p.drawRoundedRect(r,11,11)
+        if self.palette().color(QPalette.ColorRole.Base).name()=="#0d0d0d":p.setPen(self.palette().color(QPalette.ColorRole.WindowText))
+        else:p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(panel);p.drawRoundedRect(r,11,11)
         width={"compacto":46,"normal":62,"largo":80}.get(self.cfg.get("notch_size"),62)
         island=self.cfg.get("notch_style")=="ilha";h=13.;x=r.center().x()-width/2;y=r.y()+7 if island else r.y()
         ink=QColor("#171719") if panel.lightness()>127 else QColor("#040405")

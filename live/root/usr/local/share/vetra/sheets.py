@@ -61,7 +61,9 @@ def tables():
     grid.horizontalHeader().setDefaultSectionSize(94)
     grid.setAlternatingRowColors(False)
     grid.setStyleSheet("""
-        QTableWidget#sheetCells {background:palette(base);color:palette(text);gridline-color:palette(alternate-base);border:1px solid palette(alternate-base);border-radius:9px;}
+        QTableWidget#sheetCells {background:palette(base);color:palette(text);gridline-color:palette(alternate-base);border:1px solid transparent;border-radius:9px;}
+        QTableWidget#sheetCells:focus {border-color:palette(highlight);}
+        QMainWindow[vetraContrast="true"] QTableWidget#sheetCells {border-color:palette(window-text);}
         QTableWidget#sheetCells QHeaderView::section {background:palette(window);color:palette(placeholder-text);font-weight:550;padding:4px;
             border:0;border-bottom:1px solid palette(alternate-base);border-right:1px solid palette(alternate-base);}
     """)

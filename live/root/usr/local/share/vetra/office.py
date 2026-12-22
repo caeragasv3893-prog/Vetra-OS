@@ -12,7 +12,7 @@ from data import HOME,notify,preserve,remember
 def writer():
     bar=row()
     edit=QTextEdit()
-    edit.setStyleSheet("font-size:12pt;background:palette(base);color:palette(text);padding:24px;border:1px solid palette(alternate-base);border-radius:11px;")
+    edit.setStyleSheet("QTextEdit {font-size:12pt;background:palette(base);color:palette(text);padding:24px;border:1px solid transparent;border-radius:11px;} QTextEdit:focus {border-color:palette(highlight);} QMainWindow[vetraContrast=true] QTextEdit {border-color:palette(window-text);}")
     edit.setAcceptRichText(False)
     column.addWidget(edit,1)
     def bold(): edit.setFontWeight(QFont.Weight.Normal if edit.fontWeight()>500 else QFont.Weight.Bold)

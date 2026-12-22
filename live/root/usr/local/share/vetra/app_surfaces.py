@@ -53,16 +53,18 @@ def apply_desk(window):
       QLabel#deskDetail { font-size:9pt;color:palette(placeholder-text);background:transparent;padding:0; }
       QLabel#deskSection { font-size:12pt;font-weight:600;background:transparent;padding:0; }
       QLabel#deskMicro { font-size:8pt;font-weight:600;color:palette(placeholder-text);background:transparent;padding:0; }
-      QFrame#deskPane { background:palette(base);border:1px solid palette(alternate-base);border-radius:10px; }
+      QFrame#deskPane { background:palette(base);border:0;border-radius:10px; }
       QListWidget#mediaQueue { background:transparent;border:none;padding:0;outline:none; }
       QListWidget#mediaQueue::item {border:1px solid transparent;border-radius:12px;padding:0;}
       QListWidget#mediaQueue::item:selected {background:palette(alternate-base);color:palette(text);}
-      QTreeWidget#archiveContents {border:1px solid palette(alternate-base);border-radius:8px;background:palette(base);padding:4px;}
+      QTreeWidget#archiveContents {border:1px solid transparent;border-radius:8px;background:palette(base);padding:4px;}
       QTreeWidget#archiveContents::item {padding:5px;border-radius:5px;}
       QTreeWidget#archiveContents QHeaderView::section {padding:6px 8px;border:0;border-bottom:1px solid palette(alternate-base);color:palette(placeholder-text);background:palette(base);}
       QPushButton#deskTool {padding:0; border-radius:18px;border:1px solid transparent;background:transparent;}
       QPushButton#deskTool:hover {background:palette(alternate-base);}
-      QPushButton#transport {padding:0;border-radius:20px;background:palette(alternate-base);border:1px solid palette(placeholder-text);}
+      QPushButton#transport {padding:0;border-radius:20px;background:palette(alternate-base);border:1px solid transparent;}
+      QTreeWidget#archiveContents:focus,QPushButton#deskTool:focus,QPushButton#transport:focus {border:1px solid palette(highlight);}
+      QMainWindow[vetraContrast="true"] QFrame#deskPane,QMainWindow[vetraContrast="true"] QPushButton#transport,QMainWindow[vetraContrast="true"] QTreeWidget#archiveContents {border:1px solid palette(window-text);}
       QSlider#mediaSeek::groove:horizontal {height:4px;border-radius:2px;background:palette(alternate-base);}
       QSlider#mediaSeek::sub-page:horizontal {background:palette(text);border-radius:2px;}
       QSlider#mediaSeek::handle:horizontal {background:palette(text);border:0;width:10px;margin:-4px 0;border-radius:5px;}
@@ -109,4 +111,4 @@ class Sleeve(QWidget):
             p.restore()
         shade=QLinearGradient(0,0,0,h)
         shade.setColorAt(0,QColor(7,8,15,45));shade.setColorAt(.27,QColor(8,9,16,12));shade.setColorAt(.59,QColor(8,9,16,88));shade.setColorAt(1,QColor(8,9,15,236));p.fillRect(r,shade)
-        p.setClipping(False);p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(QPen(QColor(193,191,218,58),1));p.drawPath(shape);p.end()
+        p.end()

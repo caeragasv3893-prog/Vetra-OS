@@ -75,7 +75,8 @@ def gate_personalization_pixels(win,workspace,background):
         # wallpaper. This is purely a test oracle for empty flat title pixels;
         # never capture, blur or replay the screen in the production renderer.
         expect=Image.alpha_composite(back,fg).convert("RGB")
-        titlemask=alpha.point(lambda x:255 if x in (147,171,167,185) else 0)
+        titlemask=alpha.point(lambda x:255 if 115<=x<=194 else 0)
+        assert titlemask.crop((round(29*r),round(4*r),width-round(28*r),top-4)).histogram()[255]>1500,"title must stay truly translucent"
         title=ImageChops.multiply(diffmask(presented,expect,9),titlemask).crop((round(29*r),round(4*r),width-round(28*r),top-4))
         return exact.histogram()[255],title.histogram()[255]
     try:

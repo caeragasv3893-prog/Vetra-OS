@@ -103,11 +103,14 @@ def start():
         if finished:return True
         finished=True
         rail.finish()
-        # Close the PDF while its view, search model and Qt event loop are alive.
-        # Trixie's Qt 6.8 otherwise crashes during process teardown.
-        if document is not None:
-            document.close()
-            document=None
+        # Release consumers first. The view owns the active document; let Qt
+        # tear down the view/rendering machinery before its child document.
+        # Closing the document here would invalidate it before that teardown.
+        view.setSearchModel(None)
+        search.setDocument(None)
+        view.setDocument(None)
+        view.deleteLater()
+        document=None
         return True
     win.on_close=finish
     # Application/session exit need not send a close event to the window.

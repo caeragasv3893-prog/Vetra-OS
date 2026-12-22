@@ -67,7 +67,9 @@ QSlider::sub-page:horizontal { background: #3864d6; border-radius:2px; }
 QSlider::handle:horizontal { background:white; border:1px solid #b4bcc9; width:17px; margin:-7px 0; border-radius:9px; }
 """
 theme.apply(APP,CSS)
+import shell_shape
 D = display.Display()
+shell_shape.install(D,lambda:bool(getattr(globals().get("desk"),"live_glass_active",False)))
 ROOT = D.screen().root
 @lru_cache(None)
 def atom(name):
@@ -111,8 +113,9 @@ class Sheet(QWidget):
         self.body.setSpacing(12)
 
     def paintEvent(self,event):
-        p=QPainter(self)
-        paint_material(p,self,desk,theme.colors(desk.cfg)[0],"centre" if isinstance(self,Quick) else "sheet",35 if isinstance(self,Quick) else 24)
+        shell_shape.single(self,24);p=QPainter(self)
+        base=theme.colors(desk.cfg)[0];shell_shape.clear(p,self,base)
+        paint_material(p,self,desk,base,"sheet",24)
         p.end()
 
     def mousePressEvent(self,event):
@@ -129,7 +132,7 @@ class Sheet(QWidget):
     def present(self, rect, middle=False):
         if hasattr(self,"prepare"):self.prepare()
         self.adjustSize()
-        rounded(self,35 if isinstance(self,Quick) else 24)
+        if not isinstance(self,Quick):shell_shape.single(self,24)
         x = rect.center().x()-self.width()//2 if middle else rect.right()-self.width()-10
         y=min(rect.center().y()-self.height()//2,rect.bottom()-self.height()-102) if middle else rect.top()+38
         target=QPoint(max(rect.x(),x),max(rect.y(),min(y,rect.bottom()-self.height()-4)))
@@ -556,24 +559,33 @@ class Quick(Sheet):
     def moveEvent(self,event):
         super().moveEvent(event);QTimer.singleShot(0,self.update)
 
+    def bounds(self):
+        for widget,r in self.islands:
+            pt=widget.mapTo(self,QPoint());box=QRectF(pt.x(),pt.y(),widget.width(),widget.height())
+            yield widget,box,self.controlRadius(widget,r)
+
+    def syncInk(self):
+        from material import control_ink,live_surface
+        ink=control_ink(desk.cfg) if live_surface(self,desk) else "#f8f8f8" if self.smokeGlass() else theme.colors(desk.cfg)[2]
+        if getattr(self,"_moduleInk",None)==ink:return
+        self._moduleInk=ink
+        for widget,_ in self.islands:
+            widget.setProperty("controlInk",ink);widget.setProperty("baseByParent",True)
+            if not isinstance(widget,(Fader,QuickRow)):
+                widget.setStyleSheet(widget.styleSheet().split("/*ink*/")[0]+"/*ink*/"+"QPushButton,QToolButton{color:"+ink+";}")
+            widget.update()
+
     def paintEvent(self,event):
-        if not self.smokeGlass():return super().paintEvent(event)
-        from material import island_surface
-        p=QPainter(self);paint_material(p,self,desk,"#303030","controls",0)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        for widget,radius in self.islands:
-            pt=widget.mapTo(self,QPoint());box=QRectF(pt.x()+.8,pt.y()+.8,widget.width()-1.6,widget.height()-1.6)
-            island_surface(p,self,desk,box,self.controlRadius(widget,radius)-.6)
+        self.syncInk();self.shapeControls()
+        base="#303030" if self.smokeGlass() else theme.colors(desk.cfg)[0]
+        p=QPainter(self);shell_shape.clear(p,self,base);p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for widget,box,r in self.bounds():
+            role="controlGlyph" if getattr(widget,"shape","")=="circle" else "controlLabel"
+            paint_material(p,self,desk,base,role,r,box,clear=False)
         p.end()
 
     def shapeControls(self):
-        from PyQt6.QtGui import QRegion
-        region=QRegion()
-        for widget,radius in self.islands:
-            pt=widget.mapTo(self,QPoint());box=QRectF(pt.x(),pt.y(),widget.width(),widget.height())
-            path=QPainterPath();radius=self.controlRadius(widget,radius);path.addRoundedRect(box,radius,radius)
-            region=region.united(QRegion(path.toFillPolygon().toPolygon()))
-        self.setMask(region)
+        shell_shape.apply(self,[(box,r) for _,box,r in self.bounds()])
 
     def toggleMute(self):
         if not self.mute.isEnabled(): return
@@ -685,11 +697,7 @@ class Quick(Sheet):
         self.reset.setEnabled(False)
         self.vol.setEnabled(False)
         self.mute.setEnabled(False)
-        ink="#f8f8f8" if self.smokeGlass() else theme.colors(desk.cfg)[2]
-        for widget,_ in self.islands:
-            widget.setProperty("controlInk",ink);widget.setProperty("baseByParent",self.smokeGlass())
-            if not isinstance(widget,(Fader,QuickRow)):
-                widget.setStyleSheet(widget.styleSheet().split("/*ink*/")[0]+"/*ink*/"+"QPushButton,QToolButton{color:"+ink+";}")
+        self.syncInk()
         self.paint_tiles()
         super().present(rect)
         self.shapeControls()
@@ -789,7 +797,7 @@ class Panel(Island):
         self.alerts=Bell(lambda:self.notificationMenu.toggle())
         self.notificationMenu=NotificationMenu(self.alerts,self.visibility.obscured,
             lambda p,w:paint_material(p,w,desk,theme.colors(desk.cfg)[0] if not self.quick.smokeGlass() else "#303030","controls",0))
-        self.notificationMenu.lens=lambda p,w,b,r:island_surface(p,w,desk,b,r) if self.quick.smokeGlass() else None
+        self.notificationMenu.islandPaint=lambda p,w,b,r:paint_material(p,w,desk,"#303030" if self.quick.smokeGlass() else theme.colors(desk.cfg)[0],"controls",r,b,clear=False)
         self.delivery=Delivery(self.alerts,self.notificationMenu.present,self.visibility.obscured,self.notificationMenu.isVisible)
         self.switcher=Switcher(D,ROOT,atom,self.visibility.obscured)
         def privacy():
@@ -1121,34 +1129,16 @@ class Panel(Island):
                 self.groups.setdefault(i,[]).append(wid)
                 self.windowInfo[wid]={"wid":int(wid),"key":name,"viewable":viewable}
         active_record=self.windowInfo.get(self.active,{})
-        ink=theme.colors(desk.cfg)[2]
-        if (Path(desk.last).name in ("Luz.jpg","Eclipse.jpg") and not desk.cfg.get("solid_surfaces") and desk.cfg.get("theme")!="Contraste"):
-            ink="#ffffff"
-        # Opposite-ink hairline belongs to glyphs only. This keeps white text
-        # readable on a real white window without tinting the whole menu bar.
-        live_ink=bool(getattr(desk,"live_glass_active",False)) and not desk.cfg.get("solid_surfaces") and desk.cfg.get("theme")!="Contraste"
-        halo_key=(live_ink,ink)
-        if halo_key!=getattr(self,"_glyphHalo",None):
-            from golden_shell import GlyphInk
-            self._glyphHalo=halo_key
-            for glyphs in (self.menuStrip,self.searchButton,self.alerts,self.network,self.clock):
-                halo=glyphs.graphicsEffect()
-                if not live_ink:
-                    if halo:halo.setEnabled(False)
-                    continue
-                if halo is None:
-                    halo=GlyphInk(glyphs)
-                    glyphs.setGraphicsEffect(halo)
-                halo.setInk(QColor(0,0,0,211) if QColor(ink).lightness()>127 else QColor(255,255,255,211))
-                halo.setEnabled(True)
-        if getattr(self,"stripInk",None)!=ink:
+        from golden_shell import bar_inks,hover_ink
+        bar=bar_inks(desk,(*self.menuStrip.controls,self.searchButton,self.alerts,self.network,self.clock))
+        if self.__dict__.get("_barInk")!=bar:
             from art import cached_icon
-            self.stripInk=ink;fg=QColor(ink); hover="rgba(90,95,105,43)" if fg.lightness()<128 else "rgba(255,255,255,46)"
-            self.menuStrip.appearance(ink,hover)
-            self.searchButton.setIcon(cached_icon("search",False,ink))
-            self.alerts.setStyleSheet("QToolButton{padding:0;background:transparent;border-radius:7px;}QToolButton:hover{background:"+hover+";}")
-            self.alerts.setIcon(cached_icon("events",False,ink))
-            self.network.stripInk=fg;self.clock.stripInk=fg
+            self._barInk=bar;sink,aink,nink,cink=bar[-4:]
+            self.menuStrip.appearance(bar[:-4])
+            self.searchButton.setIcon(cached_icon("search",False,sink))
+            self.alerts.setStyleSheet("QToolButton{padding:0;background:transparent;border-radius:7px;}QToolButton:hover{background:"+hover_ink(aink)+";}")
+            self.alerts.stripInk=QColor(aink);self.alerts.setIcon(cached_icon("events",False,aink))
+            self.network.stripInk=QColor(nink);self.clock.stripInk=QColor(cink)
             for w in (self.network,self.clock,self.tray,self.brand):w.update()
         self.menuStrip.active_name(NAMES.get(active_record.get("key"),"Ficheiros" if not active_record else "Vetra"))
         self.modes.poll(fullscreen)
@@ -1190,7 +1180,7 @@ if __name__=="__main__":
     from window_shadows import ShadowTracker
     desk.shadowTracker=ShadowTracker(desk)
     panel=Panel()
-    glass=GlassSession(APP,D,desk,[panel,panel.brand,panel.tray,panel.quick,panel.calendar,panel.notificationMenu,panel.spot])
+    glass=GlassSession(APP,D,desk,[panel,panel.brand,panel.tray,panel.quick,panel.calendar,panel.notificationMenu,panel.spot,panel.peek])
     panel.show()
     panel.raise_()
     glide(panel,panel.pos()+QPoint(0,20),panel.pos(),230)

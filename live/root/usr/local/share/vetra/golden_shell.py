@@ -2,15 +2,15 @@
 import unicodedata
 from pathlib import Path
 from PyQt6.QtCore import Qt, QPoint, QRectF, QSize, QEvent
-from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPen, QPainterPath,QPixmap
+from PyQt6.QtGui import QColor, QPainter,QImage
 from PyQt6.QtWidgets import (QApplication,QWidget,QMenu,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox,
-                             QLineEdit,QListWidget,QListWidgetItem,QLabel,QGraphicsEffect)
+                             QLineEdit,QListWidget,QListWidgetItem,QLabel)
 from art import cached_icon, icon
 from data import STATE, read_json
 from material import paint_material,live_surface
 from motion import glide
 from theme import colors
-from window import rounded
+import shell_shape
 
 
 def draw_menu_background(p, widget, desk):
@@ -42,6 +42,7 @@ def draw_menu_background(p, widget, desk):
 def draw_dock(p, w, desk):
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     wave=getattr(w,"wave",None);box=wave.shelf if wave and not wave.shelf.isEmpty() else w.rect()
+    if getattr(wave,"shapes",None):shell_shape.apply(w,wave.shapes)
     radius=min(30.,box.height()*.33)
     base=colors(desk.cfg)[0]
     if Path(desk.last).name in ("Luz.jpg","Eclipse.jpg") and not desk.cfg.get("solid_surfaces") and desk.cfg.get("theme")!="Contraste":base="#555961"
@@ -68,34 +69,59 @@ class ShellMenu(QMenu):
             def state(active):self.setProperty("vetraOwnGlass",bool(active));self.update()
             self._liveRegistration=attach_surface(self,state)
     def resizeEvent(self,event):
-        super().resizeEvent(event);rounded(self,13)
+        super().resizeEvent(event);shell_shape.single(self,13)
     def moveEvent(self,event):
         super().moveEvent(event);self.update()
     def paintEvent(self,event):
         layer=getattr(self.host,"desktopSurface",None)
         if layer is not None:
-            p=QPainter(self);paint_material(p,self,layer,colors(layer.cfg)[0],"sheet",13);p.end()
+            shell_shape.single(self,13);p=QPainter(self);base=colors(layer.cfg)[0];shell_shape.clear(p,self,base)
+            paint_material(p,self,layer,base,"sheet",13,QRectF(self.rect()),clear=False);p.end()
         super().paintEvent(event)
 
 
-class GlyphInk(QGraphicsEffect):
-    """One sharp opposite-ink outline on glyph pixels only, never a bar fill."""
-    def __init__(self,parent):
-        super().__init__(parent);self.ink=QColor(0,0,0,211);self.cache=None
-    def boundingRectFor(self,r):return r.adjusted(-2,-2,2,2)
-    def setInk(self,ink):
-        if self.ink!=ink:self.ink=ink;self.cache=None;self.update()
-    def draw(self,p):
-        image,pos=self.sourcePixmap(Qt.CoordinateSystem.LogicalCoordinates,
-                                   QGraphicsEffect.PixmapPadMode.PadToEffectiveBoundingRect)
-        if image.isNull():return
-        key=image.cacheKey(),self.ink.rgba(),image.devicePixelRatio()
-        if self.cache is None or self.cache[0]!=key:
-            stencil=QPixmap(image.size());stencil.setDevicePixelRatio(image.devicePixelRatio());stencil.fill(self.ink)
-            m=QPainter(stencil);m.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
-            m.drawPixmap(0,0,image);m.end();self.cache=(key,stencil)
-        for dx,dy in ((-1,0),(1,0),(0,-1),(0,1)):p.drawPixmap(pos+QPoint(dx,dy),self.cache[1])
-        p.drawPixmap(pos,image)
+def bar_inks(desk,widgets):
+    """Choose ink over the actual local wallpaper, never outline type or inspect windows.
+
+    Rasterizing a private 34px wallpaper strip once per scene change ensures
+    its scale, crop, transition and night tint match the visible desktop exactly.
+    """
+    pic=getattr(desk,"image",None);old=getattr(desk,"previous",None)
+    sig=(desk.width(),desk.height(),pic.cacheKey() if pic else 0,old.cacheKey() if old else 0,
+         round(desk.mix,2) if old else 1,desk.cfg.get("night"),desk.cfg.get("theme"),desk.cfg.get("solid_surfaces"))
+    cache=getattr(desk,"_barColors",None)
+    if cache is None or cache[0]!=sig:
+        art=QImage(max(1,desk.width()),34,QImage.Format.Format_RGB32)
+        art.fill(QColor("#858585"))
+        p=QPainter(art);draw_menu_background(p,desk,desk);p.end()
+        cache=desk._barColors=(sig,art,{})
+    art,inks=cache[1:]
+    def value(c):
+        def linear(n):
+            n=n/255.
+            return n/12.92 if n<=.04045 else ((n+.055)/1.055)**2.4
+        return sum(k*linear(v) for k,v in zip((.2126,.7152,.0722),c.getRgb()[:3]))
+    dark=value(QColor("#0c0c0c"))
+    result=[]
+    for w in widgets:
+        pos=desk.mapFromGlobal(w.mapToGlobal(QPoint()))
+        key=(pos.x(),pos.y(),w.width(),w.height())
+        if key not in inks:
+            x,y,width,height=key
+            luminances=sorted(value(art.pixelColor(max(0,min(art.width()-1,round(x+width*i))),
+                                          max(0,min(art.height()-1,round(y+height*j))))) for i in
+                               (.2,.3,.4,.5,.6,.7,.8) for j in (.33,.5,.67))
+            # Compare the contrast at each end of the locally sampled range;
+            # outlying one-pixel details need not flip a whole menu word.
+            light_contrast=1.05/(luminances[-3]+.05)
+            dark_contrast=(luminances[2]+.05)/(dark+.05)
+            inks[key]="#ffffff" if light_contrast>=dark_contrast else "#0c0c0c"
+        result.append(inks[key])
+    return tuple(result)
+
+
+def hover_ink(ink):
+    return "rgba(255,255,255,46)" if ink=="#ffffff" else "rgba(30,30,30,36)"
 
 
 class MenuStrip(QWidget):
@@ -117,10 +143,11 @@ class MenuStrip(QWidget):
             b.clicked.connect(lambda _,k=kind,a=b:self.show_menu(k,a))
             self.controls.append(b);self.row.addWidget(b)
         self.active_label="Ficheiros"
-    def appearance(self,fg,hover):
-        for i,b in enumerate(self.controls):
+    def appearance(self,inks):
+        for i,(b,fg) in enumerate(zip(self.controls,inks)):
+            hover=hover_ink(fg)
             b.setStyleSheet("QPushButton{padding:1px 10px;border:0;border-radius:6px;color:"+fg+";font-size:14px;font-weight:"+("650" if i==1 else "500")+";}QPushButton:hover,QPushButton:pressed{background:"+hover+";}QPushButton:focus{border:1px solid "+fg+";}")
-        self.controls[0].setIcon(cached_icon("/usr/share/icons/hicolor/scalable/apps/vetra.svg",False,fg))
+        self.controls[0].setIcon(cached_icon("/usr/share/icons/hicolor/scalable/apps/vetra.svg",False,inks[0]))
     def active_name(self,name):
         if name!=self.active_label:
             self.active_label=name;button=self.controls[1]
@@ -234,7 +261,7 @@ class Spotlight(QWidget):
                 if f.is_file():self.recent.append((f.name,pair[1],["vetra","open",str(f)]))
         self.screenBox=screen;self.query.clear();self.filter("")
         self.setFixedSize(min(600,max(220,screen.width()-24)),min((66 if not self.list.count() else 104+self.list.count()*34),screen.height()-28))
-        rounded(self,22)
+        shell_shape.single(self,22)
         target=QPoint(screen.x()+(screen.width()-self.width())//2,screen.y()+max(8,(screen.height()-self.height())//3))
         self.move(target);self.show();self.raise_();self.activateWindow();self.query.setFocus()
         glide(self,target+QPoint(0,8),target,145)
@@ -250,7 +277,7 @@ class Spotlight(QWidget):
             item=QListWidgetItem(icon(key,True),name);item.setData(Qt.ItemDataRole.UserRole,cmd);self.list.addItem(item)
         self.list.setCurrentRow(0)
         if self.isVisible() and hasattr(self,"screenBox"):
-            self.setFixedHeight(min((66 if not self.list.count() else 104+self.list.count()*34),self.screenBox.height()-28));rounded(self,22)
+            self.setFixedHeight(min((66 if not self.list.count() else 104+self.list.count()*34),self.screenBox.height()-28));shell_shape.single(self,22)
     def enter(self):
         item=self.list.currentItem()
         if item:
@@ -264,7 +291,8 @@ class Spotlight(QWidget):
         return super().eventFilter(obj,e)
     def paintEvent(self,e):
         p=QPainter(self);base=QColor(colors()[0])
-        if self.desktop is not None:paint_material(p,self,self.desktop,base,"centre",22);p.end();return
-        p.fillRect(self.rect(),base)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing);p.setPen(QPen(QColor(140,145,151,110),1));p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(.5,.5,-.5,-.5),22,22);p.end()
+        if self.desktop is not None:
+            shell_shape.single(self,22);shell_shape.clear(p,self,base);paint_material(p,self,self.desktop,base,"centre",22,QRectF(self.rect()),clear=False);p.end();return
+        shell_shape.single(self,22);shell_shape.clear(p,self,base)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing);p.setPen(Qt.PenStyle.NoPen);p.setBrush(base)
+        p.drawRoundedRect(QRectF(self.rect()),22,22);p.end()

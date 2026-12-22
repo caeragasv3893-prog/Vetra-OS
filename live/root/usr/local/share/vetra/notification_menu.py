@@ -1,10 +1,10 @@
 """Private, transient shell menu. Never a window-manager client or a launcher entry."""
 from PyQt6.QtCore import Qt,QPoint,QRect,QRectF,QTimer
-from PyQt6.QtGui import QPainter,QPainterPath,QRegion,QColor
+from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import QApplication,QVBoxLayout,QWidget,QMenu
 from notifications import NotificationCenter
-from window import rounded
 from motion import glide
+import shell_shape
 
 class NotificationMenu(QWidget):
     def __init__(self,bell,locked,painter):
@@ -26,7 +26,7 @@ class NotificationMenu(QWidget):
         self.setFixedSize(width,height)
         x=max(g.left()+6,min(self.bell.window().frameGeometry().right()-width+1,g.right()-width-6))
         target=QPoint(x,max(g.top(),min(top,g.bottom()-height)))
-        rounded(self,19); self.move(target);self.show();self.raise_()
+        self.move(target);self.show();self.raise_()
         c=self.content
         for signal in (c.list.model().rowsInserted,c.list.model().rowsRemoved,c.list.model().dataChanged,c.list.currentRowChanged,c.list.verticalScrollBar().valueChanged):
             signal.connect(self.laterShape)
@@ -78,14 +78,15 @@ class NotificationMenu(QWidget):
             limit=self.bell.screen().geometry().bottom()-self.y()-4
             height=min(limit,rows+41+extra)
             if abs(self.height()-height)>1:self.setFixedHeight(height)
-        path=QPainterPath()
-        for box,r in self.visibleIslands():path.addRoundedRect(box,r,r)
-        if not path.isEmpty():self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+        shell_shape.apply(self,self.visibleIslands())
         self.update()
     def moveEvent(self,e):
         super().moveEvent(e);QTimer.singleShot(0,self.update)
     def paintEvent(self,e):
-        p=QPainter(self);self.material(p,self)
-        if getattr(self,"lens",None):
-            for box,r in self.visibleIslands():self.lens(p,self,box.adjusted(.8,.8,-.8,-.8),r-.8)
+        boxes=self.visibleIslands();shell_shape.apply(self,boxes)
+        p=QPainter(self)
+        if hasattr(self,"islandPaint"):
+            shell_shape.clear(p,self,"#303030");p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            for box,r in boxes:self.islandPaint(p,self,box,r)
+        else:self.material(p,self)
         p.end()

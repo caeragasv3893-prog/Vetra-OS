@@ -1,7 +1,8 @@
 """Volume tab that grows out of the right screen edge when the volume changes."""
+import shell_shape
 from control_strip import volume_level
 from PyQt6.QtCore import QProcess,QProcessEnvironment,pyqtSignal,QRectF,Qt,QTimer,QVariantAnimation,QEasingCurve
-from PyQt6.QtGui import QColor,QPainter,QPainterPath,QRegion
+from PyQt6.QtGui import QColor,QPainter,QPainterPath
 from PyQt6.QtWidgets import QApplication,QWidget
 from art import cached_icon
 
@@ -14,7 +15,7 @@ class VolumeEdge(QWidget):
         self.obscured=obscured;self.value=None;self.muted=False;self.shown=0.
         self.setAccessibleName("Volume")
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setFixedSize(W,H)
         self.anim=QVariantAnimation(self,duration=220)
         self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -26,7 +27,7 @@ class VolumeEdge(QWidget):
         self.reading=False
         self.debounce=QTimer(self,singleShot=True,interval=55)
         self.debounce.timeout.connect(self.query)
-        self.setMask(QRegion(self.shape().toFillPolygon().toPolygon()))
+        self._surfacePath=self.shape();shell_shape.custom(self,[self._surfacePath],"volume")
         self.events=QProcess(self)
         env=QProcessEnvironment.systemEnvironment()
         env.insert("LC_ALL","C")
@@ -120,7 +121,8 @@ class VolumeEdge(QWidget):
 
     def paintEvent(self,e):
         p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(e.rect(),Qt.GlobalColor.black)
+        shell_shape.custom(self,[self._surfacePath],"volume");shell_shape.clear(p,self,"black")
+        p.fillPath(self._surfacePath,Qt.GlobalColor.black)
         track=QRectF(10,52,46,H-104)
         clip=QPainterPath();clip.addRoundedRect(track,16,16)
         p.setClipPath(clip);p.fillRect(track,QColor("#2a2a2e"))
@@ -152,7 +154,7 @@ class ModeEdge(QWidget):
         self.setWindowTitle("Vetra · Modos")
         self.setAccessibleName("Modos e volume")
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedSize(206,306)
@@ -217,12 +219,12 @@ class ModeEdge(QWidget):
         path.lineTo(x,h-55)
         path.cubicTo(x,h-17,w,h-32,w,h)
         path.closeSubpath()
-        mask=QRegion(path.toFillPolygon().toPolygon())
+        self._surfacePaths=[path]
         if self.hovered>=0:
-            bubble=QPainterPath()
-            bubble.addRoundedRect(self.labelBox(),16,16)
-            mask=mask.united(QRegion(bubble.toFillPolygon().toPolygon()))
-        self.setMask(mask)
+            bubble=QPainterPath();bubble.addRoundedRect(self.labelBox(),16,16)
+            self._surfacePaths.append(bubble)
+        self._surfaceToken=(x,self.hovered)
+        shell_shape.custom(self,self._surfacePaths,self._surfaceToken)
         self.update()
 
     def labelBox(self):
@@ -246,7 +248,8 @@ class ModeEdge(QWidget):
     def mouseMoveEvent(self,e):self.updateHover(e.position().toPoint())
     def leaveEvent(self,e):self.hold.start()
     def checkOutside(self):
-        if self.mask().contains(self.mapFromGlobal(QCursor.pos())):return
+        pos=self.mapFromGlobal(QCursor.pos()).toPointF()
+        if any(path.contains(pos) for path in self._surfacePaths):return
         self.hovered=-1
         start=self.amount
         self.closing=True
@@ -274,7 +277,8 @@ class ModeEdge(QWidget):
     def paintEvent(self,e):
         p=QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(e.rect(),Qt.GlobalColor.black)
+        shell_shape.custom(self,self._surfacePaths,self._surfaceToken);shell_shape.clear(p,self,"black")
+        for path in self._surfacePaths:p.fillPath(path,Qt.GlobalColor.black)
         muted=quiet(prefs())
         if self.hovered>=0:
             f=p.font()

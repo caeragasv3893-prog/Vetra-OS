@@ -6,17 +6,16 @@ from Xlib import X,Xatom,error,protocol
 from art import icon,paths
 from overview import TITLES
 from dock_preview import request_window
-from window import rounded
+import shell_shape
 from motion import tween
-from signal_surface import col,lens
-from PyQt6.QtGui import QLinearGradient,QRadialGradient
-from PyQt6.QtCore import QPointF
+from signal_surface import col
 
 class Switcher(QWidget):
     def __init__(self,display,root,atom,locked=lambda:False):
         f=Qt.WindowType
         super().__init__(None,f.BypassWindowManagerHint|f.Tool|f.FramelessWindowHint|f.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating); self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setObjectName("vetraWindowSwitcher"); self.display,self.root,self.atom,self.locked=display,root,atom,locked
         self.members=[]; self.images={}; self.meta={}; self.cards=[]; self.pageids=(); self.generation=0; self.marker=0.; self.markerTarget=None
     def sync(self):
@@ -74,14 +73,15 @@ class Switcher(QWidget):
         height=56+self.gh*len(self.pageids)
         if self.hasPreview:
             height=max(height,min(205,g.height()-12))
-        self.setFixedSize(width,height); self.move(g.center()-QPoint(width//2,height//2));rounded(self,18)
+        self.setFixedSize(width,height); self.move(g.center()-QPoint(width//2,height//2));shell_shape.single(self,18)
     def paintEvent(self,e):
         from PyQt6.QtGui import QFont
         p=QPainter(self);p.setRenderHints(QPainter.RenderHint.Antialiasing|QPainter.RenderHint.SmoothPixmapTransform)
         dark=self.palette().windowText().color().lightness()>145
         bg,fg,muted,active=("#101014","#f5f4fa","#adaeba","#2a2932") if dark else ("#f8f8fb","#23212a","#606272","#e4e3eb")
         rect=QRectF(self.rect()).adjusted(.6,.6,-.6,-.6);frame=QPainterPath();frame.addRoundedRect(rect,18,18)
-        p.setPen(QPen(col(muted,103),1));p.setBrush(QColor(bg));p.drawPath(frame);self.cards=[]
+        shell_shape.single(self,18);shell_shape.clear(p,self,bg)
+        p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor(bg));p.drawPath(frame);self.cards=[]
         if not self.members:p.end();return
         def txt(rect,s,pt,color,weight=QFont.Weight.Normal,align=Qt.AlignmentFlag.AlignLeft):
             f=QFont(self.font());f.setPointSizeF(pt);f.setWeight(weight);p.setFont(f);p.setPen(QColor(color))

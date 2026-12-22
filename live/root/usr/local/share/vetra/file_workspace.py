@@ -169,7 +169,7 @@ class EntryDelegate(QStyledItemDelegate):
                 one=QRect(r.left()+5,smallRect.bottom()+10,r.width()-10,max(22,r.bottom()-smallRect.bottom()-11))
             else:one=textRect
             f=QFont(option.font); f.setWeight(QFont.Weight.Medium if self.tiles else QFont.Weight.Normal)
-            if self.tiles and f.pointSizeF()>0:f.setPointSizeF(max(7.5,f.pointSizeF()*.85))
+            if self.tiles and f.pointSizeF()>0:f.setPointSizeF(max(8.5,f.pointSizeF()*.96))
             p.setFont(f);p.setPen(fg)
             name=str(index.data(Qt.ItemDataRole.DisplayRole) or "")
             if self.tiles:

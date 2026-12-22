@@ -155,11 +155,9 @@ class SettingSwitch(QCheckBox):
         p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r=QRectF(self.rect()).adjusted(1.0,1.0,-1.0,-1.0)
         if self.hasFocus() or self.underMouse():
-            p.setPen(QPen(QColor(muted),1.0) if self.hasFocus() else Qt.PenStyle.NoPen)
+            p.setPen(QPen(QColor(fg),1.5) if self.hasFocus() and self.window().testAttribute(Qt.WidgetAttribute.WA_KeyboardFocusChange) else Qt.PenStyle.NoPen)
             p.setBrush(QColor(hover));p.drawRoundedRect(r,8,8)
-        else:
-            p.setPen(QPen(QColor(hover),1))
-            p.drawLine(r.bottomLeft(),r.bottomRight())
+        # Row spacing and the switch convey the group; no ruled stack of settings.
         large=bool(data.prefs().get("large"));f=p.font();f.setPixelSize(16 if large else 14);f.setWeight(f.Weight.Normal);p.setFont(f);p.setPen(QColor(fg))
         p.drawText(r.adjusted(6,1,-57,-22),Qt.AlignmentFlag.AlignVCenter,
                    p.fontMetrics().elidedText(self.text(),Qt.TextElideMode.ElideRight,max(1,int(r.width()-72))))
@@ -172,7 +170,7 @@ class SettingSwitch(QCheckBox):
         if self.isChecked():track=QColor(theme.colors()[5])
         else:track=QColor("#535358" if QColor(bg).lightness()<128 else "#d7d7da")
         grad=QLinearGradient(tr.topLeft(),tr.bottomLeft());grad.setColorAt(0,track.darker(107));grad.setColorAt(1,track.lighter(105))
-        p.fillPath(curve(tr,8.5),grad);p.strokePath(curve(tr,8.5),QPen(light(fg,20),.65))
+        p.fillPath(curve(tr,8.5),grad);p.strokePath(curve(tr,8.5),QPen(light(fg,180 if bg=="#000000" else 0),.65))
         thumb=QRectF(tr.x()+(15.5 if self.isChecked() else 2),tr.y()+1.8,13.4,13.4)
         p.setPen(Qt.PenStyle.NoPen);p.setBrush(light("#000000",30));p.drawEllipse(thumb.translated(0,.7))
         shine=QLinearGradient(thumb.topLeft(),thumb.bottomLeft());shine.setColorAt(0,QColor("#ffffff"));shine.setColorAt(1,QColor("#f4f4f5"))
@@ -291,13 +289,15 @@ class Workspace(QWidget):
             QFrame#settingsGroup {{background:{"#262629" if dark else "#f5f5f6"};border:0;border-radius:10px;}}
             QFrame#settingsRail {{background:transparent;border:0;border-radius:0;}}
             QListWidget#settingsNav {{background:transparent;border:0;outline:0;}}
-            QLineEdit#settingsFilter {{background:{"#303033" if dark else "#e9e9ea"};color:{fg};padding:3px 6px;border:1px solid {"#414145" if dark else "#dfdfe0"};border-radius:12px;}}
+            QLineEdit#settingsFilter {{background:{"rgba(255,255,255,20)" if dark else "rgba(255,255,255,102)"};color:{fg};padding:3px 6px;border:1px solid {fg if cfg.get("theme")=="Contraste" else "transparent"};border-radius:12px;}}
             QLineEdit#settingsFilter:focus {{border-color:{theme.colors(cfg)[5]};}}
             QLabel#railCaption {{color:{muted};font-size:10pt;padding:6px 8px 0;font-weight:600;}}
             QLabel#settingsTitle {{font-size:{title}pt;font-weight:500;}}
             QLabel#settingsLead {{color:{muted};font-size:{11 if large else 10}pt;}}
-            QPushButton#settingsRefresh {{background:transparent;border:1px solid {stroke};border-radius:10px;padding:0;}}
-            QPushButton#settingsRefresh:hover,QPushButton#settingsRefresh:focus {{border-color:{muted};}}
+            QPushButton#settingsRefresh {{background:transparent;border:1px solid {fg if cfg.get("theme")=="Contraste" else "transparent"};border-radius:10px;padding:0;}}
+            QPushButton#settingsRefresh:hover {{background:{theme.colors(cfg)[3]};}}
+            QPushButton#settingsRefresh:focus {{border-color:{theme.colors(cfg)[5]};}}
+            QFrame#settingsGroup QPushButton:disabled {{background:transparent;color:{muted};border-color:transparent;}}
             QComboBox {{padding-right:25px;}}
             QComboBox::down-arrow {{image:none;}}
             QScrollArea {{background:transparent;border:0;}}
@@ -510,7 +510,7 @@ class Workspace(QWidget):
             path=cfg.get("wall") or str(Path(__file__).with_name(std))
             if path!=preview.property("wall"):
                 preview.setProperty("wall",path);pic=QPixmap(path)
-                if not pic.isNull():preview.setPixmap(pic.scaledToHeight(135,Qt.TransformationMode.SmoothTransformation))
+                if not pic.isNull():dpr=preview.devicePixelRatioF();thumb=pic.scaledToHeight(round(135*dpr),Qt.TransformationMode.SmoothTransformation);thumb.setDevicePixelRatio(dpr);preview.setPixmap(thumb)
         def choose():
             path=QFileDialog.getOpenFileName(self,"Fundo",str(Path.home()),"Imagens (*.jpg *.png *.jpeg)")[0]
             if path and not QPixmap(path).isNull():data.modify(wall=path);refresh()

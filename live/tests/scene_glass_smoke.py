@@ -58,12 +58,46 @@ for name,box in (("CC",cc),("Dock",dock)):
 color(0,2*cols,0xffffff);d.sync();white=shot("scene-white")
 color(0,2*cols,0x000000);d.sync();black=shot("scene-black")
 print("CC white/black substrate",avg(white,cc),avg(black,cc),flush=True)
-assert max(avg(white,cc))<=110 and max(avg(black,cc))<50
-# The bright/dark backing must never erase the top menu's glyphs; compare
-# actual opposite-ink support, not just status markers or Qt's palette.
-for crop in ((46,3,121,29),(135,3,278,29),(1750,3,1905,29)):
-    light=white.crop(crop).convert("L").histogram();dark=black.crop(crop).convert("L").histogram()
-    assert sum(light[:118])>18 and sum(dark[175:])>18,(crop,"menu ink is lost")
+# Contrast must follow the actual new polarity, not an assumed dark slab.
+# Read the *photographed* solid interiors of a real 'Rede' label in the native
+# popup; Qt palette properties alone could pass even if the foreground vanished.
+state=Path.home()/".local/share/vetra/desktop.json";cfg=json.loads(state.read_text())
+night=cfg.get("theme") in {"Noite","Ameixa"}
+def lumin(rgb):
+    rgb=[v/255 for v in rgb]
+    cs=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in rgb]
+    return cs[0]*.2126+cs[1]*.7152+cs[2]*.0722
+def contrast(a,b):
+    hi,lo=sorted([lumin(a),lumin(b)],reverse=True)
+    return (hi+.05)/(lo+.05)
+for im in (white,black):
+    bg=avg(im,cc)
+    patch=im.crop((1647,47,1706,78))
+    label=sorted((patch.getpixel((x,y)) for x in range(patch.width) for y in range(patch.height)),key=lumin)
+    # Fifth most extreme: several stroke cores must actually be visible.
+    ink=label[-5 if night else 4]
+    assert contrast(ink,bg)>=4.5,("native CC label",ink,bg)
+assert 96<=max(abs(i-j) for i,j in zip(avg(white,cc),avg(black,cc)))<=145
+# Wallpaper-aware top-bar ink does not secretly sample application windows.
+# Change the *real user's wallpaper preference* only inside this disposable
+# fixture. Compare native glyphs on both solid polarities, with no outline.
+under.unmap();d.sync()
+try:
+    backs={}
+    for point in (0,255):
+        path=out/("menu-calibration-%d.png"%point)
+        Image.new("RGB",(32,32),(point,)*3).save(path)
+        fixture=dict(cfg,wall=str(path),theme="Pérola",night=False)
+        temp=state.with_suffix(".testing.tmp");temp.write_text(json.dumps(fixture));temp.replace(state);time.sleep(2.)
+        backs[point]=shot("menu-wall-%d"%point)
+        target=avg(backs[point],(680,100,705,115))
+        assert max(abs(j-point) for j in target)<5,("actual wallpaper not changed",target)
+    for crop in ((46,3,121,29),(135,3,278,29),(1750,3,1905,29)):
+        light=backs[255].crop(crop).convert("L").histogram();dark=backs[0].crop(crop).convert("L").histogram()
+        assert sum(light[:118])>18 and sum(dark[175:])>18,(crop,"menu ink is lost")
+finally:
+    temp=state.with_suffix(".testing.tmp");temp.write_text(json.dumps(cfg));temp.replace(state);time.sleep(1.7)
+    under.map();under.configure(sibling=desk,stack_mode=X.Above);d.sync()
 owner=d.get_selection_owner(cm)
 cmprop=owner.get_full_property(d.intern_atom("_NET_WM_PID"),Xatom.CARDINAL);assert cmprop
 shellpid=int(os.environ.get("VETRA_TEST_SHELL_PID","0"));hertz=os.sysconf("SC_CLK_TCK")

@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QToo
 from art import cached_icon,icon
 from dock_preview import request_window
 from motion import tween
-from window import rounded
+import shell_shape
 
 
 def tint(color, alpha):
@@ -100,7 +100,7 @@ class PreviewCard(QPushButton):
         colors = self.palette()
         fg = colors.windowText().color()
         body = QRectF(self.rect()).adjusted(.7,.7,-.7,-.7)
-        p.setPen(QPen(tint(fg, 106 if self.underMouse() else 31), 1.))
+        p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(tint(fg, 20 if self.underMouse() else 9))
         p.drawRoundedRect(body, 10., 10.)
         frame = QRectF(6,6,self.width()-12,self.height()-38)
@@ -142,7 +142,7 @@ class DockPeek(QWidget):
         self.setObjectName("vetraDockPeek")
         self.setWindowTitle("Vetra · Pré-visualização")
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.panel, self.jump = panel, jump
         self.anchor = self.pending = None
         self.page = 0
@@ -253,7 +253,7 @@ class DockPeek(QWidget):
         self.adjustSize()
         self.resize(self.sizeHint())
         self.reposition()
-        rounded(self,13 if records else 9)
+        shell_shape.single(self,13 if records else 9)
         if not self.isVisible():self.show()
         self.raise_()
 
@@ -265,13 +265,13 @@ class DockPeek(QWidget):
         self.move(left,max(screen.y()+4,a.y()-self.height()-7))
 
     def paintEvent(self,event):
-        p=QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        fg=self.palette().windowText().color()
-        base=self.palette().base().color()
-        p.fillRect(self.rect(),base)
-        p.setPen(QPen(tint(fg,45),1.)); p.setBrush(Qt.BrushStyle.NoBrush)
-        r=QRectF(self.rect()).adjusted(.6,.6,-.6,-.6)
-        radius=13 if self.cards.count() else 9
-        p.drawRoundedRect(r,radius,radius)
+        radius=13 if self.cards.count() else 9;shell_shape.single(self,radius)
+        p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        base=self.palette().base().color();shell_shape.clear(p,self,base)
+        desk=getattr(self.panel,"desktopSurface",None)
+        if desk is not None:
+            from material import paint_material
+            paint_material(p,self,desk,base,"sheet",radius,QRectF(self.rect()),clear=False)
+        else:
+            p.setPen(Qt.PenStyle.NoPen);p.setBrush(base);p.drawRoundedRect(QRectF(self.rect()),radius,radius)
         p.end()

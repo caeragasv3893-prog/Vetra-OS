@@ -150,20 +150,24 @@ class QuickRow(QPushButton):
             if self.isDown() or self.underMouse():
                 p.setPen(NOP);p.setBrush(tint(fg,28 if self.isDown() else 13));p.drawRoundedRect(r,r.height()/2,r.height()/2)
         elif kind!="row":
-            p.setPen(pen(tint(QColor("white"),77),.8));p.setBrush(translucent)
+            p.setPen(NOP);p.setBrush(translucent)
             p.drawRoundedRect(r,r.height()/2,r.height()/2)
         elif self.underMouse():
             p.setPen(NOP);p.setBrush(tint(fg,20));p.drawRoundedRect(r,12,12)
         if self.hasFocus():
             p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(pen(fg,1.7));p.drawRoundedRect(r.adjusted(1,1,-1,-1),17,17)
         if kind=="circle":
-            emblem(p,QRectF((w-23)/2,(h-23)/2,23,23),self.symbol,(Qt.GlobalColor.white if dark else Qt.GlobalColor.black) if on else fg);p.end();return
+            # Keep toggled/untoggled distinguishable without a second rim or neon dye.
+            if on:
+                p.setPen(NOP);p.setBrush(fg);p.drawEllipse(QRectF((w-34)/2,(h-34)/2,34,34))
+            emblem(p,QRectF((w-23)/2,(h-23)/2,23,23),self.symbol,(QColor("#131313") if dark else QColor("#fafafa")) if on else fg);p.end();return
         d=27 if kind=="row" else 30;circle=QRectF(6,(h-d)/2,d,d)
-        p.setPen(NOP);p.setBrush(QColor("white") if on else tint(fg,42));p.drawEllipse(circle)
-        emblem(p,circle.adjusted(5,5,-5,-5),self.symbol,QColor("#262626") if on else fg)
+        if on:
+            p.setPen(NOP);p.setBrush(fg);p.drawEllipse(circle)
+        emblem(p,circle.adjusted(5,5,-5,-5),self.symbol,(QColor("#131313") if dark else QColor("#fafafa")) if on else fg)
         x=circle.right()+5;available=max(1,int(w-x-3))
         def put(y,h,msg,size,bold=False):
-            font(p,size,QFont.Weight.DemiBold if bold else QFont.Weight.Normal);p.setPen(fg if bold else tint(fg,225))
+            font(p,size,QFont.Weight.DemiBold if bold else QFont.Weight.Normal);p.setPen(fg)
             p.drawText(QRectF(x,y,available,h),A.AlignVCenter,p.fontMetrics().elidedText(msg,Qt.TextElideMode.ElideRight,available))
         if self.network:
             put(h/2-16,15,self.text(),8.9,True);put(h/2-1,15,self.detail,8.0)
@@ -195,11 +199,11 @@ class Fader(QSlider):
     def paintEvent(self,e):
         p=prepare(self);fg=QColor(self.property("controlInk") or self.palette().windowText().color());dark=fg.lightness()>127
         if not self.property("baseByParent"):
-            p.setBrush(QColor(255,255,255,32 if dark else 76));p.setPen(pen(tint(QColor("white"),72),.8));p.drawRoundedRect(QRectF(self.rect()).adjusted(1,1,-1,-1),27,27)
-        if not self.isEnabled():p.setOpacity(.64)
+            p.setBrush(QColor(255,255,255,32 if dark else 76));p.setPen(NOP);p.drawRoundedRect(QRectF(self.rect()).adjusted(1,1,-1,-1),27,27)
         small=self.height()<50;caption=QRectF(15,2 if small else 6,self.width()-30,16 if small else 21)
         font(p,8.7 if small else 9.5,QFont.Weight.DemiBold);p.setPen(fg);p.drawText(caption,A.AlignVCenter,self.title)
-        font(p,8.5);p.setPen(tint(fg,190));p.drawText(caption,A.AlignRight|A.AlignVCenter,f"{self.value()}%" if self.isEnabled() else "Indisponível")
+        font(p,8.5);p.setPen(fg);p.drawText(caption,A.AlignRight|A.AlignVCenter,f"{self.value()}%" if self.isEnabled() else "Indisponível")
+        if not self.isEnabled():p.setOpacity(.62)  # Keep the actual status legible.
         r=self.rail();path=QPainterPath();path.addRoundedRect(r,2,2);p.fillPath(path,tint(fg,39))
         if self.isEnabled():
             v=(self.value()-self.minimum())/max(1,self.maximum()-self.minimum())

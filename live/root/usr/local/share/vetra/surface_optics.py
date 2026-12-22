@@ -45,19 +45,18 @@ def draw_lens(p,widget,rect,heat=0.,pressed=False,accent=False):
     if rect.width()<2 or rect.height()<2:return
     app=QApplication.instance();pal=app.palette()
     bg=pal.color(QPalette.ColorRole.Base);ink=pal.color(QPalette.ColorRole.WindowText);dark=bg.lightness()<128
-    solid=getattr(app,"solidNativeControls",False); high=bg.name()=="#000000" and ink.name()=="#ffffff"
-    live=not solid and bool(getattr(widget.window(), "nativeGlass", lambda:False)())
+    solid=getattr(app,"solidNativeControls",False)
+    high=pal.color(QPalette.ColorRole.Window).name()=="#000000" and ink.name()=="#ffffff"
+    live=not solid and bool(getattr(widget.window(),"nativeGlass",lambda:False)())
     px=1/max(1.,p.device().devicePixelRatioF())
     p.save();p.setRenderHint(QPainter.RenderHint.Antialiasing)
     q=rect.adjusted(.8,.7,-.8,-.7);shape=curve(q,q.height()/2)
     if accent:fill=ink
     elif live:
-        # Alpha overlays a genuinely translucent *chrome layer*, while
-        # controls inside documents mix only with their own opaque document.
-        fill=light("#ffffff" if not dark else "#202020",46+round(heat*22))
-    else:fill=QColor("#353535" if dark else "#f8f8f8")
+        fill=light("#ffffff" if not dark else "#101013",round((56 if not dark else 45)+heat*22))
+    else:fill=QColor("#343438" if dark else "#f0f0f2")
     p.fillPath(shape,fill)
-    if pressed:p.fillPath(shape,light(ink,23 if dark else 14))
-    elif heat and not live:p.fillPath(shape,light(ink,heat*(17 if dark else 8)))
-    edge=ink if high else light(ink,49 if dark else 34)
-    p.strokePath(shape,QPen(edge,px));p.restore()
+    if pressed:p.fillPath(shape,light(ink,38 if dark else 25))
+    elif heat:p.fillPath(shape,light(ink,heat*(22 if dark else 13)))
+    if high:p.strokePath(shape,QPen(ink,px))
+    p.restore()

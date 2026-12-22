@@ -255,6 +255,7 @@ class Window(QMainWindow):
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,False)
         self.setObjectName("vetraNativeWindow")
+        self.setProperty("vetraContrast",QApplication.palette().color(QPalette.ColorRole.Window).name()=="#000000")
         self.setProperty("vetraAppShadow",True)
         self.setStyleSheet("QMainWindow#vetraNativeWindow{background:transparent;}")
         self.setWindowTitle(title)
@@ -350,8 +351,8 @@ class Window(QMainWindow):
         if live:
             # One ARGB surface. Picom blurs only marked windows. Document
             # contents are subsequently restored to opacity 1; text stays crisp.
-            sidetone.setAlpha(171 if base.lightness()>=128 else 185)
-            paper.setAlpha(147 if base.lightness()>=128 else 167)
+            sidetone.setAlpha(150 if base.lightness()>=128 else 170)
+            paper.setAlpha(138 if base.lightness()>=128 else 160)
         backing=QLinearGradient(0,0,max(1.,box.width()),0)
         if side and box.width()>1:
             stop=max(.00001,min(.9999,side/box.width()))
@@ -370,15 +371,18 @@ class Window(QMainWindow):
         # The document pane stays opaque in every mode. No second decorative
         # card: it follows the actual window's outside and inside perimeter.
         p.fillRect(QRectF(side,top,box.width()-side,box.height()-top),base)
-        if side:p.fillRect(QRectF(side-pw,0,pw,box.height()),light(fg,17))
-        else:p.fillRect(QRectF(0,top-pw,box.width(),pw),light(fg,28))
+        high=pal.color(QPalette.ColorRole.Window).name()=="#000000"
+        # The rail is already separated by its material. Do not daub a second
+        # vertical rule over that boundary, or draw an outline around the page.
+        if high:
+            if side:p.fillRect(QRectF(side-pw,0,pw,box.height()),fg)
+            else:p.fillRect(QRectF(0,top-pw,box.width(),pw),fg)
         p.restore()
-        if not flat:
+        if not flat and (high or not self._cm):
+            # With a compositor the silhouette and its contact shadow suffice.
+            # The shaped/no-compositor fallback gets one edge, never two.
             half=pw/2;frame=curve(box.adjusted(half,half,-half,-half),radius-half)
-            p.strokePath(frame,QPen(light(fg,49 if self.isActiveWindow() else 31),pw))
-            # The inner lip shares the outer radius' centre. No square content corners.
-            offset=1.5*pw
-            p.strokePath(curve(box.adjusted(offset,offset,-offset,-offset),radius-offset),QPen(light("#ffffff",63 if bg.lightness()<128 else 138),pw))
+            p.strokePath(frame,QPen(fg if high else light(fg,27),pw))
 
     def eventFilter(self,obj,event):
         if obj is getattr(self,"container",None) and event.type()==QEvent.Type.Resize:
