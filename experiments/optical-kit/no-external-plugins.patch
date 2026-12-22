@@ -1,0 +1,22 @@
+--- a/src/config.c
++++ b/src/config.c
+@@ -628,15 +628,10 @@
+ }
+ 
+ bool load_plugin(const char *name, const char *include_dir) {
+-	scoped_charp path = locate_auxiliary_file("plugins", optarg, include_dir);
+-	void *handle = NULL;
+-	if (!path) {
+-		handle = dlopen(name, RTLD_LAZY);
+-	} else {
+-		log_debug("Plugin %s resolved to %s", name, path);
+-		handle = dlopen(path, RTLD_LAZY);
+-	}
+-	return handle != NULL;
++	(void)name; (void)include_dir;
++	// This experimental binary changes the backend ABI. Never load a third-party plugin.
++	log_error("External plugins are not supported by the Vetra optical laboratory build.");
++	return false;
+ }
+ 
+ bool parse_config(options_t *opt, const char *config_file) {

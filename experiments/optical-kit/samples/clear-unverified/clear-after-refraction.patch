@@ -1,0 +1,123 @@
+--- a/include/picom/backend.h
++++ b/include/picom/backend.h
+@@ -101,7 +101,7 @@
+ // Rectangles: client-local physical x,y,w,h,r on X11; global physical values
+ // when attached to a render command. Never carry pixel data.
+ #define VETRA_LENS_LIMIT 16
+-struct vetra_lenses { unsigned count; float rect[VETRA_LENS_LIMIT][4], radius[VETRA_LENS_LIMIT]; };
++struct vetra_lenses { unsigned count, ink_mode; float rect[VETRA_LENS_LIMIT][4], radius[VETRA_LENS_LIMIT]; };
+ struct backend_blur_args {
+     struct vetra_lenses lenses;
+ 	/// The blur context
+--- a/src/atom.h
++++ b/src/atom.h
+@@ -29,6 +29,7 @@
+ 	_XROOTPMAP_ID, \
+ 	ESETROOT_PMAP_ID, \
+ 	_XSETROOT_ID, \
++	_VETRA_LAB_INK, \
+ 	_VETRA_LAB_LENSES
+ 
+ #define ATOM_LIST2 \
+--- a/src/backend/gl/blur.c
++++ b/src/backend/gl/blur.c
+@@ -78,6 +78,7 @@
+             // destination is a different scratch texture, never texture feedback.
+             int n=(i==0)?(int)lenses->count:0;
+             glUniform1i(22,n);
++            glUniform1i(55,n?(GLint)lenses->ink_mode:0);
+             if (n) {
+                 glUniform4fv(23,n,&lenses->rect[0][0]);
+                 glUniform1fv(39,n,&lenses->radius[0]);
+@@ -522,6 +523,7 @@
+         layout(location=22) uniform int lens_count;
+         layout(location=23) uniform vec4 lens_rect[16];
+         layout(location=39) uniform float lens_radius[16];
++        layout(location=55) uniform int ink_mode;
+ 		layout(location = UNIFORM_TEX_SRC_LOC)
+ 		uniform sampler2D tex_src;
+ 		layout(location = UNIFORM_PIXEL_NORM_LOC)
+@@ -532,7 +534,7 @@
+ 		out vec4 out_color;
+ 		float mask_factor();
+ 		void main() {
+-            vec2 sample_pos=texcoord;
++            vec2 sample_pos=texcoord; int under_glass=0;
+             for (int i=0; i<lens_count; ++i) {
+                 vec4 rect=lens_rect[i];
+                 vec2 half_size=rect.zw*0.5;
+@@ -540,7 +542,8 @@
+                 float r=lens_radius[i]; vec2 q=abs(local)-(half_size-r);
+                 vec2 outer=max(q,vec2(0)); float ol=length(outer);
+                 float inside=r-ol-min(max(q.x,q.y),0.0);
+-                if (inside < 0.0 || inside >= 19.0) continue;
++                if (inside < 0.0) continue;
++                under_glass=1; if (inside >= 19.0) break;
+                 vec2 normal=(ol>0.0001?outer/ol:(q.x>q.y?vec2(1,0):vec2(0,1)))*sign(local);
+                 // Smooth slope of the bevel; zero at exact outline and on
+                 // the flat body. Bound optical reach to eight physical pixels.
+@@ -550,7 +553,28 @@
+             vec2 uv=min(max(sample_pos*pixel_norm,0.5*pixel_norm),vec2(1)-0.5*pixel_norm);
+ 			vec4 sum = vec4(0.0, 0.0, 0.0, 0.0);
+ 			%s //body of the convolution
+-			out_color = sum / float(%.7g) * opacity * mask_factor();
++			vec4 backdrop=sum/float(%.7g);
++            if (under_glass!=0 && ink_mode!=0 && backdrop.a>0.0001) {
++                // In-compositor tonal toe/shoulder. No pixel or inferred theme crosses
++                // the compositor boundary. Do nothing where the actual backdrop already
++                // has sufficient luminance separation from the declared foreground ink.
++                vec3 rgb=backdrop.rgb/backdrop.a;
++                vec3 lin=mix(rgb/12.92,pow((rgb+0.055)/1.055,vec3(2.4)),step(vec3(0.04045),rgb));
++                float lum=dot(lin,vec3(.2126,.7152,.0722));
++                if (ink_mode==1 && lum<.255) {
++                    // C1 join at .255. Limit dark-ink surface luminance to >=.210.
++                    float goal=.210+.045*pow(max(lum/.255,0.0),5.6666667);
++                    lin=mix(lin,vec3(1),max(0.0,goal-lum)/max(.001,1.-lum));
++                } else if (ink_mode==2 && lum>.139) {
++                    // Light ink needs protection only from bright scenes. Roll off
++                    // highlights monotonically without flattening the entire surface.
++                    float goal=.139+.033*(1.-exp(-(lum-.139)/.033));
++                    lin*=goal/max(.001,lum);
++                }
++                rgb=mix(12.92*lin,1.055*pow(max(lin,vec3(0)),vec3(1./2.4))-.055,step(vec3(.0031308),lin));
++                backdrop.rgb=rgb*backdrop.a;
++            }
++            out_color=backdrop*opacity*mask_factor();
+ 		}
+ 	);
+ 	static const char *FRAG_SHADER_BLUR_ADD = QUOTE(
+--- a/src/wm/win.c
++++ b/src/wm/win.c
+@@ -312,7 +312,9 @@
+ 		win_set_flags(w, WIN_FLAGS_FACTOR_CHANGED);
+ 	}
+ 
+-    if (win_fetch_and_unset_property_stale(w, ps->atoms->a_VETRA_LAB_LENSES)) {
++    bool dirty_lens=win_fetch_and_unset_property_stale(w, ps->atoms->a_VETRA_LAB_LENSES);
++    bool dirty_ink=win_fetch_and_unset_property_stale(w, ps->atoms->a_VETRA_LAB_INK);
++    if (dirty_lens || dirty_ink) {
+         w->lab_lenses = (struct vetra_lenses){};
+         const char *enabled = getenv("VETRA_REFRACTION_LAB");
+         if (enabled && strcmp(enabled, "1") == 0) {
+@@ -330,6 +332,12 @@
+                 }
+             }
+             free_winprop(&prop);
++            if (w->lab_lenses.count > 0) {
++                winprop_t ink=x_get_prop(&ps->c,win_id(w),ps->atoms->a_VETRA_LAB_INK,1,XCB_ATOM_CARDINAL,32);
++                if (ink.format==32 && ink.type==XCB_ATOM_CARDINAL && ink.nitems==1 &&
++                    ink.r && ink.r->bytes_after==0 && ink.c32[0]<=2) w->lab_lenses.ink_mode=ink.c32[0];
++                free_winprop(&ink);
++            }
+         }
+         add_damage_from_win(ps,w);
+     }
+@@ -1416,7 +1424,7 @@
+ 	win_set_flags(new, WIN_FLAGS_SIZE_STALE | WIN_FLAGS_POSITION_STALE |
+ 	                       WIN_FLAGS_PROPERTY_STALE | WIN_FLAGS_FACTOR_CHANGED);
+ 	xcb_atom_t init_stale_props[] = {
+-	    ps->atoms->a_VETRA_LAB_LENSES,
++	    ps->atoms->a_VETRA_LAB_LENSES, ps->atoms->a_VETRA_LAB_INK,
+ 	    ps->atoms->a_NET_WM_WINDOW_TYPE, ps->atoms->a_NET_WM_WINDOW_OPACITY,
+ 	    ps->atoms->a_NET_FRAME_EXTENTS,  ps->atoms->aWM_NAME,
+ 	    ps->atoms->a_NET_WM_NAME,        ps->atoms->aWM_CLASS,
