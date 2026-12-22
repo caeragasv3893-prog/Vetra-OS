@@ -24,7 +24,9 @@ class LiveMaterial(unittest.TestCase):
             cmd=compositor_args("picom",b)
             self.assertEqual(cmd[1:3],["--config","/dev/null"]);self.assertIn("--use-damage",cmd)
             self.assertNotIn("--replace",cmd);self.assertNotIn("--fading",cmd)
-            self.assertEqual(cmd[cmd.index("--blur-background-exclude")+1],"!_VETRA_GLASS")
+            # Match the client property and the explicit value 1, not just its existence.
+            self.assertEqual(cmd.count("--blur-background-exclude"),1)
+            self.assertEqual(cmd[cmd.index("--blur-background-exclude")+1],"!(_VETRA_GLASS@ = 1)")
             self.assertIn("dual_kawase" if b=="glx" else "gaussian",cmd)
     def test_present_or_correctness_fallback(self):
         for backend,present,sync,damage in (("xrender",True,"--vsync","--use-damage"),("xrender",False,"--no-vsync","--no-use-damage"),("glx",False,"--vsync","--use-damage")):

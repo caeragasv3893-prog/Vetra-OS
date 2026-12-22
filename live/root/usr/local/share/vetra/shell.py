@@ -1180,7 +1180,7 @@ if __name__=="__main__":
     from window_shadows import ShadowTracker
     desk.shadowTracker=ShadowTracker(desk)
     panel=Panel()
-    glass=GlassSession(APP,D,desk,[panel,panel.brand,panel.tray,panel.quick,panel.calendar,panel.notificationMenu,panel.spot,panel.peek])
+    glass=GlassSession(APP,D,desk,[panel,panel.brand,panel.tray,panel.quick,panel.calendar,panel.notificationMenu,panel.spot,panel.peek],visibility=panel.visibility)
     panel.show()
     panel.raise_()
     glide(panel,panel.pos()+QPoint(0,20),panel.pos(),230)
