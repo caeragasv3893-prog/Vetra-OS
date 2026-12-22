@@ -1,0 +1,503 @@
+diff --git a/include/picom/backend.h b/include/picom/backend.h
+--- a/include/picom/backend.h
++++ b/include/picom/backend.h
+@@ -97,7 +97,15 @@
+ 	bool inverted;
+ };
+ 
++// Vetra lab only; do not load external binary backend plugins into this build.
++// Rectangles: client-local physical x,y,w,h,r on X11; global physical values
++// when attached to a render command. Never carry pixel data.
++#define VETRA_LENS_LIMIT 16
++struct vetra_lenses { unsigned count, ink_mode, guarded;
++    float rect[VETRA_LENS_LIMIT][4], radius[VETRA_LENS_LIMIT];
++    float guard[VETRA_LENS_LIMIT][4], feather[VETRA_LENS_LIMIT]; };
+ struct backend_blur_args {
++    struct vetra_lenses lenses;
+ 	/// The blur context
+ 	void *blur_context;
+ 	/// The source mask for the blur operation, may be NULL. Only parts of the source
+@@ -388,6 +396,8 @@
+ 	/// @param fmt          information of the pixmap's visual
+ 	/// @return             backend specific image handle for the pixmap. May be
+ 	///                     NULL.
++    // Lab-only TFP correctness: coalesced, no readback and no idle refresh.
++    void (*refresh_damaged_pixmap)(struct backend_base *, image_handle);
+ 	image_handle (*bind_pixmap)(struct backend_base *backend_data, xcb_pixmap_t pixmap,
+ 	                            struct xvisual_info fmt) __attribute__((nonnull(1)));
+ 
+diff --git a/src/atom.h b/src/atom.h
+--- a/src/atom.h
++++ b/src/atom.h
+@@ -28,7 +28,10 @@
+ 	_NET_WM_WINDOW_TYPE, \
+ 	_XROOTPMAP_ID, \
+ 	ESETROOT_PMAP_ID, \
+-	_XSETROOT_ID
++	_XSETROOT_ID, \
++	_VETRA_LAB_GUARDS, \
++	_VETRA_LAB_INK, \
++	_VETRA_LAB_LENSES
+ 
+ #define ATOM_LIST2 \
+ 	_NET_WM_WINDOW_TYPE_DESKTOP, \
+diff --git a/src/backend/gl/blur.c b/src/backend/gl/blur.c
+--- a/src/backend/gl/blur.c
++++ b/src/backend/gl/blur.c
+@@ -34,7 +34,60 @@
+ 	int npasses;
+ 
+ 	enum backend_image_format format;
++    GLuint low_tex[3], low_fbo[4];
++    int low_w, low_h;
++
+ };
++
++// A compositor-local pyramid for Regular glass only, never exported or read
++// back. Each 2x reduction integrates all four source texels; linear sampling
++// on the final level prevents visible comb bands when lower-scene text moves.
++// Three tiny blits, restricted to this damage extent + optical sample radius.
++static GLuint low_frequency_scene(struct gl_blur_context *c, struct gl_texture *src,
++                                   const rect_t *e) {
++    if (!c->low_fbo[0]) { glGenFramebuffers(4,c->low_fbo);glGenTextures(3,c->low_tex); }
++    const int sw=src->width,sh=src->height;
++    if (!sw || !sh) return 0;
++    int rw=sw,rh=sh;
++    glActiveTexture(GL_TEXTURE2);
++    if (c->low_w!=sw || c->low_h!=sh) {
++        GLint format=c->format==BACKEND_IMAGE_FORMAT_PIXMAP_HIGH?GL_RGBA16:GL_RGBA8;
++        for (int k=0;k<3;++k) {
++            rw=(rw+1)/2;rh=(rh+1)/2;
++            glBindTexture(GL_TEXTURE_2D,c->low_tex[k]);
++            glTexImage2D(GL_TEXTURE_2D,0,format,rw,rh,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
++            glBindFramebuffer(GL_DRAW_FRAMEBUFFER,c->low_fbo[k+1]);
++            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,c->low_tex[k],0);
++            if (!gl_check_fb_complete(GL_DRAW_FRAMEBUFFER)) return 0;
++        }
++        c->low_w=sw;c->low_h=sh;
++    }
++    glBindFramebuffer(GL_READ_FRAMEBUFFER,c->low_fbo[0]);
++    glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,src->texture,0);
++    if (!gl_check_fb_complete(GL_READ_FRAMEBUFFER)) return 0;
++    // The clips use texture coordinates (as does the shader). Scissor is not
++    // normally enabled by this backend; restore it if a caller already used it.
++    GLboolean was_scissor=glIsEnabled(GL_SCISSOR_TEST);
++    GLint old_box[4];if (was_scissor) glGetIntegerv(GL_SCISSOR_BOX,old_box);
++    glEnable(GL_SCISSOR_TEST);rw=sw;rh=sh;
++    for (int k=0;k<3;++k) {
++        int dw=(rw+1)/2,dh=(rh+1)/2;
++        int x0=max2(0,(int)((int64_t)max2(0,e->x1-44)*dw/sw)-2);
++        int y0=max2(0,(int)((int64_t)max2(0,e->y1-44)*dh/sh)-2);
++        int x1=min2(dw,(int)((int64_t)min2(sw,e->x2+44)*dw/sw)+3);
++        int y1=min2(dh,(int)((int64_t)min2(sh,e->y2+44)*dh/sh)+3);
++        glScissor(x0,y0,max2(0,x1-x0),max2(0,y1-y0));
++        glBindFramebuffer(GL_READ_FRAMEBUFFER,c->low_fbo[k]);
++        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,c->low_fbo[k+1]);
++        glReadBuffer(GL_COLOR_ATTACHMENT0);glDrawBuffer(GL_COLOR_ATTACHMENT0);
++        glBlitFramebuffer(0,0,rw,rh,0,0,dw,dh,GL_COLOR_BUFFER_BIT,GL_LINEAR);
++        rw=dw;rh=dh;
++    }
++    if (was_scissor) glScissor(old_box[0],old_box[1],old_box[2],old_box[3]);
++    else glDisable(GL_SCISSOR_TEST);
++    glBindFramebuffer(GL_READ_FRAMEBUFFER,0);
++    return c->low_tex[2];
++}
+ 
+ // TODO(yshui) small optimization for kernel blur, if source and target are different,
+ // single pass blur can paint directly from source to target. Currently a temporary
+@@ -43,11 +96,15 @@
+ /**
+  * Blur contents in a particular region.
+  */
+-static bool gl_kernel_blur(double opacity, struct gl_blur_context *bctx,
++static bool gl_kernel_blur(double opacity, const struct vetra_lenses *lenses, const rect_t *extent, struct gl_blur_context *bctx,
+                            const struct backend_mask_image *mask, const GLuint vao[2],
+                            const int vao_nelems[2], struct gl_texture *source,
+                            GLuint blur_sampler, GLuint target_fbo, GLuint default_mask) {
+-	int curr = 0;
++	GLuint diffuse=0;
++    if (lenses->count && lenses->guarded && lenses->ink_mode)
++        diffuse=low_frequency_scene(bctx,source,extent);
++    glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,diffuse);glBindSampler(2,blur_sampler);
++    int curr = 0;
+ 	for (int i = 0; i < bctx->npasses; ++i) {
+ 		auto p = &bctx->blur_shader[i];
+ 		assert(p->prog);
+@@ -73,7 +130,22 @@
+ 		glBindTexture(GL_TEXTURE_2D, src_texture);
+ 		glBindSampler(0, blur_sampler);
+ 		glUseProgram(p->prog);
+-		if (p->uniform_bitmask & (1 << UNIFORM_PIXEL_NORM_LOC)) {
++        if (p->uniform_bitmask & (1 << UNIFORM_PIXEL_NORM_LOC)) {
++            // In pass zero the source is the already-composited scene; the
++            // destination is a different scratch texture, never texture feedback.
++            int n=(i==0)?(int)lenses->count:0;
++            glUniform1i(22,n);
++            glUniform1i(55,n?(GLint)lenses->ink_mode:0);
++            glUniform1i(56,n && diffuse?(GLint)lenses->guarded:0);
++            glUniform1i(89,2);
++            if (n && lenses->guarded) {
++                glUniform4fv(57,n,&lenses->guard[0][0]);
++                glUniform1fv(73,n,&lenses->feather[0]);
++            }
++            if (n) {
++                glUniform4fv(23,n,&lenses->rect[0][0]);
++                glUniform1fv(39,n,&lenses->radius[0]);
++            }
+ 			// If the last pass is a trivial blend pass, it will not have
+ 			// pixel_norm.
+ 			glUniform2f(UNIFORM_PIXEL_NORM_LOC, 1.0F / (GLfloat)tex_width,
+@@ -396,13 +468,14 @@
+ 		                          gd->samplers[GL_SAMPLER_BLUR], target_fbo,
+ 		                          gd->default_mask_texture);
+ 	} else {
+-		ret = gl_kernel_blur(args->opacity, bctx, args->source_mask,
++		ret = gl_kernel_blur(args->opacity, &args->lenses, extent, bctx, args->source_mask,
+ 		                     gd->vertex_array_objects, vao_nelems, source,
+ 		                     gd->samplers[GL_SAMPLER_BLUR], target_fbo,
+ 		                     gd->default_mask_texture);
+ 	}
+ 
+ 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
++	glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,0);glBindSampler(2,0);
+ 	glActiveTexture(GL_TEXTURE1);
+ 	glBindTexture(GL_TEXTURE_2D, 0);
+ 	glActiveTexture(GL_TEXTURE0);
+@@ -452,6 +525,8 @@
+ 		gl_free_blur_shader(&bctx->blur_shader[i]);
+ 	}
+ 	free(bctx->blur_shader);
++    if (bctx->low_tex[0]) glDeleteTextures(3,bctx->low_tex);
++    if (bctx->low_fbo[0]) glDeleteFramebuffers(4,bctx->low_fbo);
+ 
+ 	if (bctx->blur_texture_count && bctx->blur_textures) {
+ 		glDeleteTextures(bctx->blur_texture_count, bctx->blur_textures);
+@@ -510,7 +585,15 @@
+ 
+ 	// clang-format off
+ 	static const char *FRAG_SHADER_BLUR = GLSL(330,
+-		%s\n // other extension pragmas
++        %s\n // other extension pragmas
++        layout(location=22) uniform int lens_count;
++        layout(location=23) uniform vec4 lens_rect[16];
++        layout(location=39) uniform float lens_radius[16];
++        layout(location=55) uniform int ink_mode;
++        layout(location=56) uniform int guarded;
++        layout(location=57) uniform vec4 guard_rect[16];
++        layout(location=73) uniform float guard_feather[16];
++        layout(location=89) uniform sampler2D diffuse_src;
+ 		layout(location = UNIFORM_TEX_SRC_LOC)
+ 		uniform sampler2D tex_src;
+ 		layout(location = UNIFORM_PIXEL_NORM_LOC)
+@@ -521,10 +604,123 @@
+ 		out vec4 out_color;
+ 		float mask_factor();
+ 		void main() {
+-			vec2 uv = texcoord * pixel_norm;
++            // One raised surface controls transmission, reflection, body scatter
++            // and grazing attenuation. Screen coordinates denote physical pixels.
++            vec2 sample_pos=texcoord,normal=vec2(0);int under_glass=0;
++            float protection=1.0, shoulder=0.0, nz=1.0, bevel=1.0, edge_aa=0.0;
++            float ink_scale=0.0;
++            vec3 surface=vec3(0,0,1);
++            for (int i=0; i<lens_count; ++i) {
++                vec4 rect=lens_rect[i];vec2 half_size=rect.zw*.5;
++                vec2 local=texcoord-rect.xy-half_size;
++                float r=lens_radius[i];vec2 q=abs(local)-(half_size-r);
++                vec2 outer=max(q,vec2(0));float ol=length(outer);
++                float inside=r-ol-min(max(q.x,q.y),0.0);
++                if (inside<0.) continue;
++                under_glass=1;
++                if (guarded!=0) {
++                    vec4 gr=guard_rect[i];vec2 sz=rect.zw;
++                    ink_scale=min(max(guard_feather[i]/10.,.75),1.95);
++                    // Regular caption-bearing controls get one continuous lens,
++                    // not a rectangular sticker aligned to glyph bounds. Round
++                    // symbol buttons instead centre a soft radial ink shoulder.
++                    if (max(sz.x,sz.y)<min(sz.x,sz.y)*1.12 && r>.40*min(sz.x,sz.y)
++                                && max(gr.z,gr.w)<.66*min(sz.x,sz.y)) {
++                        vec2 gc=gr.xy+.5*gr.zw;
++                        float dist=length(texcoord-gc)/max(1.,.5*min(sz.x,sz.y));
++                        protection=1.-smoothstep(.42,1.06,dist);
++                    } else {
++                        protection=mix(.16,1.,smoothstep(0.,max(2.,min(sz.x,sz.y)*.105),inside));
++                    }
++                }
++                bevel=min(17.,max(5.,min(rect.z,rect.w)*.128));
++                if (inside>=bevel) break;
++                normal=(ol>.0001?outer/ol:(q.x>q.y?vec2(1,0):vec2(0,1)))*sign(local);
++                float u=min(1.,max(0.,inside/bevel));float qn=1.-u;
++                float cap=sqrt(max(.0001,1.-qn*qn));
++                surface=normalize(vec3(normal*.89*qn,cap));nz=surface.z;
++                edge_aa=smoothstep(0.,1.15,inside);shoulder=1.-smoothstep(.20,1.,u);
++                // Snell transmission through our elliptical shoulder and clear
++                // raised slab. No wobble, RGB split, vector overlay or outline.
++                vec3 ray=refract(vec3(0,0,-1),surface,1./1.485);
++                float path=2.4+bevel*(.54+.88*cap);
++                vec2 delta=ray.xy/max(.35,-ray.z)*path;
++                float dl=length(delta);if (dl>11.) delta*=11./dl;
++                sample_pos+=delta*edge_aa;break;
++            }
++            vec2 uv=min(max(sample_pos*pixel_norm,0.5*pixel_norm),vec2(1)-0.5*pixel_norm);
+ 			vec4 sum = vec4(0.0, 0.0, 0.0, 0.0);
+ 			%s //body of the convolution
+-			out_color = sum / float(%.7g) * opacity * mask_factor();
++			vec4 backdrop=sum/float(%.7g);
++            // Bilinear sampling in a smooth 1/8-scale integration of the
++            // actual scene: 25 cheap taps, not strided full-resolution texels.
++            if (under_glass!=0 && guarded!=0 && ink_mode!=0 && protection>.003) {
++                vec4 diffused=vec4(0.);
++                float step_px=min(8.8,5.8*ink_scale);
++                for (int j=-2;j<=2;j++) {
++                    for (int k=-2;k<=2;k++) {
++                        float weight=float((3-abs(k))*(3-abs(j)));
++                        diffused+=weight*texture2D(diffuse_src,uv+vec2(k,j)*(step_px*pixel_norm));
++                    }
++                }
++                backdrop=mix(backdrop,diffused*(1./81.),protection);
++            }
++            if (under_glass!=0 && shoulder>.0001 && backdrop.a>.0001) {
++                vec2 st=texcoord*pixel_norm, tan_dir=vec2(-normal.y,normal.x);
++                float reach=min(27.,bevel*1.65);
++                vec2 along=normal*reach*pixel_norm,side=tan_dir*(reach*.26)*pixel_norm;
++                // Two broad reflected source samples, an opposing reference and
++                // an inner scattered sample, all from the same immutable lower scene.
++                // Texture's existing clamp-to-edge sampler handles monitor borders.
++                vec3 front=.5*(texture2D(tex_src,st+along+side).rgb+texture2D(tex_src,st+along-side).rgb);
++                vec3 opposite=texture2D(tex_src,st-along*.83).rgb;
++                vec3 inner=texture2D(tex_src,st+along*.43).rgb;
++                vec3 original=backdrop.rgb/backdrop.a;
++                // Quadratic working radiance, approximates display-linear energy.
++                // Exact sRGB is applied below for the separate ink constraint.
++                vec3 transmit=original*original, front_e=front*front, opp_e=opposite*opposite, inner_e=inner*inner;
++                vec3 lum_c=vec3(.2126,.7152,.0722);
++                float env_delta=dot(front_e-opp_e,lum_c);
++                float fresnel=.038+.962*pow(1.-nz,5.);
++                vec3 refl=reflect(vec3(0,0,-1),surface);
++                // Neutral broad studio illumination, world-locked, plus stronger
++                // geometry-dependent environment light when a real bright source
++                // lies on one side. No pointer polling or continuous animations.
++                vec2 light_dir=normalize(vec2(-.74,-.70)+.12*(st-.5));
++                float crest=pow(max(0.,dot(refl,normalize(vec3(light_dir,-.32)))),11.);
++                float soft_key=pow(max(0.,dot(refl,normalize(vec3(light_dir,.46)))),4.);
++                float env_crest=.58*max(env_delta,0.)*pow(1.-nz,1.1);
++                float light=crest*(.21+.065*dot(front_e,lum_c))+soft_key*.042+env_crest;
++                float amount=edge_aa*shoulder;
++                float scatter=amount*(.044+.044*(1.-nz));
++                vec3 optical=mix(transmit,inner_e,scatter);
++                optical=mix(optical,front_e,amount*min(.71,.035+fresnel*.71));
++                float away=max(0.,-dot(normal,light_dir));
++                float attenuation=amount*(.047+.066*away+.08*max(-env_delta,0.))*(1.-nz);
++                optical=optical*(1.-attenuation)+amount*light*(1.-optical);
++                backdrop.rgb=sqrt(min(max(optical,vec3(0)),vec3(1)))*backdrop.a;
++            }
++            if (under_glass!=0 && ink_mode!=0 && protection>.0001 && backdrop.a>0.0001) {
++                // In-compositor tonal toe/shoulder. No pixel or inferred theme crosses
++                // the compositor boundary. Do nothing where the actual backdrop already
++                // has sufficient luminance separation from the declared foreground ink.
++                vec3 rgb=backdrop.rgb/backdrop.a;
++                vec3 lin=mix(rgb/12.92,pow((rgb+0.055)/1.055,vec3(2.4)),step(vec3(0.04045),rgb));
++                float lum=dot(lin,vec3(.2126,.7152,.0722));
++                if (ink_mode==1 && lum<.255) {
++                    // C1 join at .255. Limit dark-ink surface luminance to >=.210.
++                    float goal=.210+.045*pow(max(lum/.255,0.0),5.6666667);
++                    lin=mix(lin,vec3(1),max(0.0,goal-lum)/max(.001,1.-lum));
++                } else if (ink_mode==2 && lum>.139) {
++                    // Light ink needs protection only from bright scenes. Roll off
++                    // highlights monotonically without flattening the entire surface.
++                    float goal=.139+.033*(1.-exp(-(lum-.139)/.033));
++                    lin*=goal/max(.001,lum);
++                }
++                rgb=mix(12.92*lin,1.055*pow(max(lin,vec3(0)),vec3(1./2.4))-.055,step(vec3(.0031308),lin));
++                backdrop.rgb=mix(backdrop.rgb,rgb*backdrop.a,protection);
++            }
++            out_color=backdrop*opacity*mask_factor();
+ 		}
+ 	);
+ 	static const char *FRAG_SHADER_BLUR_ADD = QUOTE(
+@@ -636,7 +832,9 @@
+ 		ctx->resize_height += kern->h / 2;
+ 	}
+ 
+-	if (nkernels == 1) {
++    const char *lab=getenv("VETRA_REFRACTION_LAB");
++    if (lab && strcmp(lab,"1")==0) {ctx->resize_width+=44; ctx->resize_height+=44;}
++    if (nkernels == 1) {
+ 		// Generate an extra null pass so we don't need special code path for
+ 		// the single pass case
+ 		auto pass = &ctx->blur_shader[1];
+diff --git a/src/backend/gl/glx.c b/src/backend/gl/glx.c
+--- a/src/backend/gl/glx.c
++++ b/src/backend/gl/glx.c
+@@ -154,6 +154,16 @@
+ /**
+  * Free a glx_texture_t.
+  */
++static void glx_refresh_damaged(backend_t *base, image_handle image) {
++    struct gl_texture *tex=(struct gl_texture *)image;
++    GLXPixmap *pix=tex->user_data;
++    if (!pix || !*pix || !tex->texture) return;
++    glBindTexture(GL_TEXTURE_2D,tex->texture);
++    glXReleaseTexImageEXT(base->c->dpy,*pix,GLX_FRONT_LEFT_EXT);
++    glXBindTexImageEXT(base->c->dpy,*pix,GLX_FRONT_LEFT_EXT,NULL);
++    glBindTexture(GL_TEXTURE_2D,0);
++}
++
+ static void glx_release_image(backend_t *base, struct gl_texture *tex) {
+ 	GLXPixmap *p = tex->user_data;
+ 	// Release binding
+@@ -227,6 +237,9 @@
+ 	auto gd = ccalloc(1, struct _glx_data);
+ 	init_backend_base(&gd->gl.base, ps);
+ 	gd->gl.base.ops = glx_ops;
++    const char *enabled=getenv("VETRA_REFRACTION_LAB"), *refresh=getenv("VETRA_GLX_REFRESH");
++    if (enabled && strcmp(enabled,"1")==0 && refresh && strcmp(refresh,"1")==0)
++        gd->gl.base.ops.refresh_damaged_pixmap=glx_refresh_damaged;
+ 
+ 	gd->target_win = target;
+ 
+diff --git a/src/renderer/command_builder.c b/src/renderer/command_builder.c
+--- a/src/renderer/command_builder.c
++++ b/src/renderer/command_builder.c
+@@ -244,11 +244,30 @@
+ 		cmd->source_mask.inverted = false;
+ 	}
+ 	cmd->blur = (struct backend_blur_args){
+-	    .opacity = layer->blur_opacity,
++        .lenses = w->lab_lenses,
++        .opacity = layer->blur_opacity,
+ 	    .target_mask = &cmd->target_mask,
+-	    .source_mask = layer->options.corner_radius > 0 ? &cmd->source_mask : NULL,
+-	};
+-	return 1;
++        .source_mask = layer->options.corner_radius > 0 ? &cmd->source_mask : NULL,
++    };
++    // Offset from the full layer, not from its changing damage/culling extent.
++    for (unsigned i=0; i<cmd->blur.lenses.count; ++i) {
++        float *s=cmd->blur.lenses.rect[i];
++        if (s[0]+s[2] > layer->window.size.x || s[1]+s[3] > layer->window.size.y) {
++            cmd->blur.lenses.count=0; break;   // stale resize -> no distortion
++        }
++        if (cmd->blur.lenses.guarded) {
++            float *g=cmd->blur.lenses.guard[i];
++            g[0]=(float)(layer->window.origin.x+g[0]*layer->scale.x);
++            g[1]=(float)(layer->window.origin.y+g[1]*layer->scale.y);
++            g[2]*=(float)layer->scale.x;g[3]*=(float)layer->scale.y;
++            cmd->blur.lenses.feather[i]*=(float)min2(layer->scale.x,layer->scale.y);
++        }
++        s[0]=(float)(layer->window.origin.x+s[0]*layer->scale.x);
++        s[1]=(float)(layer->window.origin.y+s[1]*layer->scale.y);
++        s[2]*=(float)layer->scale.x; s[3]*=(float)layer->scale.y;
++        cmd->blur.lenses.radius[i]*=(float)min2(layer->scale.x,layer->scale.y);
++    }
++    return 1;
+ }
+ 
+ static inline void
+diff --git a/src/renderer/damage.c b/src/renderer/damage.c
+--- a/src/renderer/damage.c
++++ b/src/renderer/damage.c
+@@ -111,7 +111,7 @@
+ static inline void command_blur_damage(region_t *damage, region_t *scratch_region,
+                                        struct backend_command *cmd1,
+                                        struct backend_command *cmd2, ivec2 blur_size) {
+-	if (cmd1->blur.opacity != cmd2->blur.opacity) {
++	if (cmd1->blur.opacity != cmd2->blur.opacity || memcmp(&cmd1->blur.lenses, &cmd2->blur.lenses, sizeof(cmd1->blur.lenses)) != 0) {
+ 		pixman_region32_union(damage, damage, &cmd1->target_mask);
+ 		pixman_region32_union(damage, damage, &cmd2->target_mask);
+ 		return;
+diff --git a/src/renderer/renderer.c b/src/renderer/renderer.c
+--- a/src/renderer/renderer.c
++++ b/src/renderer/renderer.c
+@@ -413,7 +413,14 @@
+ 				cmd->blit.source_image = w->shadow_image;
+ 			} else if (cmd->source == BACKEND_COMMAND_SOURCE_WINDOW) {
+ 				assert(w->win_image);
+-				cmd->blit.source_image = w->win_image;
++				if (w->pixmap_damaged && backend->ops.refresh_damaged_pixmap) {
++                    // TFP does not guarantee visibility of later X drawing into a
++                    // currently bound pixmap. Coalesce Damage events; never refresh
++                    // unchanged, saved, inaccessible or unmapped sources.
++                    backend->ops.refresh_damaged_pixmap(backend,w->win_image);
++                    w->pixmap_damaged=false;
++                }
++                cmd->blit.source_image = w->win_image;
+ 			} else if (cmd->source == BACKEND_COMMAND_SOURCE_WINDOW_SAVED) {
+ 				assert(w->saved_win_image);
+ 				cmd->blit.source_image = w->saved_win_image;
+diff --git a/src/wm/win.c b/src/wm/win.c
+--- a/src/wm/win.c
++++ b/src/wm/win.c
+@@ -312,7 +312,52 @@
+ 		win_set_flags(w, WIN_FLAGS_FACTOR_CHANGED);
+ 	}
+ 
+-	if (win_fetch_and_unset_property_stale(w, ps->atoms->a_NET_FRAME_EXTENTS)) {
++    bool dirty_lens=win_fetch_and_unset_property_stale(w, ps->atoms->a_VETRA_LAB_LENSES);
++    bool dirty_ink=win_fetch_and_unset_property_stale(w, ps->atoms->a_VETRA_LAB_INK);
++    bool dirty_guard=win_fetch_and_unset_property_stale(w, ps->atoms->a_VETRA_LAB_GUARDS);
++    if (dirty_lens || dirty_ink || dirty_guard) {
++        w->lab_lenses = (struct vetra_lenses){};
++        const char *enabled = getenv("VETRA_REFRACTION_LAB");
++        if (enabled && strcmp(enabled, "1") == 0) {
++            winprop_t prop = x_get_prop(&ps->c, win_id(w), ps->atoms->a_VETRA_LAB_LENSES,
++                                       VETRA_LENS_LIMIT * 5 + 1, XCB_ATOM_CARDINAL, 32);
++            if (prop.format == 32 && prop.type == XCB_ATOM_CARDINAL && prop.nitems > 0 &&
++                prop.nitems <= VETRA_LENS_LIMIT * 5 && prop.nitems % 5 == 0 &&
++                prop.r && prop.r->bytes_after == 0) {
++                for (unsigned i=0; i<prop.nitems/5; ++i) {
++                    const uint32_t *v = prop.c32 + i*5;
++                    if (v[0]>32768 || v[1]>32768 || !v[2] || !v[3] || v[2]>32768 ||
++                        v[3]>32768 || v[4]>min2(v[2],v[3])/2) { w->lab_lenses.count=0; break; }
++                    for (int j=0;j<4;++j) w->lab_lenses.rect[i][j]=(float)v[j];
++                    w->lab_lenses.radius[i]=(float)v[4]; w->lab_lenses.count++;
++                }
++            }
++            free_winprop(&prop);
++            if (w->lab_lenses.count > 0) {
++                winprop_t ink=x_get_prop(&ps->c,win_id(w),ps->atoms->a_VETRA_LAB_INK,1,XCB_ATOM_CARDINAL,32);
++                if (ink.format==32 && ink.type==XCB_ATOM_CARDINAL && ink.nitems==1 &&
++                    ink.r && ink.r->bytes_after==0 && ink.c32[0]<=2) w->lab_lenses.ink_mode=ink.c32[0];
++                free_winprop(&ink);
++                winprop_t guards=x_get_prop(&ps->c,win_id(w),ps->atoms->a_VETRA_LAB_GUARDS,VETRA_LENS_LIMIT*5+1,XCB_ATOM_CARDINAL,32);
++                if (guards.format==32 && guards.type==XCB_ATOM_CARDINAL && guards.nitems==w->lab_lenses.count*5 &&
++                    guards.r && guards.r->bytes_after==0) {
++                    w->lab_lenses.guarded=1;
++                    for (unsigned i=0;i<w->lab_lenses.count;i++) {
++                        const uint32_t *v=guards.c32+i*5;
++                        const float *g=w->lab_lenses.rect[i];
++                        if (v[0]>32768 || v[1]>32768 || !v[2] || !v[3] || v[2]>32768 || v[3]>32768 ||
++                            v[0]<g[0] || v[1]<g[1] || v[0]+v[2]>g[0]+g[2] || v[1]+v[3]>g[1]+g[3] ||
++                            v[4]<1 || v[4]>32) { w->lab_lenses.guarded=0; break; }
++                        for (unsigned j=0;j<4;j++) w->lab_lenses.guard[i][j]=(float)v[j];
++                        w->lab_lenses.feather[i]=(float)v[4];
++                    }
++                }
++                free_winprop(&guards);
++            }
++        }
++        add_damage_from_win(ps,w);
++    }
++    if (win_fetch_and_unset_property_stale(w, ps->atoms->a_NET_FRAME_EXTENTS)) {
+ 		auto client_win = win_client_id(w, /*fallback_to_self=*/false);
+ 		win_update_frame_extents(&ps->c, ps->atoms, w, client_win, ps->o.frame_opacity);
+ 		add_damage_from_win(ps, w);
+@@ -1395,6 +1440,7 @@
+ 	win_set_flags(new, WIN_FLAGS_SIZE_STALE | WIN_FLAGS_POSITION_STALE |
+ 	                       WIN_FLAGS_PROPERTY_STALE | WIN_FLAGS_FACTOR_CHANGED);
+ 	xcb_atom_t init_stale_props[] = {
++	    ps->atoms->a_VETRA_LAB_LENSES, ps->atoms->a_VETRA_LAB_INK, ps->atoms->a_VETRA_LAB_GUARDS,
+ 	    ps->atoms->a_NET_WM_WINDOW_TYPE, ps->atoms->a_NET_WM_WINDOW_OPACITY,
+ 	    ps->atoms->a_NET_FRAME_EXTENTS,  ps->atoms->aWM_NAME,
+ 	    ps->atoms->a_NET_WM_NAME,        ps->atoms->aWM_CLASS,
+diff --git a/src/wm/win.h b/src/wm/win.h
+--- a/src/wm/win.h
++++ b/src/wm/win.h
+@@ -183,6 +183,7 @@
+ 	/// Name of the window.
+ 	char *name;
+ 	/// Window instance class of the window.
++	struct vetra_lenses lab_lenses;
+ 	char *class_instance;
+ 	/// Window general class of the window.
+ 	char *class_general;
