@@ -1,0 +1,84 @@
+diff --git a/src/backend/gl/blur.c b/src/backend/gl/blur.c
+--- a/src/backend/gl/blur.c
++++ b/src/backend/gl/blur.c
+@@ -607,7 +607,7 @@
+             // One raised surface controls transmission, reflection, body scatter
+             // and grazing attenuation. Screen coordinates denote physical pixels.
+             vec2 sample_pos=texcoord,normal=vec2(0);int under_glass=0;
+-            float protection=1.0, shoulder=0.0, nz=1.0, bevel=1.0, edge_aa=0.0;
++            float protection=0.0, safety=0., shoulder=0.0, nz=1.0, bevel=1.0, edge_aa=0.0;
+             float ink_scale=0.0;
+             vec3 surface=vec3(0,0,1);
+             for (int i=0; i<lens_count; ++i) {
+@@ -619,19 +619,16 @@
+                 if (inside<0.) continue;
+                 under_glass=1;
+                 if (guarded!=0) {
++                    // Continuous curved tone protects native ink without a
++                    // rectangular label mat. Only controls authoring text have
++                    // a reading-zone metadata entry. Lens-free gaps stay raw.
+                     vec4 gr=guard_rect[i];vec2 sz=rect.zw;
+                     ink_scale=min(max(guard_feather[i]/10.,.75),1.95);
+-                    // Regular caption-bearing controls get one continuous lens,
+-                    // not a rectangular sticker aligned to glyph bounds. Round
+-                    // symbol buttons instead centre a soft radial ink shoulder.
+-                    if (max(sz.x,sz.y)<min(sz.x,sz.y)*1.12 && r>.40*min(sz.x,sz.y)
+-                                && max(gr.z,gr.w)<.66*min(sz.x,sz.y)) {
+-                        vec2 gc=gr.xy+.5*gr.zw;
+-                        float dist=length(texcoord-gc)/max(1.,.5*min(sz.x,sz.y));
+-                        protection=1.-smoothstep(.42,1.06,dist);
+-                    } else {
+-                        protection=mix(.16,1.,smoothstep(0.,max(2.,min(sz.x,sz.y)*.105),inside));
+-                    }
++                    float fall=max(3.,min(half_size.x,half_size.y)*.21);
++                    protection=mix(.13,1.,smoothstep(0.,fall,inside));
++                    vec2 rad=max(vec2(1.),gr.zw*.5+ink_scale*vec2(14.,21.));
++                    float d=length((texcoord-gr.xy-.5*gr.zw)/rad);
++                    safety=(1.-smoothstep(.88,2.1,d))*smoothstep(0.,fall,inside);
+                 }
+                 bevel=min(17.,max(5.,min(rect.z,rect.w)*.128));
+                 if (inside>=bevel) break;
+@@ -652,18 +649,33 @@
+ 			vec4 sum = vec4(0.0, 0.0, 0.0, 0.0);
+ 			%s //body of the convolution
+ 			vec4 backdrop=sum/float(%.7g);
+-            // Bilinear sampling in a smooth 1/8-scale integration of the
+-            // actual scene: 25 cheap taps, not strided full-resolution texels.
+-            if (under_glass!=0 && guarded!=0 && ink_mode!=0 && protection>.003) {
+-                vec4 diffused=vec4(0.);
+-                float step_px=min(8.8,5.8*ink_scale);
+-                for (int j=-2;j<=2;j++) {
+-                    for (int k=-2;k<=2;k++) {
+-                        float weight=float((3-abs(k))*(3-abs(j)));
+-                        diffused+=weight*texture2D(diffuse_src,uv+vec2(k,j)*(step_px*pixel_norm));
++            // Full-bandwidth transmission through our main glass. Rather
++            // than frosting the whole pane, selectively suppress achromatic
++            // high-contrast marks *inside* the native control's reading zone.
++            // A co-located low frequency sample removes competing ink without
++            // producing extra displaced edges or repeated shapes.
++            if (under_glass!=0) backdrop=texture2D(tex_src,uv);
++            if (guarded!=0 && safety>.001 && backdrop.a>.999) {
++                vec3 rgb=backdrop.rgb;vec3 lc=vec3(.2126,.7152,.0722);
++                float chroma=max(rgb.r,max(rgb.g,rgb.b))-min(rgb.r,min(rgb.g,rgb.b));
++                float neutral=1.-smoothstep(.035,.18,chroma);
++                if (neutral>.001) {
++                    vec3 neighborhood=vec3(0.);
++                    float step_px=5.8*ink_scale;
++                    for (int j=-2;j<=2;j++) {
++                        for (int k=-2;k<=2;k++) {
++                            float weight=float((3-abs(k))*(3-abs(j)));
++                            neighborhood+=weight*texture2D(diffuse_src,uv+vec2(k,j)*(step_px*pixel_norm)).rgb;
++                        }
+                     }
++                    neighborhood*=1./81.;
++                    // Restrict suppression to nearly neutral host chrome. A
++                    // receding monochrome edge should not spill onto a photo.
++                    float cc=max(neighborhood.r,max(neighborhood.g,neighborhood.b))-
++                             min(neighborhood.r,min(neighborhood.g,neighborhood.b));
++                    float chrome=neutral*(1.-smoothstep(.06,.17,cc));
++                    backdrop.rgb=mix(rgb,neighborhood,safety*chrome);
+                 }
+-                backdrop=mix(backdrop,diffused*(1./81.),protection);
+             }
+             if (under_glass!=0 && shoulder>.0001 && backdrop.a>.0001) {
+                 vec2 st=texcoord*pixel_norm, tan_dir=vec2(-normal.y,normal.x);
