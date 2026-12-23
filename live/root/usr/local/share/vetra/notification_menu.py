@@ -12,13 +12,29 @@ class NotificationMenu(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setWindowTitle("Notificações do painel"); self.setAccessibleName("Menu de notificações")
         self.setObjectName("vetraNotificationMenu");self.bell,self.locked,self.material=bell,locked,painter
+        self._waitingForFocusOut=False
+        QApplication.instance().focusWindowChanged.connect(self._lastFocusChanged)
         self.content=None; self.box=QVBoxLayout(self); self.box.setContentsMargins(0,0,0,0)
     def toggle(self):
-        if self.isVisible():self.hide()
+        if self._waitingForFocusOut:self._waitingForFocusOut=False
+        elif self.isVisible():self.hide()
         else:self.present()
+    def _lastFocusChanged(self,window):
+        if self._waitingForFocusOut and window is not self.windowHandle():
+            # Qt closes its popups as part of this same deactivation event.
+            QTimer.singleShot(0,self._finishOpen)
+    def _finishOpen(self):
+        if self._waitingForFocusOut:
+            self._waitingForFocusOut=False;self.present()
     def present(self):
         if self.locked():self.dismissPrivate();return
         if self.isVisible():return
+        handle=self.windowHandle()
+        if handle is not None and QApplication.focusWindow() is handle:
+            # The previous native X11 popup is unmapped, but Qt has not
+            # processed its FocusOut. Don't let it close the next opening.
+            self._waitingForFocusOut=True
+            return
         self.content=NotificationCenter(self,menu=True);self.box.addWidget(self.content)
         g=self.bell.screen().geometry(); top=self.bell.window().frameGeometry().bottom()+7
         width=max(1,min(365,g.width()-14))
@@ -26,19 +42,41 @@ class NotificationMenu(QWidget):
         self.setFixedSize(width,height)
         x=max(g.left()+6,min(self.bell.window().frameGeometry().right()-width+1,g.right()-width-6))
         target=QPoint(x,max(g.top(),min(top,g.bottom()-height)))
-        self.move(target);self.show();self.raise_()
+        # The shell tray is already mapped. Retain the bell's input while
+        # Qt creates the popup grab, so an immediate shortcut cannot reach
+        # the previous client between MapNotify and grab completion.
+        self.move(target)
+        self.content.list.setFocus(Qt.FocusReason.PopupFocusReason)
+        owner=self.bell.window().windowHandle()
+        if owner is None or not owner.setKeyboardGrabEnabled(True):
+            # Another client owns input; don't show an interactive-looking menu.
+            self._releaseContent()
+            return
+        handedOver=False
+        try:
+            self.show();self.raise_()
+            handle=self.windowHandle()
+            handedOver=self.isVisible() and handle is not None and handle.setKeyboardGrabEnabled(True)
+        finally:
+            if not handedOver:
+                owner.setKeyboardGrabEnabled(False)
+                self.hide()
+                self._releaseContent()
+        if not handedOver:return
         c=self.content
         for signal in (c.list.model().rowsInserted,c.list.model().rowsRemoved,c.list.model().dataChanged,c.list.currentRowChanged,c.list.verticalScrollBar().valueChanged):
             signal.connect(self.laterShape)
         self.laterShape()
 
-        self.content.list.setFocus(Qt.FocusReason.PopupFocusReason)
         if not getattr(QApplication.instance(),"still",False):glide(self,target-QPoint(0,5),target,115)
     def dismissPrivate(self):
+        self._waitingForFocusOut=False
         for m in self.findChildren(QMenu): m.close()
         if self.isVisible():self.hide()
     def hideEvent(self,e):
         super().hideEvent(e)
+        self._releaseContent()
+    def _releaseContent(self):
         if self.content:
             c=self.content;self.content=None;c.poll.stop();self.box.removeWidget(c);c.hide()
             c.list.blockSignals(True);c.list.clear();c.byid.clear();c.detail.clear();c.deleteLater()

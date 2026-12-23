@@ -46,6 +46,51 @@ def saver(active):
 def panel():return find("Notificações do painel")
 def banner():return find("Aviso do painel")
 def ids():return list(val(root,"_NET_CLIENT_LIST"))
+def first_frame_keyboard():
+    # Use an inert text field rather than risk a Delete in an underlying file
+    # manager. The trigger is X11 MapNotify, not a sleep or a reported-ready flag.
+    import select
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import QLineEdit
+    class FocusTarget(QLineEdit):
+        leaked=False;returned=False
+        def keyPressEvent(self,event):
+            if event.key()==Qt.Key.Key_Delete:self.leaked=True
+            if event.key()==Qt.Key.Key_Z:self.returned=True
+            super().keyPressEvent(event)
+    if panel():tap("Escape");wait(lambda:not panel())
+    sink=FocusTarget();sink.setWindowTitle("QA: janela de foco");sink.show();sink.raise_();sink.activateWindow()
+    old=root.get_attributes().your_event_mask
+    marker=None
+    try:
+        wait(lambda:list(val(root,"_NET_ACTIVE_WINDOW"))==[int(sink.winId())])
+        root.change_attributes(event_mask=old|X.SubstructureNotifyMask);c.sync()
+        while c.pending_events():c.next_event()
+        modify(quiet=True);marker=notify("Verificação de foco do sino")
+        wait(lambda:db.latest()["id"]==marker)
+        bell()
+        deadline=time.monotonic()+5;mapped=False
+        while not mapped and time.monotonic()<deadline:
+            if not c.pending_events():
+                select.select([c.fileno()],[],[],max(0,deadline-time.monotonic()))
+            while c.pending_events():
+                event=c.next_event()
+                if event.type==X.MapNotify:
+                    try:mapped=bytes(val(event.window,"_NET_WM_NAME")).decode("utf8","replace")=="Notificações do painel"
+                    except error.XError:pass
+                    if mapped:break
+        assert mapped,"notification popup never mapped"
+        tap("Delete")
+        wait(lambda:sink.leaked or not db.db.execute("SELECT 1 FROM messages WHERE id=?",(marker,)).fetchone())
+        assert not sink.leaked,"Delete reached the underlying app on popup map"
+        tap("Escape");wait(lambda:not panel())
+        tap("z");wait(lambda:sink.returned)
+    finally:
+        if panel():tap("Escape");wait(lambda:not panel())
+        root.change_attributes(event_mask=old);c.sync()
+        if marker:db.dismiss(marker)
+        sink.close();app.processEvents()
+    print("PASS: first-frame Delete reaches only the popup; keyboard returned to original app after Esc")
 db=local(); previous=prefs().get("quiet",False); existing=ids(); initial_focus=list(val(root,"_NET_ACTIVE_WINDOW")); n=None;hidden=None
 try:
     modify(quiet=True)
@@ -67,6 +112,7 @@ try:
         saver(False);time.sleep(.75);assert not panel() and not banner()
         bell();wait(panel);assert db.latest()["id"]==hidden
         print("PASS: real isolated bus, ScreenSaver.ActiveChanged suppresses open panel and banner, no replay afterwards; this is not physical greeter authentication")
+    first_frame_keyboard()
     print("PASS: genuine D-Bus Notify; top-right override-redirect; no EWMH client; Enter reads, Delete dismisses, Esc/outside/bell toggle close")
 finally:
     if panel():tap("Escape")
