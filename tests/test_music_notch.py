@@ -44,4 +44,45 @@ class MusicTests(unittest.TestCase):
         a,b=heights(0.),heights(.016)
         self.assertTrue(all(.12<x<=1 for x in (*a,*b)));self.assertGreater(max(abs(i-j) for i,j in zip(a,b)),.001)
         self.assertEqual(heights(0,False),heights(8,False));self.assertTrue(cover("https://example.invalid/art.jpg").isNull())
+class HelperShutdown(unittest.TestCase):
+    def test_owner_delete_and_app_exit_reap_helpers(self):
+        # Real Qt processes (separate interpreters so abrupt native teardown is
+        # observable). Synthetic worker exercises both EOF and SIGTERM-resistance
+        # without requiring a session bus, sound hardware, user files or /proc.
+        import music_link, shutil, subprocess, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp);shutil.copy(music_link.__file__,d/"music_link.py")
+            (d/"music_bus.py").write_text("""
+import json,os,signal,sys
+if os.getenv("STUB")=="stubborn":signal.signal(signal.SIGTERM,signal.SIG_IGN)
+print(json.dumps({"pid":os.getpid()}),flush=True)
+if os.getenv("STUB")=="stubborn":
+    while True:signal.pause()
+else:sys.stdin.buffer.read()
+""")
+            case="""
+import os,sys
+from PyQt6.QtCore import QCoreApplication,QObject,QTimer
+from music_link import Link
+app=QCoreApplication([]);owner=QObject();link=Link(owner,"export");pids=[]
+def ready(r):
+    pids.append(r["pid"])
+    if sys.argv[1]=="destroy":
+        owner.deleteLater();QTimer.singleShot(100,app.quit)
+    elif sys.argv[1]=="stop":
+        link.stop();link.stop();QTimer.singleShot(0,app.quit)
+    else:QTimer.singleShot(0,app.quit)
+link.message.connect(ready);link.start()
+QTimer.singleShot(4000,lambda:app.exit(4));rc=app.exec()
+assert rc==0 and len(pids)==1,(rc,pids)
+try:os.kill(pids[0],0)
+except ProcessLookupError:pass
+else:raise AssertionError("MPRIS helper survived application/owner shutdown")
+"""
+            for route,stub in (("quit","ordinary"),("destroy","stubborn"),("stop","stubborn")):
+                with self.subTest(route=route):
+                    done=subprocess.run([sys.executable,"-c",case,route],cwd=d,
+                        env=dict(os.environ,STUB=stub),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=12)
+                    self.assertEqual(done.returncode,0,done.stdout)
+                    self.assertNotIn("Destroyed while process",done.stdout)
 if __name__=="__main__":unittest.main()
