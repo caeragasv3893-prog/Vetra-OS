@@ -161,6 +161,8 @@ def start():
     player.positionChanged.connect(sync);player.playbackStateChanged.connect(sync);player.errorOccurred.connect(issue)
     shortcut("Ctrl+O",choose);shortcut("Space",play_pause)
     shortcut("Ctrl+Right",lambda:load(queue.currentRow()+1));shortcut("Ctrl+Left",lambda:load(queue.currentRow()-1))
-    def finish(): player.stop();return True
+    from music_link import publish
+    transport,covers=publish(win,player,queue,load)
+    def finish(): transport.stop();player.stop();covers.cleanup();return True
     win.on_close=finish;sync()
     if args: QTimer.singleShot(0,lambda:append(args))

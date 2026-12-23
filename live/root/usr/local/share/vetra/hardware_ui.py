@@ -503,10 +503,27 @@ class Workspace(QWidget):
         p=Page("Personalização","Fundo e painel no topo do ecrã.")
         from notch_preferences import add_notch_options
         sync_notch=add_notch_options(p)
+        from optics_provider import executable
+        def sync_v6():
+            cfg=data.prefs();selected=cfg.get("experimental_optics") is True
+            v6.blockSignals(True);v6.setChecked(selected);v6.blockSignals(False)
+            installed=executable({"experimental_optics":True}) is not None
+            v6.setEnabled(installed or selected)
+            sub=getattr(self,"_nativeSurface",None) or getattr(self.window(),"_nativeSurface",None)
+            active=bool(sub and sub.hub.optics_v6 and sub.active)
+            if not installed:msg="O módulo ótico não está instalado nesta edição."
+            elif cfg.get("still") or cfg.get("solid_surfaces") or cfg.get("theme")=="Contraste":msg="Suspenso pelas definições de acessibilidade."
+            elif active:msg="Ativo. Os reflexos acompanham o ponteiro."
+            elif selected:msg="Pedido. Em sistemas sem GLX acelerado mantém-se o vidro normal."
+            else:msg="Opcional. A refração e os reflexos requerem GLX acelerado."
+            v6.description=msg;v6.setAccessibleDescription(msg);v6.setToolTip(msg);v6.update()
+        v6=SettingSwitch("Vidro ótico experimental","");v6.setObjectName("vetraOpticsV6")
+        v6.toggled.connect(lambda on:data.modify(experimental_optics=bool(on)))
+        p.add(v6);sync_v6()
         p.add(text("Imagem de fundo","heading"))
         preview=p.add(QLabel());preview.setAlignment(Qt.AlignmentFlag.AlignLeft)
         def refresh():
-            cfg=data.prefs();sync_notch(cfg);std="Eclipse.jpg" if cfg.get("theme","Pérola") in ("Noite","Ameixa","Contraste") else "Luz.jpg"
+            cfg=data.prefs();sync_v6();sync_notch(cfg);std="Eclipse.jpg" if cfg.get("theme","Pérola") in ("Noite","Ameixa","Contraste") else "Luz.jpg"
             path=cfg.get("wall") or str(Path(__file__).with_name(std))
             if path!=preview.property("wall"):
                 preview.setProperty("wall",path);pic=QPixmap(path)

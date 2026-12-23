@@ -1,0 +1,7 @@
+firmware-intel-graphics
+firmware-iwlwifi
+firmware-amd-graphics
+firmware-realtek
+firmware-mediatek
+firmware-sof-signed
+alsa-ucm-conf

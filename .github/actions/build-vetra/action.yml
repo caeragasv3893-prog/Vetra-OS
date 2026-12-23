@@ -1,0 +1,48 @@
+name: Build and verify Vetra
+description: Shared image assembly and mandatory Live, BIOS and UEFI installed-boot gates
+inputs:
+  base-revision:
+    description: Operator-controlled Debian base cache revision
+    default: "1"
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: Reuse the Debian base for desktop iterations
+      id: base
+      uses: actions/cache/restore@v4
+      with:
+        path: base.tar.zst
+        key: trixie-amd64-${{ hashFiles('live/base/**') }}-${{ inputs.base-revision }}
+    - name: Assemble Vetra Linux base
+      if: steps.base.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -o pipefail
+        docker build --pull --progress plain -t vetra-base live/base
+        id=$(docker create vetra-base)
+        docker export "$id" | zstd -T0 -2 -o base.tar.zst
+        docker rm "$id"
+    - uses: actions/cache/save@v4
+      if: steps.base.outputs.cache-hit != 'true'
+      with:
+        path: base.tar.zst
+        key: ${{ steps.base.outputs.cache-primary-key }}
+    - name: Install VM tools
+      shell: bash
+      run: |
+        sudo apt-get -qq update
+        sudo apt-get install -y --no-install-recommends grub-pc-bin grub-efi-amd64-bin xorriso mtools squashfs-tools qemu-system-x86 qemu-utils e2fsprogs imagemagick ovmf cpio initramfs-tools-core
+    - name: Build Vetra
+      id: build
+      shell: bash
+      run: |
+        for script in live/*.sh live/root/usr/local/bin/*; do bash -n "$script"; done
+        sudo bash live/build.sh
+    - name: Boot Vetra
+      shell: bash
+      run: bash live/test-vm.sh
+    - name: Install and boot a disposable Vetra disk (BIOS and UEFI)
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      shell: bash
+      run: bash live/test-installer-vm.sh

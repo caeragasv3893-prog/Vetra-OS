@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import time
+from optics_provider import executable
 import weakref
 from PyQt6 import sip
 from PyQt6.QtCore import QEvent,QObject,QTimer,Qt
@@ -138,6 +139,11 @@ class GlassSession:
             self.display.flush()
         except (OSError,error.XError,error.ConnectionClosedError):owner=0
         self.advertised=owner;self.active=bool(owner);self.desktop.live_glass_active=bool(owner)
+        self.desktop.optics_v6_active=bool(owner and getattr(self,"_useV6",False))
+        if not self.desktop.optics_v6_active:
+            from optics_v6 import clear
+            for w in tuple(self.surfaces.values()):
+                if not sip.isdeleted(w):clear(w,self.display)
         self.sync_surfaces()
         for w in tuple(self.surfaces.values()):
             if not sip.isdeleted(w) and w.isVisible():w.update()
@@ -151,9 +157,19 @@ class GlassSession:
     def spawn(self,backend):
         if self.compositor_owner():return
         self.backend=backend;self.ready_since=None
+        target=executable(self.desktop.cfg) if backend=="glx" else None
+        self._useV6=bool(target);env=None
+        argv=compositor_args(self.exe,backend,self.present)
+        if target:
+            # Only the confirmed accelerated GLX path may try a private backend.
+            # XRender continues to use the distro binary and original arguments.
+            argv[:1]=[str(target)]
+            argv=argv[:argv.index("--blur-method")]+["--blur-method","gaussian","--blur-size","1","--blur-deviation","0.45"]
+            env={**os.environ,"VETRA_OPTICS_V6":"1"}
+
         try:
             self.proc=subprocess.Popen([sys.executable,str(Path(__file__).with_name("glass_launcher.py")),str(os.getpid()),
-                                        *compositor_args(self.exe,backend,self.present)],stdin=subprocess.DEVNULL,
+                                        *argv],env=env,stdin=subprocess.DEVNULL,
                                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,close_fds=True)
             self.deadline=time.monotonic()+3.5
         except OSError:self.proc=None
@@ -162,6 +178,10 @@ class GlassSession:
         except (OSError,error.XError,error.ConnectionClosedError):
             self.close()
     def _check(self):
+        wanted=self.desktop.cfg.get("experimental_optics") is True
+        if not hasattr(self,"_v6request"):self._v6request=wanted
+        if self._v6request!=wanted:
+            self._v6request=wanted;self.set_active(0);self.close();self.attempted=False
         if not permitted(self.desktop.cfg) or (self.visibility is not None and self.visibility.obscured()):
             # Announce opaque first. Give screen-owned clients one event turn
             # to paint their solid replacement before the compositor is stopped.
@@ -195,7 +215,7 @@ class GlassSession:
             self.spawn("glx" if done==0 else "xrender");return
         res=self.compositor_owner()
         if self.proc.poll() is not None:
-            retry=self.backend=="glx" and not self.active and not res
+            retry=self.backend=="glx" and (not self.active or getattr(self,"_useV6",False)) and not res
             self.close()
             if retry:self.spawn("xrender")
             else:self.timer.setInterval(720)
@@ -210,7 +230,7 @@ class GlassSession:
                 if now-self.ready_since<.20:return
             self.set_active(res.id);self.timer.setInterval(720);return
         if self.active or res or time.monotonic()>=self.deadline:
-            retry=self.backend=="glx" and not self.active and not res
+            retry=self.backend=="glx" and (not self.active or getattr(self,"_useV6",False)) and not res
             self.close()
             if retry:self.spawn("xrender")
             else:self.timer.setInterval(720)

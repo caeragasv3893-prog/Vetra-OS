@@ -1,6 +1,14 @@
 # Vetra OS
 
-**Vetra OS 0.16.0 Live** arranca diretamente no Vetra Desktop. O gestor de janelas, a barra, o menu Iniciar e as aplicações são desenvolvidos neste repositório. A base usa Linux, pacotes Debian 13, Xorg e Qt 6. A sessão funciona sem KDE, GNOME ou outro ambiente de trabalho pré-instalado.
+**Vetra OS 0.17.0 Live** arranca diretamente no Vetra Desktop. O gestor de janelas, a barra, o menu Iniciar e as aplicações são desenvolvidos neste repositório. A base usa Linux, pacotes Debian 13, Xorg e Qt 6. A sessão funciona sem KDE, GNOME ou outro ambiente de trabalho pré-instalado.
+
+## Nesta versão
+
+- **Pesquisa global:** toca e larga **Super** (ou usa **Super + Espaço**) e escreve o nome de uma aplicação, janela, ficheiro ou definição. **Enter** abre o resultado; **Esc** regressa à janela anterior. Os atalhos como **Super + I** continuam independentes. A pesquisa por ficheiros usa os nomes locais, não o conteúdo.
+- **Música no painel do topo:** a notch fica discreta em repouso. Com reprodução ativa mostra ondas animadas; ao abrir, apresenta o leitor e os controlos disponíveis na sessão. Em pausa e com movimento reduzido as ondas ficam quietas. Não se mostram dados de música no ecrã bloqueado.
+- **Retoma de sessão:** o relógio passa a ser maior e centrado. A data e a hora adaptam o contraste à imagem pública do ecrã de entrada. O fundo continua nítido ao escrever; a animação não atrasa a palavra-passe. **F8** reduz o movimento.
+- **Vidro ótico (experimental):** ativa em **Definições → Personalização → Vidro ótico experimental**. A refração local usa o compositor privado incluído na imagem e exige GLX acelerado. Está desligada por omissão; se o equipamento não cumprir os requisitos, o Vetra mantém a composição normal. Contraste elevado, superfícies sólidas ou movimento reduzido têm prioridade. [Âmbito e requisitos](tools/optics-v6/README.md).
+- **Hardware:** a imagem passa a incluir as dependências do NetworkManager para Wi-Fi e um [perfil de firmware Debian](docs/Firmware.md). Incluir os pacotes não certifica o funcionamento no teu modelo.
 
 ## Visão geral
 
@@ -12,7 +20,7 @@ Em Ficheiros, a barra de localização mostra a pasta atual. Ctrl + L permite es
 
 ## Aparência
 
-O Vetra 0.16 abre com o tema Pérola e o fundo Luz. Escolhe Noite para a variante escura Eclipse. Seda, Giz e outros fundos estão disponíveis na galeria. Os fundos definidos pelo utilizador têm prioridade. Para voltar à seleção automática usa **Definições → Fundo → Usar o fundo do tema**.
+O Vetra abre com o tema Pérola e o fundo Luz. Escolhe Noite para a variante escura Eclipse. Seda, Giz e outros fundos estão disponíveis na galeria. Os fundos definidos pelo utilizador têm prioridade. Para voltar à seleção automática usa **Definições → Fundo → Usar o fundo do tema**.
 
 O menu Vetra fica no topo esquerdo e o Dock no fundo. **Ctrl+Esc** abre a Visão geral; **Super+Espaço** abre a pesquisa e **Super+1/2/3** muda de ambiente. O canto superior direito reúne os avisos, os controlos rápidos e o calendário. Em **Personalizar → Aparência → Reduzir movimento** podes desligar as animações de entrada, as transições e a elevação dos ícones.
 
@@ -76,6 +84,7 @@ O script verifica a soma SHA-256 e cria uma VM sem disco chamada **Vetra Live - 
 ## Atualizar
 
 - **Vetra** — cada alteração ao sistema na branch `main` aciona uma compilação. As imagens que passam nos testes são guardadas nas Releases deste repositório privado. Substitui a ISO com a VM desligada. Podes regressar à anterior da mesma forma.
+- **Builds de teste da branch `vetra-mac`** — depois dos testes Live e da instalação BIOS e UEFI, o workflow guarda a ISO num rascunho privado no repositório, com o SHA-256. Não é uma release pública nem uma atualização automática de sistemas já instalados.
 - **Windows** — com o repositório descarregado e o GitHub CLI autenticado, executa `.\tools\Update-Vetra.ps1 -StartVM -FullScreen`. O script procura a versão mais recente, guarda cada compilação numa pasta própria em `Downloads\Vetra-Live` e verifica a soma. Sem `-StartVM`, só transfere e verifica.
 - **Pacotes Debian** — escolhe **Atualizações** no Iniciar. O terminal mostra as atualizações e pede confirmação antes de as instalar na sessão atual. É necessária uma ligação à rede.
 
@@ -93,6 +102,8 @@ O dock mostra janelas abertas e aplicações fixadas. O lançador inclui pesquis
 | Super + ← ou → | Encostar à metade esquerda ou direita |
 | Super + ↑ | Maximizar |
 | Super + ↓ | Restaurar ou minimizar |
+| Super (toque) ou Super + Espaço | Pesquisa global |
+| Super + F | Abrir ou fechar o painel de música |
 | Super + E, T ou I | Ficheiros, Terminal ou Definições |
 | Super + D | Mostrar o ambiente de trabalho ou restaurar janelas |
 

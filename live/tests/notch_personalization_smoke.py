@@ -20,7 +20,7 @@ def wait(fn,t=4):
 def locate():
     for w in root.query_tree().children:
         p=w.get_full_property(d.intern_atom("_NET_WM_NAME"),X.AnyPropertyType)
-        if p and bytes(p.value).decode("utf8","replace")=="Vetra · Foco e tarefas":return w
+        if p and bytes(p.value).decode("utf8","replace")=="Vetra · Música":return w
 win=wait(locate);cx=cols//2
 def shape_rect():
     rs=win.shape_get_rectangles(shape.SK.Input).rectangles;g=win.get_geometry()
@@ -52,16 +52,16 @@ def transition(style):
         cur=shape_rect()
         if cur[3]>start[3] and cur!=samples[-1][0]:
             samples.append((cur,None))
-            if len(images)==1 and start[3]+8<cur[3]<(260 if cols<800 else 220):images.append(grab(shot_rect));first_h=cur[3]
+            if len(images)==1 and start[3]+8<cur[3]<140:images.append(grab(shot_rect));first_h=cur[3]
             elif len(images)==2 and cur[3]>first_h+24:images.append(grab(shot_rect))
         if time.monotonic()-t0>.48:break
         time.sleep(.012)
-    end=shape_rect();assert end[3]>200 and end[2]>start[2]*1.6,(start,end)
+    end=shape_rect();assert end[3]==152 and end[2]>start[2]*1.6,(start,end)
     assert len(samples)>=4 and len(images)==3,(samples,len(images));images.append(grab(shot_rect))
     assert all(abs(r[0]+r[2]/2-cols/2)<=1 and r[1]==start[1] for r,_ in samples)
     frame_board(images,f"morph-{style}-{cols}.png")
     print(style,"at",cols,"size progression",[(r[2],r[3]) for r,_ in samples],flush=True)
-    pointer(8,rows-120);wait(lambda:shape_rect()[3]<185);pointer(cx,start[1]+13)
+    pointer(8,rows-120);wait(lambda:shape_rect()[3]<100);pointer(cx,start[1]+13)
     wait(lambda:shape_rect()[3]==end[3]);key("Escape");wait(lambda:shape_rect()[3]<=35)
     pointer(8,rows-120)
 try:
@@ -70,23 +70,29 @@ try:
         set_(notch_style=style);transition(style)
     set_(notch_trigger="click",notch_size="compacto")
     w1=shape_rect()[2];pointer(cx,17);time.sleep(.3);assert shape_rect()[3]<=35
-    subprocess.run(["xdotool","click","1"],check=True);wait(lambda:shape_rect()[3]>200)
+    subprocess.run(["xdotool","click","1"],check=True);wait(lambda:shape_rect()[3]==152)
     key("Escape");wait(lambda:shape_rect()[3]<=35)
     pointer(8,rows-120);set_(notch_size="largo");assert shape_rect()[2]>w1
     # A genuine former client receives focus back on Escape after native
     # keyboard controls. Merely toggling the shape did not achieve this.
     client=root.create_window(1,rows-35,3,3,0,d.screen().root_depth,X.InputOutput,X.CopyFromParent,override_redirect=True)
     client.map();client.set_input_focus(X.RevertToPointerRoot,X.CurrentTime);d.sync()
-    key("super+f");wait(lambda:shape_rect()[3]>200);wait(lambda:getattr(d.get_input_focus().focus,"id",0)==win.id)
+    key("super+f");wait(lambda:shape_rect()[3]==152);wait(lambda:getattr(d.get_input_focus().focus,"id",0)==win.id)
     time.sleep(.28)
-    geometry=win.get_geometry();compact=geometry.width-48<414;left=89 if compact else 16
-    bw=((geometry.width-48 if compact else 184)-left-18)//2
-    box=(geometry.x+24+left+4,geometry.y+34+(51 if compact else 168)+4,bw-8,20)
-    old=grab(box).tobytes();key("space");time.sleep(.2)
-    assert grab(box).tobytes()!=old,"Space should switch the focused button between Iniciar and Pausa"
     key("Escape");wait(lambda:shape_rect()[3]<=35);wait(lambda:getattr(d.get_input_focus().focus,"id",0)==client.id)
+    # Enter the empty state using just the keyboard; Space launches the real native player.
+    key("super+f");wait(lambda:shape_rect()[3]==152);key("space")
+    def media_window():
+        for w in root.query_tree().children:
+            p=w.get_full_property(d.intern_atom("_NET_WM_NAME"),X.AnyPropertyType)
+            if p and bytes(p.value).decode("utf8","replace")=="Multimédia":return w
+    media=wait(media_window)
+    from Xlib.protocol import event
+    close=event.ClientMessage(window=media,client_type=d.intern_atom("WM_PROTOCOLS"),data=(32,[d.intern_atom("WM_DELETE_WINDOW"),X.CurrentTime,0,0,0]))
+    media.send_event(close,event_mask=0);d.flush()
+    wait(lambda:not media_window());wait(lambda:shape_rect()[3]<=35)
     client.destroy();d.sync()
-    wait(lambda:shape_rect()[3]==24);wide=shape_rect()[2];set_(still=True);key("super+f");assert shape_rect()[3]>200
+    wait(lambda:shape_rect()[3]==24);wide=shape_rect()[2];set_(still=True);key("super+f");assert shape_rect()[3]==152
     print("VETRA_NOTCH_MORPH_OK",cols,rows,"collapsed compact/wide",w1,wide,flush=True)
 finally:
     p=state.with_suffix(".testing.tmp");p.write_text(json.dumps(original));p.replace(state)

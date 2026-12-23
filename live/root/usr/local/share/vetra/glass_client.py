@@ -11,7 +11,7 @@ from glass_session import OWNER,TAG,one
 class _Hub(QObject):
     def __init__(self,app):
         super().__init__(app)
-        self.display=None;self.active=False;self.members=weakref.WeakSet();self.scheduled=False
+        self.display=None;self.active=False;self.optics_v6=False;self.members=weakref.WeakSet();self.scheduled=False
         if app.platformName()!="xcb":return
         try:
             self.display=xd.Display();d=self.display
@@ -30,13 +30,17 @@ class _Hub(QObject):
             self.close()
     def change(self,value):
         self.active=bool(value)
+        if not self.active:self.optics_v6=False
         for sub in list(self.members):sub.sync()
     def refresh(self):
         if self.display is None:return
         try:
             marker=one(self.root.get_full_property(self.marker,Xatom.WINDOW))
             owner=self.display.get_selection_owner(self.selection) if marker else None
-            self.change(owner and owner.id==marker)
+            owned=bool(owner and owner.id==marker)
+            from optics_provider import owner_matches
+            self.optics_v6=owned and owner_matches(self.display,owner)
+            self.change(owned)
         except (OSError,error.XError,error.ConnectionClosedError):self.close()
     def drain(self,*_):
         if self.display is None:return
@@ -76,6 +80,9 @@ class Surface(QObject):
     def sync(self):
         if self.dead:return
         value=bool(self.eligible and self.hub.active)
+        if not value or not self.hub.optics_v6:
+            from optics_v6 import clear
+            clear(self.widget,self.hub.display)
         if value==self.active:return
         self.active=value
         if self.callback:self.callback(value)

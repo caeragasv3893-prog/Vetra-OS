@@ -39,7 +39,7 @@ for _ in range(60):
     time.sleep(.25)
 s.sendall(b"screendump quick.ppm\n")
 time.sleep(1)
-pending={"drag","settings","personal","calendar","focus","modes"}
+pending={"drag","settings","personal","calendar","music","modes"}
 deadline=time.monotonic()+80
 while pending and time.monotonic()<deadline:
     log=Path("evidence/serial.log").read_bytes()
@@ -51,7 +51,7 @@ while pending and time.monotonic()<deadline:
             time.sleep(.6)
     time.sleep(.2)
 PY
-for pic in drag settings personal calendar focus modes; do
+for pic in drag settings personal calendar music modes; do
     if [[ -s "$pic.ppm" ]]; then convert "$pic.ppm" -quality 95 "evidence/$pic.jpg"; fi
 done
 for n in $(seq 1 95); do
@@ -82,6 +82,7 @@ tail -100 evidence/serial.log
 grep -q VETRA_SUITE_OK evidence/serial.log
 grep -q VETRA_NOTIFICATION_PANEL_OK evidence/serial.log
 grep -q VETRA_EXPLORER_OK evidence/serial.log
+grep -q VETRA_MUSIC_SEARCH_GUEST_OK evidence/serial.log
 grep -q VETRA_FILES_READY evidence/serial.log
 grep -q VETRA_DESKTOP_READY evidence/serial.log
 qemu-img convert -f vdi -O raw test-data.vdi test-data.raw

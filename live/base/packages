@@ -1,6 +1,6 @@
 linux-image-amd64 live-boot live-boot-initramfs-tools initramfs-tools zstd
 systemd-sysv systemd-timesyncd libpam-systemd dbus-user-session sudo locales keyboard-configuration kbd
-network-manager iproute2 ca-certificates curl xdg-user-dirs shared-mime-info file
+network-manager wpasupplicant wireless-regdb polkitd iproute2 ca-certificates curl xdg-user-dirs shared-mime-info file
 xserver-xorg-core xserver-xorg-legacy xserver-xorg-input-libinput xserver-xorg-video-all xinit xauth x11-xserver-utils x11-utils x11-xkb-utils xkb-data
 libgl1-mesa-dri libxcb-cursor0 fonts-noto-core fonts-noto-color-emoji fonts-dejavu-mono
 pipewire-audio wireplumber pulseaudio-utils alsa-utils upower

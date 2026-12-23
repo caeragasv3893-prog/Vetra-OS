@@ -2,7 +2,7 @@
 import os,stat
 from pathlib import Path
 from collections import OrderedDict
-from PyQt6.QtCore import (Qt,QSize,QRectF,QBuffer,QIODevice,QObject,pyqtSignal,QRunnable,QThreadPool)
+from PyQt6.QtCore import (Qt,QSize,QPointF,QRectF,QBuffer,QIODevice,QObject,pyqtSignal,QRunnable,QThreadPool)
 from PyQt6.QtGui import QIconEngine,QIcon,QPixmap,QPainter,QPen,QColor,QLinearGradient,QPalette,QImageReader,QImage
 from PyQt6.QtWidgets import QApplication,QFrame,QHBoxLayout,QListView,QLabel
 from art import icon
@@ -83,7 +83,25 @@ class GlassButton(QPushButton):
         opt=QStyleOptionButton();self.initStyleOption(opt)
         if self.objectName()=="primary":
             opt.palette.setColor(QPalette.ColorRole.ButtonText,QApplication.palette().color(QPalette.ColorRole.Base))
-        if not self.text().strip() and not self.icon().isNull():
+        if self.objectName()=="primary" and self.text().strip():
+            # QStyleSheetStyle may overwrite an option palette while rendering the
+            # label, turning it white on Noite's pale primary capsule. Draw its
+            # existing native label and symbol with the actual opposing palette ink.
+            # rect is already in logical coordinates; preserve the icon's source DPR.
+            text=self.text().replace("&&","\0").replace("&","").replace("\0","&")
+            fg=QApplication.palette().color(QPalette.ColorRole.Base)
+            p.setPen(fg);p.setFont(self.font());fm=p.fontMetrics();ir=self.iconSize()
+            has=not self.icon().isNull();gap=5 if has else 0
+            ava=max(0,self.width()-10-(ir.width()+gap if has else 0))
+            text=fm.elidedText(text,Qt.TextElideMode.ElideRight,ava)
+            tw=fm.horizontalAdvance(text);combined=tw+(ir.width()+gap if has else 0)
+            x=(self.width()-combined)*.5
+            if has:
+                pix=self.icon().pixmap(ir,self.devicePixelRatioF())
+                overlay=QPainter(pix);overlay.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn);overlay.fillRect(pix.rect(),fg);overlay.end()
+                p.drawPixmap(QPointF(x,(self.height()-ir.height())*.5),pix);x+=ir.width()+gap
+            p.drawText(QRectF(x,0,max(1,tw+1),self.height()),Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,text)
+        elif not self.text().strip() and not self.icon().isNull():
             # Files has an intentional left-align rule for labels, never for these symbols.
             from PyQt6.QtCore import QRect
             ir=QRect(0,0,self.iconSize().width(),self.iconSize().height());ir.moveCenter(self.rect().center())

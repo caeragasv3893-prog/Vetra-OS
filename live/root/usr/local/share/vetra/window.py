@@ -353,6 +353,13 @@ class Window(QMainWindow):
             # contents are subsequently restored to opacity 1; text stays crisp.
             sidetone.setAlpha(150 if base.lightness()>=128 else 170)
             paper.setAlpha(138 if base.lightness()>=128 else 160)
+        # Optional compositor: only the native Imagens caption, never passwords, content or all apps.
+        sub=self._nativeSurface
+        if sub and getattr(sub.hub,"optics_v6",False) and self._tagEligible and QApplication.applicationName()=="vetra-photos":
+            from optics_v6 import caption
+            if caption(self):
+                paper.setAlpha(23 if base.lightness()>=128 else 37)
+
         backing=QLinearGradient(0,0,max(1.,box.width()),0)
         if side and box.width()>1:
             stop=max(.00001,min(.9999,side/box.width()))

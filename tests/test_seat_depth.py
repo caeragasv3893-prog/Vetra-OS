@@ -14,10 +14,12 @@ class Clock(unittest.TestCase):
     def make(self,w,h):
         b=Fixture("teste",True);g=greeter.Gate(b);g.set_depth_style(True);g.set_reduced(True);g.resize(w,h);g.show();self.app.processEvents()
         b.emit("show-prompt","Password:","secret");self.app.processEvents();self.addCleanup(g.close);return g
-    def test_default_is_compact_wallclock_and_depth_is_optional(self):
+    def test_default_has_large_centered_clock_and_depth_is_optional(self):
         b=Fixture("teste",True);g=greeter.Gate(b);g.resize(1920,1200);g.show();self.app.processEvents()
         self.addCleanup(g.close);b.emit("show-prompt","Password:","secret")
-        self.assertLess(g.clock.width()/g.width(),.25)
+        self.assertGreater(g.clock.width()/g.width(),.27)
+        self.assertLess(g.clock.width()/g.width(),.55)
+        self.assertLessEqual(abs(g.clock.geometry().center().x()-g.rect().center().x()),1)
         self.assertLess(g.clock.y()/g.height(),.26);self.assertGreater(g.card.y()/g.height(),.76)
         self.assertFalse(g.month.isVisible());self.assertIs(g.clock,g.standard_clock)
         g.set_depth_style(True);self.assertIs(g.clock,g.art_clock);self.assertTrue(g.entry.isEnabled())

@@ -20,7 +20,7 @@ Integração: [LightDM](https://github.com/canonical/lightdm), [light-locker](ht
 
 ## Controlos no ecrã de entrada
 
-O fundo é o wallpaper Seda instalado com o sistema, nunca a imagem de outra sessão. O campo de entrada recebe o foco imediatamente. A identificação é manual: não se revela uma lista de contas. No bloqueio, a conta sugerida vem do LightDM; não equivale a autenticação e não dispensa o PAM.
+O fundo vem da arte pública instalada com o sistema, nunca da pasta pessoal ou de uma janela de outra sessão. O campo de entrada recebe o foco imediatamente. A identificação é manual: não se revela uma lista de contas. No bloqueio, a conta sugerida vem do LightDM; não equivale a autenticação e não dispensa o PAM.
 
 - Usa **Enter** ou a seta do campo para continuar; após uma recusa, **Enter** na ação de repetir. No início de sessão podes escolher outra conta. Questões adicionais de PAM são apresentadas como texto, sem assumir que toda a pergunta pede uma palavra-passe.
 - **F8** ou o botão de movimento muda de imediato a animação do greeter atual. Para a tornar reduzida por omissão para todo o sistema, o administrador pode criar `/etc/vetra/reduce-motion`. Não se abre a pasta pessoal de nenhuma conta antes de autenticar.
@@ -28,4 +28,4 @@ O fundo é o wallpaper Seda instalado com o sistema, nunca a imagem de outra ses
 - No início de sessão, o menu de energia só mostra ações permitidas pelo LightDM. Reiniciar e desligar exigem uma segunda confirmação, com **Cancelar** selecionado por omissão. O bloqueio não expõe estes atalhos de energia.
 - Não se desenha uma transição fictícia para o desktop. Só o LightDM abre ou retoma uma sessão depois do resultado da autenticação.
 
-No bloqueio, a hora do sistema é composta em vetor por trás do relevo do Seda e a data acima. Em ecrãs largos o calendário mostra **apenas o mês civil**: não consulta eventos, mensagens, multimédia nem informação da sessão. O formulário continua logo disponível, mesmo com movimento reduzido.
+No bloqueio, a hora é desenhada em vetor sobre a imagem pública, com algarismos de largura estável. O cadeado ao lado da data distingue a retoma do primeiro início de sessão. O botão **Aa** dá acesso ao traço forte e ao alto contraste (**F9**). O modo de profundidade opcional (**F7**) mantém o relógio por trás do relevo do fundo e apresenta apenas o mês civil quando há espaço. Não consulta eventos, mensagens nem multimédia. A palavra-passe recebe o foco desde o início.

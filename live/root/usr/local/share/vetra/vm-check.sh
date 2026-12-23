@@ -153,7 +153,7 @@ def locate():
     for w in root.query_tree().children:
         try:
             p=w.get_full_property(title,X.AnyPropertyType)
-            if p and bytes(p.value).decode("utf8","replace")=="Vetra · Foco e tarefas":
+            if p and bytes(p.value).decode("utf8","replace")=="Vetra · Música":
                 return w
         except error.XError:pass
 def wait(check):
@@ -195,46 +195,32 @@ for _ in range(3):
     time.sleep(.12)
 assert height()<=36
 # The native X window stays stationary. Its XShape silhouette, not its static
-# backing rectangle, must grow through intermediate sizes. Inspect real dial,
-# list text and action pixels inside each responsive layout, even at 640×480.
+# backing rectangle, must grow through intermediate sizes. In an empty
+# live session the real music panel shows its note, text and actionable player button.
 avail=root.get_geometry()
-if avail.width>=1078:assert fixed[2]==550,("unexpected default width",fixed)
-pad,header=24,34
-bodyw=fixed[2]-2*pad
-compact=bodyw<414
-cw=bodyw if compact else 184
-left=89 if compact else 16
-bw=(cw-left-18)//2
-action_x=pad+left+bw+6;action_y=header+(51 if compact else 168)
+assert fixed[2]==min(388,max(200,avail.width-32)),fixed
+def ink(raw,x,y,w,h):
+    return sum(1 for row in range(y,y+h) for col in range(x,x+w)
+               if min(raw[(row*fixed[2]+col)*4:(row*fixed[2]+col)*4+3])>=150)
 def content():
-    raw=root.get_image(fixed[0],fixed[1],fixed[2],min(fixed[3],avail.height-fixed[1]),X.ZPixmap,0xffffffff).data
-    def count(x,y,w,h,kind):
-        n=0
-        for row in range(y,y+h):
-            offset=(row*fixed[2]+x)*4
-            for i in range(offset,offset+4*w,4):
-                b,g,r=raw[i:i+3]
-                if (max(b,g,r)<100 if kind=="dark" else min(b,g,r)>205 and max(b,g,r)-min(b,g,r)<20):n+=1
-        return n
-    dial=count(pad+(8 if compact else 16),header+(7 if compact else 13),74,74,"ink")
-    labels=count(pad+(0 if compact else 198),header+(95 if compact else 0),bodyw-(0 if compact else 198)-4,108,"ink")
-    plate=count(action_x+2,action_y+2,bw-4,24,"ink")
-    letters=count(action_x+7,action_y+7,bw-14,14,"dark")
-    return (dial,labels,plate,letters) if dial>115 and labels>75 and plate>bw*9 and letters>12 else None
+    raw=root.get_image(fixed[0],fixed[1],fixed[2],fixed[3],X.ZPixmap,0xffffffff).data
+    note=ink(raw,40,36,31,31); title=ink(raw,91,27,fixed[2]-124,25)
+    detail=ink(raw,91,52,fixed[2]-124,19);button=ink(raw,81,85,132,34)
+    return (note,title,detail,button) if note>12 and title>40 and detail>30 and button>35 else None
 for cycle in range(2):
     point(4,avail.height-60);wait(lambda:height()<=36)
     point(cx,15)
     profile=[];deadline=time.monotonic()+1.3
-    while time.monotonic()<deadline and (not profile or profile[-1]<240):
+    while time.monotonic()<deadline and (not profile or profile[-1]<152):
         h=height()
         if not profile or profile[-1]!=h:profile.append(h)
         time.sleep(.012)
-    assert any(36<h<235 for h in profile) and profile[-1]>=240,("missing real morph",profile)
+    assert any(36<h<150 for h in profile) and profile[-1]==152,("missing real morph",profile)
     time.sleep(.30)
     assert wait(content)
     if not cycle:
-        print("VETRA_CAPTURE focus",flush=True);time.sleep(1.3)
-        print("VETRA_FOCUS_CONTENT_OK",wait(content),profile,flush=True)
+        print("VETRA_CAPTURE music",flush=True);time.sleep(1.3)
+        print("VETRA_MUSIC_CONTENT_OK",wait(content),profile,flush=True)
     point(4,avail.height-60);wait(lambda:height()<=36)
 print("VETRA_TOP_PANEL_OK",fixed)
 PYTEST
@@ -351,6 +337,8 @@ VETRA_ISOLATED_TEST=1 python3 tests/notification_panel_x11.py
 echo VETRA_NOTIFICATION_PANEL_OK
 echo VETRA_NOTIFICATION_BUS_OK
 QT_QPA_PLATFORM=offscreen python3 tests/notification_ui_smoke.py
+# Native, local-only MPRIS control and the single-Super search shortcut.
+VETRA_DISPOSABLE_X11_TEST=1 python3 tests/music_search_guest.py
 # Real application data fixture runs in a newly created HOME; no user documents.
 python3 tests/native_apps_smoke.py
 echo VETRA_NATIVE_APPS_OK

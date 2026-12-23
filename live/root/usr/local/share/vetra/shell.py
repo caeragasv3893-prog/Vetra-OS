@@ -17,8 +17,10 @@ from motion import glide,tween
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QToolButton,
     QLineEdit, QSlider, QFrame, QHBoxLayout, QVBoxLayout, QGridLayout, QCalendarWidget)
 from dock import DockItem,DockPeek
-from golden_shell import MenuStrip, Spotlight, draw_menu_background, draw_dock
-from notch import Notch
+from golden_shell import MenuStrip, draw_menu_background, draw_dock
+from global_search import Spotlight
+from super_tap import SuperTap
+from music_notch import MusicNotch as Notch
 from PyQt6.QtGui import QRegion,QPainterPath
 from edge import VolumeEdge,ModeEdge
 from daypane import setup_calendar
@@ -70,6 +72,9 @@ theme.apply(APP,CSS)
 import shell_shape
 D = display.Display()
 shell_shape.install(D,lambda:bool(getattr(globals().get("desk"),"live_glass_active",False)))
+from optics_shell import install as _install_optional_optics
+_install_optional_optics(D,lambda:bool(getattr(globals().get("desk"),"optics_v6_active",False)),
+                         lambda:getattr(globals().get("desk"),"cfg",{}))
 ROOT = D.screen().root
 @lru_cache(None)
 def atom(name):
@@ -857,12 +862,15 @@ class Panel(Island):
         self.watch.timeout.connect(self.tick)
         self.watch.start(320)
         self._search_code=D.keysym_to_keycode(XK.XK_space)
+        self._spaceRelease=QTimer(self);self._spaceRelease.setSingleShot(True)
+        self._spaceRelease.timeout.connect(lambda:self.toggle(self.spot))
         for key,mod in ((D.keysym_to_keycode(XK.XK_Escape),X.ControlMask),(self._search_code,X.Mod4Mask),(D.keysym_to_keycode(XK.XK_f),X.Mod4Mask)):
             for flags in (0,X.LockMask,X.Mod2Mask,X.LockMask|X.Mod2Mask):
                 ROOT.grab_key(key,mod|flags,False,X.GrabModeAsync,X.GrabModeAsync,onerror=lambda *args:True)
         D.sync()
         self.notifier=QSocketNotifier(D.fileno(),QSocketNotifier.Type.Read,self)
         self.notifier.activated.connect(self.hotkey)
+        self.superTap=SuperTap(self,self.visibility,lambda:self.toggle(self.spot))
 
     def focusGrab(self,on):
         # Escape belongs to the panel only while expanded. Do not steal it from
@@ -896,7 +904,13 @@ class Panel(Island):
                         self.notch.play.setFocus(Qt.FocusReason.ShortcutFocusReason)
                 elif event.detail==D.keysym_to_keycode(XK.XK_Escape) and not event.state&X.ControlMask:
                     if self.notch.open:self.notch.expand(False)
-                else:self.toggle(self.spot if event.detail==self._search_code else self.launcher)
+                elif event.detail==self._search_code:self._spaceRelease.stop()
+                else:self.toggle(self.launcher)
+            elif event.type==X.KeyRelease and event.detail==self._search_code:
+                # The core passive grab belongs to Xlib, not Qt: wait for it
+                # to end before opening a Qt.Popup over another application.
+                # A repeat press cancels its immediately preceding fake release.
+                self._spaceRelease.start(18)
             elif event.type==X.PropertyNotify and event.atom==self._switch_atom:
                 self.switcher.sync()
 

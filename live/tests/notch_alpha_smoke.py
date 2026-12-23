@@ -32,7 +32,7 @@ def named(title):
 def warp(x,y):root.warp_pointer(int(x),int(y));d.flush()
 def grab(x,y,w,h):
     i=root.get_image(x,y,w,h,X.ZPixmap,0xffffffff);return Image.frombytes("RGB",(w,h),i.data,"raw","BGRX")
-win=await_(lambda:named("Vetra · Foco e tarefas"));g=win.get_geometry()
+win=await_(lambda:named("Vetra · Música"));g=win.get_geometry()
 plate=root.create_window(0,0,cols,rows,0,d.screen().root_depth,X.InputOutput,X.CopyFromParent,background_pixel=0xffffff,override_redirect=True)
 plate.map();plate.configure(sibling=win,stack_mode=X.Below);gc=plate.create_gc(foreground=0xffffff)
 def back(c):
@@ -48,8 +48,8 @@ def outline(style,w,h,x,t):
         p.lineTo(x+w-e,e);p.cubicTo(x+w-e,.45*e,x+w-.55*e,0,x+w,0);p.closeSubpath()
     return p
 def verify(style,t,composited):
-    g=win.get_geometry();h=(261 if t else 24 if style=="ilha" else 28);w=(550 if t else 150);x=(550-w)/2
-    assert abs(g.width-550*s)<2,(g.width,s)
+    g=win.get_geometry();h=(152 if t else 24 if style=="ilha" else 28);w=(388 if t else 150);x=(388-w)/2
+    assert abs(g.width-388*s)<2,(g.width,s)
     left=max(0,int(x*s)-3);height=math.ceil(h*s)+3;ww=min(g.width-left,math.ceil(w*s)+6)
     box=(g.x+left,g.y,ww,height)
     back(0xffffff);a=grab(*box);back(0);b=grab(*box)
